@@ -1,1161 +1,337 @@
-/* =========================================
+/* =====================================================
    FOCUSLY — SMART STUDY PLANNER
-   Main JavaScript Application
-========================================= */
+   Learn Smarter. Grow Better.
+   ===================================================== */
 
 "use strict";
 
-/* =========================================
-   1. STORAGE AND APP CONFIGURATION
-========================================= */
+/* =========================
+   1. CONFIGURATION
+========================= */
 
-const STORAGE_KEYS = {
-    entries: "focusly_study_entries",
-    goal: "focusly_weekly_goal",
-    theme: "focusly_theme",
-    language: "focusly_language",
-    exam: "focusly_exam"
+const CONFIG = {
+    storageKey: "focusly_data_v1",
+    version: "1.0.0",
+    defaultGoal: 20,
+    maxSessionMinutes: 1440
 };
 
-const DEFAULT_WEEKLY_GOAL = 10;
-
-let studyEntries = [];
-let weeklyGoal = DEFAULT_WEEKLY_GOAL;
-let weeklyChart = null;
-let subjectChart = null;
-
-let currentTimerDuration = 25 * 60;
-let timerRemaining = 25 * 60;
-let timerInterval = null;
-let timerRunning = false;
-
-const CHART_COLORS = [
+const SUBJECT_COLORS = [
     "#356AE6",
     "#14B8A6",
     "#8B5CF6",
     "#F59E0B",
-    "#EF4444",
-    "#06B6D4",
     "#EC4899",
-    "#84CC16"
+    "#06B6D4",
+    "#EF4444",
+    "#64748B"
 ];
 
-/* =========================================
-   2. DOM HELPERS
-========================================= */
+const MOTIVATION_MESSAGES = [
+    "Small progress every day leads to big results.",
+    "Your future is created by what you do today.",
+    "Stay focused. Your effort will pay off.",
+    "Every page you study brings you closer to your goal.",
+    "Believe in your ability to improve.",
+    "Consistency is more powerful than perfection.",
+    "Don't stop until you are proud of yourself.",
+    "Great things take time. Keep learning.",
+    "One focused hour can change your entire day.",
+    "Your only competition is who you were yesterday."
+];
 
-function getElement(id) {
-    return document.getElementById(id);
+/* =========================
+   2. APPLICATION DATA
+========================= */
+
+const defaultData = {
+    entries: [],
+    subjects: [
+        "Mathematics",
+        "Science",
+        "English",
+        "History",
+        "Geography"
+    ],
+    weeklyGoal: CONFIG.defaultGoal,
+    exams: [],
+    settings: {
+        theme: "light",
+        language: "en"
+    }
+};
+
+let appData = loadData();
+let editingEntryId = null;
+let studyChart = null;
+let currentFilter = "all";
+
+/* =========================
+   3. STORAGE
+========================= */
+
+function loadData() {
+    try {
+        const saved = localStorage.getItem(CONFIG.storageKey);
+
+        if (!saved) {
+            return structuredClone(defaultData);
+        }
+
+        const parsed = JSON.parse(saved);
+
+        return {
+            ...structuredClone(defaultData),
+            ...parsed,
+            entries: Array.isArray(parsed.entries)
+                ? parsed.entries
+                : [],
+            subjects: Array.isArray(parsed.subjects)
+                ? parsed.subjects
+                : defaultData.subjects
+        };
+
+    } catch (error) {
+        console.error("Focusly storage error:", error);
+        return structuredClone(defaultData);
+    }
 }
 
-function getLocalDateString(date = new Date()) {
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, "0");
-    const day = String(date.getDate()).padStart(2, "0");
-
-    return `${year}-${month}-${day}`;
+function saveData() {
+    try {
+        localStorage.setItem(
+            CONFIG.storageKey,
+            JSON.stringify(appData)
+        );
+    } catch (error) {
+        console.error("Unable to save Focusly data:", error);
+        showToast("Could not save data. Check browser storage.");
+    }
 }
 
-function parseLocalDate(dateString) {
-    if (!dateString || typeof dateString !== "string") {
-        return null;
-    }
+/* =========================
+   4. DATE UTILITIES
+========================= */
 
-    const parts = dateString.split("-");
+function getToday() {
+    const date = new Date();
 
-    if (parts.length !== 3) {
-        return null;
-    }
+    return [
+        date.getFullYear(),
+        String(date.getMonth() + 1).padStart(2, "0"),
+        String(date.getDate()).padStart(2, "0")
+    ].join("-");
+}
 
-    const year = Number(parts[0]);
-    const month = Number(parts[1]);
-    const day = Number(parts[2]);
+function getDateDaysAgo(days) {
+    const date = new Date();
+    date.setDate(date.getDate() - days);
 
-    const date = new Date(year, month - 1, day);
-
-    if (
-        date.getFullYear() !== year ||
-        date.getMonth() !== month - 1 ||
-        date.getDate() !== day
-    ) {
-        return null;
-    }
-
-    return date;
+    return [
+        date.getFullYear(),
+        String(date.getMonth() + 1).padStart(2, "0"),
+        String(date.getDate()).padStart(2, "0")
+    ].join("-");
 }
 
 function formatDate(dateString) {
-    const date = parseLocalDate(dateString);
+    if (!dateString) return "—";
 
-    if (!date) return "Invalid date";
-
-    return date.toLocaleDateString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric"
-    });
-}
-
-function escapeHTML(value) {
-    return String(value ?? "").replace(/[&<>"']/g, character => {
-        const entities = {
-            "&": "&amp;",
-            "<": "&lt;",
-            ">": "&gt;",
-            '"': "&quot;",
-            "'": "&#039;"
-        };
-
-        return entities[character];
-    });
-}
-
-function showToast(message) {
-    const container = getElement("toastContainer");
-
-    if (!container) return;
-
-    const toast = document.createElement("div");
-    toast.className = "toast";
-    toast.textContent = message;
-
-    container.appendChild(toast);
-
-    setTimeout(() => {
-        toast.remove();
-    }, 3200);
-}
-
-function saveToStorage(key, value) {
-    try {
-        localStorage.setItem(key, JSON.stringify(value));
-        return true;
-    } catch (error) {
-        console.error("Storage error:", error);
-        showToast("Unable to save data. Browser storage may be full.");
-        return false;
-    }
-}
-
-function loadFromStorage(key, fallback) {
-    try {
-        const stored = localStorage.getItem(key);
-
-        if (stored === null) {
-            return fallback;
-        }
-
-        return JSON.parse(stored);
-    } catch (error) {
-        console.error("Storage loading error:", error);
-        return fallback;
-    }
-}
-
-/* =========================================
-   3. INITIALIZE APPLICATION
-========================================= */
-
-function initializeApp() {
-    loadStudyData();
-    loadGoal();
-    loadPreferences();
-
-    updateDateHeader();
-    updateDashboard();
-    renderHistory();
-    renderSubjects();
-    renderCalendar();
-    renderInsights();
-    renderGoalPage();
-    loadExam();
-    initializeMotivation();
-    initializeMobileNavigation();
-
-    updateTimerDisplay();
-
-    if (getElement("footerYear")) {
-        getElement("footerYear").textContent =
-            new Date().getFullYear();
-    }
-
-    setDefaultFormDate();
-    attachEventListeners();
-}
-
-function loadStudyData() {
-    const savedEntries = loadFromStorage(
-        STORAGE_KEYS.entries,
-        []
-    );
-
-    studyEntries = Array.isArray(savedEntries)
-        ? savedEntries.filter(isValidStoredEntry)
-        : [];
-}
-
-function isValidStoredEntry(entry) {
-    if (!entry || typeof entry !== "object") {
-        return false;
-    }
-
-    const date = parseLocalDate(entry.date);
-
-    return Boolean(
-        entry.id &&
-        date &&
-        typeof entry.subject === "string" &&
-        entry.subject.trim() &&
-        Number.isInteger(Number(entry.minutes)) &&
-        Number(entry.minutes) >= 1 &&
-        Number(entry.minutes) <= 1440 &&
-        Number.isInteger(Number(entry.confidence)) &&
-        Number(entry.confidence) >= 1 &&
-        Number(entry.confidence) <= 5
-    );
-}
-
-function loadGoal() {
-    const savedGoal = Number(
-        loadFromStorage(
-            STORAGE_KEYS.goal,
-            DEFAULT_WEEKLY_GOAL
-        )
-    );
-
-    weeklyGoal =
-        Number.isInteger(savedGoal) &&
-        savedGoal >= 1 &&
-        savedGoal <= 168
-            ? savedGoal
-            : DEFAULT_WEEKLY_GOAL;
-}
-
-function loadPreferences() {
-    const theme = localStorage.getItem(STORAGE_KEYS.theme) || "light";
-    const language = localStorage.getItem(STORAGE_KEYS.language) || "en";
-
-    applyTheme(theme);
-
-    if (getElement("themeSelect")) {
-        getElement("themeSelect").value = theme;
-    }
-
-    if (getElement("languageSelect")) {
-        getElement("languageSelect").value = language;
-    }
-}
-
-function updateDateHeader() {
-    const dateElement = getElement("currentDate");
-
-    if (!dateElement) return;
-
-    dateElement.textContent = new Date().toLocaleDateString(
-        "en-IN",
-        {
-            weekday: "long",
+    return new Date(dateString + "T00:00:00")
+        .toLocaleDateString(undefined, {
             day: "numeric",
-            month: "long",
+            month: "short",
             year: "numeric"
-        }
-    );
-}
-
-function setDefaultFormDate() {
-    const dateInput = getElement("studyDate");
-
-    if (!dateInput) return;
-
-    dateInput.value = getLocalDateString();
-    dateInput.max = getLocalDateString();
-}
-
-/* =========================================
-   4. EVENT LISTENERS
-========================================= */
-
-function attachEventListeners() {
-
-    // Navigation
-    document.querySelectorAll("[data-page]").forEach(button => {
-        button.addEventListener("click", () => {
-            navigateTo(button.dataset.page);
         });
-    });
-
-    document.querySelectorAll("[data-open-page]").forEach(button => {
-        button.addEventListener("click", () => {
-            navigateTo(button.dataset.openPage);
-        });
-    });
-
-    // Study form
-    getElement("studyForm")?.addEventListener(
-        "submit",
-        handleStudyFormSubmit
-    );
-
-    getElement("resetStudyForm")?.addEventListener(
-        "click",
-        resetStudyForm
-    );
-
-    // History filters
-    getElement("historySearch")?.addEventListener(
-        "input",
-        renderHistory
-    );
-
-    getElement("historyFrom")?.addEventListener(
-        "change",
-        renderHistory
-    );
-
-    getElement("historyTo")?.addEventListener(
-        "change",
-        renderHistory
-    );
-
-    getElement("clearHistoryFilters")?.addEventListener(
-        "click",
-        clearHistoryFilters
-    );
-
-    // Goal
-    getElement("goalForm")?.addEventListener(
-        "submit",
-        handleGoalSubmit
-    );
-
-    // Theme
-    getElement("themeToggle")?.addEventListener(
-        "click",
-        toggleTheme
-    );
-
-    getElement("themeSelect")?.addEventListener(
-        "change",
-        event => applyTheme(event.target.value)
-    );
-
-    // Language preference
-    getElement("languageSelect")?.addEventListener(
-        "change",
-        event => {
-            localStorage.setItem(
-                STORAGE_KEYS.language,
-                event.target.value
-            );
-
-            showToast(
-                "Language preference saved. Full translations will be added in a later update."
-            );
-        }
-    );
-
-    // Timer
-    getElement("timerStart")?.addEventListener(
-        "click",
-        startTimer
-    );
-
-    getElement("timerPause")?.addEventListener(
-        "click",
-        pauseTimer
-    );
-
-    getElement("timerReset")?.addEventListener(
-        "click",
-        resetTimer
-    );
-
-    document.querySelectorAll(".timer-mode-button").forEach(button => {
-        button.addEventListener("click", () => {
-            selectTimerMode(Number(button.dataset.minutes), button);
-        });
-    });
-
-    // Exam
-    getElement("examForm")?.addEventListener(
-        "submit",
-        saveExam
-    );
-
-    // Motivation
-    getElement("newMotivation")?.addEventListener(
-        "click",
-        showNewMotivation
-    );
-
-    // Data management
-    getElement("exportData")?.addEventListener(
-        "click",
-        exportData
-    );
-
-    getElement("clearData")?.addEventListener(
-        "click",
-        clearAllData
-    );
-
-    // History action delegation
-    getElement("historyTableBody")?.addEventListener(
-        "click",
-        handleHistoryActions
-    );
-
-    // Mobile menu
-    getElement("menuToggle")?.addEventListener(
-        "click",
-        openMobileSidebar
-    );
-
-    getElement("sidebarOverlay")?.addEventListener(
-        "click",
-        closeMobileSidebar
-    );
-
-    getElement("notificationButton")?.addEventListener(
-        "click",
-        () => {
-            navigateTo("dashboard");
-            showToast("Check your Smart Study Alerts on the dashboard.");
-        }
-    );
 }
 
-/* =========================================
-   5. PAGE NAVIGATION
-========================================= */
+function isValidDate(dateString) {
+    if (!dateString) return false;
 
-function navigateTo(pageId) {
-    const targetPage = getElement(pageId);
+    const date = new Date(dateString + "T00:00:00");
 
-    if (!targetPage || !targetPage.classList.contains("page")) {
-        return;
-    }
-
-    document.querySelectorAll(".page").forEach(page => {
-        page.classList.remove("active");
-    });
-
-    targetPage.classList.add("active");
-
-    document.querySelectorAll(".nav-item[data-page]").forEach(item => {
-        item.classList.toggle(
-            "active",
-            item.dataset.page === pageId
-        );
-    });
-
-    const heading = getElement("pageHeading");
-
-    if (heading) {
-        const activeButton = document.querySelector(
-            `.nav-item[data-page="${pageId}"]`
-        );
-
-        heading.textContent = activeButton
-            ? activeButton.textContent.trim()
-            : pageId;
-    }
-
-    closeMobileSidebar();
-
-    if (pageId === "dashboard") {
-        updateDashboard();
-    }
-
-    if (pageId === "history") {
-        renderHistory();
-    }
-
-    if (pageId === "subjects") {
-        renderSubjects();
-    }
-
-    if (pageId === "calendar") {
-        renderCalendar();
-    }
-
-    if (pageId === "insights") {
-        renderInsights();
-    }
-
-    if (pageId === "goals") {
-        renderGoalPage();
-    }
-
-    window.scrollTo({
-        top: 0,
-        behavior: "smooth"
-    });
+    return !Number.isNaN(date.getTime()) &&
+        dateString === [
+            date.getFullYear(),
+            String(date.getMonth() + 1).padStart(2, "0"),
+            String(date.getDate()).padStart(2, "0")
+        ].join("-");
 }
 
-/* =========================================
-   6. STUDY SESSION VALIDATION
-========================================= */
+/* =========================
+   5. STUDY ENTRY VALIDATION
+========================= */
 
-function validateStudyEntry(data) {
-
-    if (!data.date || !data.subject || !data.minutes || !data.confidence) {
-        return "Please fill in all required fields.";
+function validateEntry(entry) {
+    if (!entry.date) {
+        return "Please select a study date.";
     }
 
-    const date = parseLocalDate(data.date);
-
-    if (!date) {
-        return "Please enter a valid study date.";
+    if (!isValidDate(entry.date)) {
+        return "Please enter a valid date.";
     }
 
-    const today = parseLocalDate(getLocalDateString());
-
-    if (date > today) {
+    if (entry.date > getToday()) {
         return "Future study dates are not allowed.";
     }
 
-    const subject = data.subject.trim();
-
-    if (!subject) {
-        return "Subject name cannot be empty.";
+    if (!entry.subject || !entry.subject.trim()) {
+        return "Please select a subject.";
     }
-
-    if (subject.length > 60) {
-        return "Subject name is too long.";
-    }
-
-    const minutes = Number(data.minutes);
 
     if (
-        !Number.isInteger(minutes) ||
-        minutes < 1 ||
-        minutes > 1440
+        !Number.isInteger(entry.minutes) ||
+        entry.minutes <= 0
     ) {
-        return "Study minutes must be between 1 and 1440.";
+        return "Study minutes must be a positive whole number.";
     }
 
-    const confidence = Number(data.confidence);
+    if (entry.minutes > CONFIG.maxSessionMinutes) {
+        return "One study session cannot exceed 1440 minutes (24 hours).";
+    }
 
     if (
-        !Number.isInteger(confidence) ||
-        confidence < 1 ||
-        confidence > 5
+        !Number.isInteger(entry.confidence) ||
+        entry.confidence < 1 ||
+        entry.confidence > 5
     ) {
-        return "Please select a valid confidence level.";
-    }
-
-    if (data.startTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(data.startTime)) {
-        return "Please enter a valid start time.";
+        return "Confidence must be between 1 and 5.";
     }
 
     return null;
 }
 
-/* =========================================
-   7. ADD AND EDIT STUDY SESSION
-========================================= */
+/* =========================
+   6. ADD / EDIT ENTRY
+========================= */
 
-function handleStudyFormSubmit(event) {
-    event.preventDefault();
-
-    const data = {
-        date: getElement("studyDate").value,
-        subject: getElement("studySubject").value.trim(),
-        minutes: Number(getElement("studyMinutes").value),
-        confidence: Number(getElement("studyConfidence").value),
-        startTime: getElement("studyStartTime").value,
-        notes: getElement("studyNotes").value.trim()
-    };
-
-    const error = validateStudyEntry(data);
-
-    const message = getElement("studyFormMessage");
+function addStudyEntry(entry) {
+    const error = validateEntry(entry);
 
     if (error) {
-        if (message) {
-            message.textContent = error;
-            message.style.color = "#EF4444";
-        }
-
         showToast(error);
-        return;
+        return false;
     }
 
-    const editId = getElement("editEntryId").value;
+    const newEntry = {
+        id: crypto.randomUUID
+            ? crypto.randomUUID()
+            : String(Date.now()),
 
-    if (editId) {
-        const index = studyEntries.findIndex(
-            entry => entry.id === editId
-        );
+        date: entry.date,
+        subject: entry.subject.trim(),
+        minutes: Number(entry.minutes),
+        confidence: Number(entry.confidence),
+        startTime: entry.startTime || "",
+        createdAt: new Date().toISOString()
+    };
 
-        if (index === -1) {
-            showToast("Study session could not be found.");
-            return;
-        }
+    appData.entries.push(newEntry);
 
-        studyEntries[index] = {
-            ...studyEntries[index],
-            ...data
-        };
+    saveData();
+    refreshDashboard();
 
-        showToast("Study session updated successfully.");
-
-    } else {
-        studyEntries.push({
-            id: createEntryId(),
-            ...data,
-            createdAt: new Date().toISOString()
-        });
-
-        showToast("Study session saved successfully.");
-    }
-
-    if (!saveToStorage(STORAGE_KEYS.entries, studyEntries)) {
-        return;
-    }
-
-    resetStudyForm();
-    refreshAllViews();
+    showToast("Study session saved successfully!");
+    return true;
 }
 
-function createEntryId() {
-    if (window.crypto && typeof window.crypto.randomUUID === "function") {
-        return window.crypto.randomUUID();
+function updateStudyEntry(id, updatedEntry) {
+    const error = validateEntry(updatedEntry);
+
+    if (error) {
+        showToast(error);
+        return false;
     }
 
-    return "entry-" + Date.now() + "-" +
-        Math.random().toString(36).slice(2);
-}
+    const index = appData.entries.findIndex(
+        entry => entry.id === id
+    );
 
-function resetStudyForm() {
-    const form = getElement("studyForm");
-
-    if (!form) return;
-
-    form.reset();
-
-    getElement("editEntryId").value = "";
-    getElement("saveStudyButton").textContent =
-        "Save Study Session";
-
-    getElement("studyFormMessage").textContent = "";
-
-    setDefaultFormDate();
-}
-
-function editStudyEntry(id) {
-    const entry = studyEntries.find(item => item.id === id);
-
-    if (!entry) {
-        showToast("Study session not found.");
-        return;
+    if (index === -1) {
+        showToast("Study record not found.");
+        return false;
     }
 
-    getElement("editEntryId").value = entry.id;
-    getElement("studyDate").value = entry.date;
-    getElement("studySubject").value = entry.subject;
-    getElement("studyMinutes").value = entry.minutes;
-    getElement("studyConfidence").value = entry.confidence;
-    getElement("studyStartTime").value = entry.startTime || "";
-    getElement("studyNotes").value = entry.notes || "";
+    appData.entries[index] = {
+        ...appData.entries[index],
+        ...updatedEntry,
+        minutes: Number(updatedEntry.minutes),
+        confidence: Number(updatedEntry.confidence),
+        subject: updatedEntry.subject.trim()
+    };
 
-    getElement("saveStudyButton").textContent =
-        "Update Study Session";
+    saveData();
+    refreshDashboard();
 
-    navigateTo("tracker");
+    showToast("Study record updated!");
+    return true;
 }
-
-/* =========================================
-   8. DELETE STUDY SESSION
-========================================= */
 
 function deleteStudyEntry(id) {
-    const entry = studyEntries.find(item => item.id === id);
+    const exists = appData.entries.some(
+        entry => entry.id === id
+    );
 
-    if (!entry) return;
+    if (!exists) return;
 
     const confirmed = confirm(
-        `Delete the study record for "${entry.subject}"?`
+        "Are you sure you want to delete this study record?"
     );
 
     if (!confirmed) return;
 
-    studyEntries = studyEntries.filter(
-        item => item.id !== id
+    appData.entries = appData.entries.filter(
+        entry => entry.id !== id
     );
 
-    saveToStorage(STORAGE_KEYS.entries, studyEntries);
+    saveData();
+    refreshDashboard();
 
-    refreshAllViews();
-
-    showToast("Study session deleted.");
+    showToast("Study record deleted.");
 }
 
-function handleHistoryActions(event) {
-    const button = event.target.closest("[data-action]");
+/* =========================
+   7. STUDY CALCULATIONS
+========================= */
 
-    if (!button) return;
+function getEntriesForLast7Days() {
+    const startDate = getDateDaysAgo(6);
+    const today = getToday();
 
-    const id = button.dataset.id;
-
-    if (button.dataset.action === "edit") {
-        editStudyEntry(id);
-    }
-
-    if (button.dataset.action === "delete") {
-        deleteStudyEntry(id);
-    }
-}
-
-/* =========================================
-   9. REFRESH ALL APP VIEWS
-========================================= */
-
-function refreshAllViews() {
-    updateDashboard();
-    renderHistory();
-    renderSubjects();
-    renderCalendar();
-    renderInsights();
-    renderGoalPage();
-}
-
-/* =========================================
-   10. WEEKLY DATE HELPERS
-========================================= */
-
-function getLastSevenDays() {
-    const dates = [];
-    const today = new Date();
-
-    for (let index = 6; index >= 0; index--) {
-        const date = new Date(
-            today.getFullYear(),
-            today.getMonth(),
-            today.getDate() - index
-        );
-
-        dates.push(getLocalDateString(date));
-    }
-
-    return dates;
-}
-
-function getWeeklyEntries() {
-    const dates = getLastSevenDays();
-
-    return studyEntries.filter(
-        entry => dates.includes(entry.date)
+    return appData.entries.filter(entry =>
+        entry.date >= startDate &&
+        entry.date <= today
     );
 }
 
 function getTotalMinutes(entries) {
     return entries.reduce(
-        (total, entry) => total + Number(entry.minutes),
+        (total, entry) => total + entry.minutes,
         0
     );
 }
 
-function formatDuration(minutes) {
-    const hours = Math.floor(minutes / 60);
-    const remainingMinutes = minutes % 60;
-
-    return `${hours}h ${remainingMinutes}m`;
+function getWeeklyHours() {
+    return getTotalMinutes(
+        getEntriesForLast7Days()
+    ) / 60;
 }
 
-/* =========================================
-   11. DASHBOARD UPDATE
-========================================= */
+function getSubjectTotals() {
+    const totals = {};
 
-function updateDashboard() {
-    const weeklyEntries = getWeeklyEntries();
-
-    const totalMinutes = getTotalMinutes(weeklyEntries);
-
-    const subjects = new Set(
-        weeklyEntries.map(entry => entry.subject.toLowerCase())
-    );
-
-    const totalSessions = weeklyEntries.length;
-
-    const goalMinutes = weeklyGoal * 60;
-
-    const percentage = Math.min(
-        100,
-        Math.round((totalMinutes / goalMinutes) * 100)
-    );
-
-    setText("totalHours", formatDuration(totalMinutes));
-    setText("weeklyStudyTime", formatDuration(totalMinutes));
-    setText("totalSessions", totalSessions);
-    setText("activeSubjects", subjects.size);
-    setText("goalPercentage", percentage + "%");
-
-    setText("weeklyGoalLabel", `${weeklyGoal} hours`);
-
-    const progressBar = getElement("weeklyProgressBar");
-
-    if (progressBar) {
-        requestAnimationFrame(() => {
-            progressBar.style.width = percentage + "%";
-        });
-    }
-
-    setText("weeklyProgressText", `${percentage}% completed`);
-
-    const remainingMinutes = Math.max(
-        0,
-        goalMinutes - totalMinutes
-    );
-
-    setText(
-        "remainingGoalText",
-        `${formatDuration(remainingMinutes)} remaining`
-    );
-
-    renderWeeklyChart();
-    renderSubjectChart();
-    renderSmartAlerts();
-    renderWeakestSubject();
-    renderRecentActivity();
-    renderYesterdayTimeline();
-}
-
-function setText(id, value) {
-    const element = getElement(id);
-
-    if (element) {
-        element.textContent = String(value);
-    }
-}
-
-/* =========================================
-   12. WEEKLY BAR CHART
-========================================= */
-
-function renderWeeklyChart() {
-    const container = getElement("weeklyChart");
-
-    if (!container) return;
-
-    const weeklyEntries = getWeeklyEntries();
-
-    if (typeof Chart === "undefined") {
-        container.innerHTML =
-            '<div class="empty-chart">Chart library unavailable. Check your internet connection.</div>';
-        return;
-    }
-
-    container.innerHTML = '<canvas id="weeklyChartCanvas"></canvas>';
-
-    const labels = getLastSevenDays().map(dateString => {
-        const date = parseLocalDate(dateString);
-
-        return date.toLocaleDateString("en-IN", {
-            weekday: "short"
-        });
+    appData.entries.forEach(entry => {
+        totals[entry.subject] =
+            (totals[entry.subject] || 0) + entry.minutes;
     });
 
-    const values = getLastSevenDays().map(dateString => {
-        return getTotalMinutes(
-            weeklyEntries.filter(entry => entry.date === dateString)
-        ) / 60;
-    });
-
-    if (weeklyChart) {
-        weeklyChart.destroy();
-    }
-
-    weeklyChart = new Chart(
-        getElement("weeklyChartCanvas"),
-        {
-            type: "bar",
-
-            data: {
-                labels,
-
-                datasets: [{
-                    label: "Study Hours",
-                    data: values,
-                    backgroundColor: "#356AE6",
-                    borderRadius: 7,
-                    maxBarThickness: 28
-                }]
-            },
-
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-
-                plugins: {
-                    legend: {
-                        display: false
-                    },
-
-                    tooltip: {
-                        callbacks: {
-                            label: context =>
-                                `${context.parsed.y.toFixed(2)} hours`
-                        }
-                    }
-                },
-
-                scales: {
-                    y: {
-                        beginAtZero: true,
-
-                        ticks: {
-                            color: "#94A3B8",
-                            font: {
-                                size: 9
-                            }
-                        },
-
-                        grid: {
-                            color: "rgba(148,163,184,0.13)"
-                        }
-                    },
-
-                    x: {
-                        ticks: {
-                            color: "#94A3B8",
-                            font: {
-                                size: 9
-                            }
-                        },
-
-                        grid: {
-                            display: false
-                        }
-                    }
-                }
-            }
-        }
-    );
+    return totals;
 }
 
-/* =========================================
-   13. SUBJECT DOUGHNUT CHART
-========================================= */
-
-function renderSubjectChart() {
-    const container = getElement("subjectChart");
-    const legend = getElement("subjectLegend");
-
-    if (!container || !legend) return;
-
-    const weeklyEntries = getWeeklyEntries();
-
-    const subjectTotals = {};
-
-    weeklyEntries.forEach(entry => {
-        const subject = entry.subject;
-
-        subjectTotals[subject] =
-            (subjectTotals[subject] || 0) +
-            Number(entry.minutes);
-    });
-
-    const subjects = Object.keys(subjectTotals);
-
-    if (!subjects.length) {
-        container.innerHTML =
-            '<div class="empty-chart">Add study sessions to see your subject distribution.</div>';
-
-        legend.innerHTML = "";
-
-        if (subjectChart) {
-            subjectChart.destroy();
-            subjectChart = null;
-        }
-
-        return;
-    }
-
-    if (typeof Chart === "undefined") {
-        container.innerHTML =
-            '<div class="empty-chart">Chart library unavailable.</div>';
-        return;
-    }
-
-    container.innerHTML = '<canvas id="subjectChartCanvas"></canvas>';
-
-    if (subjectChart) {
-        subjectChart.destroy();
-    }
-
-    subjectChart = new Chart(
-        getElement("subjectChartCanvas"),
-        {
-            type: "doughnut",
-
-            data: {
-                labels: subjects,
-
-                datasets: [{
-                    data: subjects.map(
-                        subject => subjectTotals[subject]
-                    ),
-
-                    backgroundColor: subjects.map(
-                        (_, index) =>
-                            CHART_COLORS[index % CHART_COLORS.length]
-                    ),
-
-                    borderWidth: 2,
-                    borderColor: "transparent",
-                    hoverOffset: 7
-                }]
-            },
-
-            options: {
-                responsive: true,
-                maintainAspectRatio: true,
-                cutout: "68%",
-
-                plugins: {
-                    legend: {
-                        display: false
-                    }
-                }
-            }
-        }
-    );
-
-    legend.innerHTML = subjects.map((subject, index) => `
-        <div class="legend-item">
-            <span
-                class="legend-dot"
-                style="background:${CHART_COLORS[index % CHART_COLORS.length]}"
-            ></span>
-            <span>${escapeHTML(subject)}</span>
-        </div>
-    `).join("");
-}
-
-/* =========================================
-   14. SMART STUDY ALERTS
-========================================= */
-
-function renderSmartAlerts() {
-    const container = getElement("smartAlerts");
-
-    if (!container) return;
-
-    const alerts = [];
-
-    const weeklyMinutes = getTotalMinutes(getWeeklyEntries());
-
-    const remainingMinutes = Math.max(
-        0,
-        weeklyGoal * 60 - weeklyMinutes
-    );
-
-    // Weekly goal alert
-    if (remainingMinutes === 0) {
-        alerts.push({
-            title: "Weekly goal achieved!",
-            message: "Excellent work! You have completed your weekly study goal.",
-            symbol: "✓"
-        });
-    } else {
-        alerts.push({
-            title: "Weekly goal reminder",
-            message: `You have ${formatDuration(remainingMinutes)} left to reach your weekly goal.`,
-            symbol: "◎"
-        });
-    }
-
-    // Subject inactivity alert
-    const subjectLastDates = {};
-
-    studyEntries.forEach(entry => {
-        const subject = entry.subject;
-
-        if (
-            !subjectLastDates[subject] ||
-            entry.date > subjectLastDates[subject]
-        ) {
-            subjectLastDates[subject] = entry.date;
-        }
-    });
-
-    const today = parseLocalDate(getLocalDateString());
-
-    const inactiveSubjects = Object.entries(subjectLastDates)
-        .filter(([, lastDate]) => {
-            const date = parseLocalDate(lastDate);
-
-            const difference = Math.floor(
-                (today - date) / 86400000
-            );
-
-            return difference >= 7;
-        });
-
-    if (inactiveSubjects.length) {
-        const names = inactiveSubjects
-            .map(([subject]) => subject)
-            .slice(0, 3)
-            .join(", ");
-
-        alerts.push({
-            title: "Subject needs attention",
-            message: `You have not recorded study activity in ${names} for at least 7 days.`,
-            symbol: "!"
-        });
-    } else if (studyEntries.length) {
-        alerts.push({
-            title: "Keep your routine active",
-            message: "Continue studying your subjects regularly to maintain consistency.",
-            symbol: "✧"
-        });
-    } else {
-        alerts.push({
-            title: "Start your learning journey",
-            message: "Add your first study session to receive personalized study alerts.",
-            symbol: "✦"
-        });
-    }
-
-    container.innerHTML = alerts.map(alert => `
-        <div class="alert-item">
-            <div class="alert-symbol">${escapeHTML(alert.symbol)}</div>
-
-            <div>
-                <strong>${escapeHTML(alert.title)}</strong>
-                <p>${escapeHTML(alert.message)}</p>
-            </div>
-        </div>
-    `).join("");
-}
-
-/* =========================================
-   15. WEAKEST SUBJECT
-========================================= */
-
-function renderWeakestSubject() {
-    const container = getElement("weakestSubject");
-
-    if (!container) return;
-
-    const weeklyEntries = getWeeklyEntries();
-
-    if (!weeklyEntries.length) {
-        container.innerHTML = `
-            <div class="empty-state">
-                <span>✦</span>
-                <p>Add study sessions with confidence ratings to discover which subject needs more attention.</p>
-            </div>
-        `;
-
-        return;
-    }
-
+function getWeakestSubject() {
     const subjectConfidence = {};
 
-    weeklyEntries.forEach(entry => {
+    appData.entries.forEach(entry => {
         if (!subjectConfidence[entry.subject]) {
             subjectConfidence[entry.subject] = {
                 total: 0,
@@ -1164,1072 +340,717 @@ function renderWeakestSubject() {
         }
 
         subjectConfidence[entry.subject].total +=
-            Number(entry.confidence);
+            entry.confidence;
 
         subjectConfidence[entry.subject].count++;
     });
 
-    const weakest = Object.entries(subjectConfidence)
-        .map(([subject, data]) => ({
-            subject,
-            average: data.total / data.count
-        }))
-        .sort((a, b) => a.average - b.average)[0];
+    const subjects = Object.entries(subjectConfidence);
 
-    if (!weakest) return;
+    if (!subjects.length) return null;
 
-    container.innerHTML = `
-        <div class="weakest-subject-card">
-            <h4>${escapeHTML(weakest.subject)}</h4>
+    subjects.sort((a, b) => {
+        const averageA = a[1].total / a[1].count;
+        const averageB = b[1].total / b[1].count;
 
-            <p>
-                Average confidence:
-                <strong>${weakest.average.toFixed(1)}/5</strong>
-            </p>
+        return averageA - averageB;
+    });
 
-            <p>
-                Consider reviewing this subject and practicing the topics
-                that feel difficult.
-            </p>
-        </div>
-    `;
+    return {
+        name: subjects[0][0],
+        average:
+            subjects[0][1].total /
+            subjects[0][1].count
+    };
 }
 
-/* =========================================
-   16. RECENT ACTIVITY
-========================================= */
+/* =========================
+   8. WEEKLY GOAL
+========================= */
 
-function renderRecentActivity() {
-    const tbody = getElement("recentActivity");
+function updateWeeklyGoal(hours) {
+    const value = Number(hours);
 
-    if (!tbody) return;
-
-    const recent = [...studyEntries]
-        .sort((a, b) => {
-            return (
-                b.date.localeCompare(a.date) ||
-                (b.createdAt || "").localeCompare(a.createdAt || "")
-            );
-        })
-        .slice(0, 5);
-
-    if (!recent.length) {
-        tbody.innerHTML = `
-            <tr>
-                <td colspan="4" class="table-empty">
-                    No study sessions yet. Add your first session!
-                </td>
-            </tr>
-        `;
-
-        return;
+    if (!Number.isFinite(value) || value <= 0) {
+        showToast("Please enter a valid weekly goal.");
+        return false;
     }
 
-    tbody.innerHTML = recent.map(entry => `
-        <tr>
-            <td><strong>${escapeHTML(entry.subject)}</strong></td>
-            <td>${formatDate(entry.date)}</td>
-            <td>${formatDuration(entry.minutes)}</td>
-            <td>
-                <span class="confidence-badge">
-                    ${entry.confidence}/5
-                </span>
-            </td>
-        </tr>
-    `).join("");
+    appData.weeklyGoal = value;
+
+    saveData();
+    refreshDashboard();
+
+    showToast("Weekly goal updated!");
+    return true;
 }
 
-/* =========================================
-   17. YESTERDAY'S TIMELINE
-========================================= */
+function getGoalProgress() {
+    const studied = getWeeklyHours();
+    const goal = Number(appData.weeklyGoal) || 1;
 
-function renderYesterdayTimeline() {
-    const container = getElement("yesterdayTimeline");
+    return {
+        studied,
+        goal,
+        remaining: Math.max(0, goal - studied),
+        percentage: Math.min(100, (studied / goal) * 100)
+    };
+}
 
-    if (!container) return;
+/* =========================
+   9. STUDY HISTORY
+========================= */
 
-    const yesterday = new Date();
+function getStudyHistory() {
+    return [...appData.entries].sort((a, b) => {
+        return (
+            new Date(b.date) - new Date(a.date) ||
+            new Date(b.createdAt) - new Date(a.createdAt)
+        );
+    });
+}
 
-    yesterday.setDate(yesterday.getDate() - 1);
+function filterStudyHistory({
+    subject = "all",
+    startDate = "",
+    endDate = "",
+    search = ""
+} = {}) {
+    return getStudyHistory().filter(entry => {
+        const matchesSubject =
+            subject === "all" ||
+            entry.subject === subject;
 
-    const yesterdayString = getLocalDateString(yesterday);
+        const matchesStart =
+            !startDate || entry.date >= startDate;
 
-    const entries = studyEntries
-        .filter(entry => entry.date === yesterdayString)
-        .sort((a, b) => {
-            return (a.startTime || "").localeCompare(
-                b.startTime || ""
+        const matchesEnd =
+            !endDate || entry.date <= endDate;
+
+        const matchesSearch =
+            !search ||
+            entry.subject.toLowerCase().includes(
+                search.toLowerCase()
             );
+
+        return (
+            matchesSubject &&
+            matchesStart &&
+            matchesEnd &&
+            matchesSearch
+        );
+    });
+}
+
+/* =========================
+   10. SMART ALERTS
+========================= */
+
+function getSmartAlerts() {
+    const alerts = [];
+    const today = getToday();
+
+    const goal = getGoalProgress();
+
+    if (goal.remaining > 0) {
+        alerts.push({
+            type: "goal",
+            title: "Weekly goal reminder",
+            message:
+                `You need ${goal.remaining.toFixed(1)} more hours ` +
+                "to complete your weekly goal."
         });
-
-    if (!entries.length) {
-        container.innerHTML = `
-            <div class="empty-state">
-                <span>◷</span>
-                <p>No study sessions were recorded yesterday.</p>
-            </div>
-        `;
-
-        return;
-    }
-
-    container.innerHTML = entries.map(entry => `
-        <div class="timeline-item">
-            <strong>${escapeHTML(entry.subject)}</strong>
-
-            <p>
-                ${entry.startTime
-                    ? escapeHTML(entry.startTime) + " · "
-                    : ""}
-                ${formatDuration(entry.minutes)}
-                · Confidence ${entry.confidence}/5
-            </p>
-        </div>
-    `).join("");
-}
-
-/* =========================================
-   18. STUDY HISTORY AND FILTERS
-========================================= */
-
-function renderHistory() {
-    const tbody = getElement("historyTableBody");
-
-    if (!tbody) return;
-
-    const search = (
-        getElement("historySearch")?.value || ""
-    ).trim().toLowerCase();
-
-    const from = getElement("historyFrom")?.value || "";
-    const to = getElement("historyTo")?.value || "";
-
-    let filtered = [...studyEntries];
-
-    if (search) {
-        filtered = filtered.filter(entry =>
-            entry.subject.toLowerCase().includes(search)
-        );
-    }
-
-    if (from) {
-        filtered = filtered.filter(
-            entry => entry.date >= from
-        );
-    }
-
-    if (to) {
-        filtered = filtered.filter(
-            entry => entry.date <= to
-        );
-    }
-
-    filtered.sort((a, b) => b.date.localeCompare(a.date));
-
-    if (!filtered.length) {
-        tbody.innerHTML = `
-            <tr>
-                <td colspan="5" class="table-empty">
-                    No matching study sessions found.
-                </td>
-            </tr>
-        `;
     } else {
-        tbody.innerHTML = filtered.map(entry => `
-            <tr>
-                <td><strong>${escapeHTML(entry.subject)}</strong></td>
-                <td>${formatDate(entry.date)}</td>
-                <td>${formatDuration(entry.minutes)}</td>
-                <td>
-                    <span class="confidence-badge">
-                        ${entry.confidence}/5
-                    </span>
-                </td>
-
-                <td>
-                    <button
-                        class="action-button edit-button"
-                        data-action="edit"
-                        data-id="${escapeHTML(entry.id)}"
-                    >
-                        Edit
-                    </button>
-
-                    <button
-                        class="action-button delete-button"
-                        data-action="delete"
-                        data-id="${escapeHTML(entry.id)}"
-                    >
-                        Delete
-                    </button>
-                </td>
-            </tr>
-        `).join("");
-    }
-
-    setText(
-        "historyCount",
-        `${filtered.length} study sessions`
-    );
-}
-
-function clearHistoryFilters() {
-    getElement("historySearch").value = "";
-    getElement("historyFrom").value = "";
-    getElement("historyTo").value = "";
-
-    renderHistory();
-}
-
-/* =========================================
-   19. WEEKLY GOAL
-========================================= */
-
-function handleGoalSubmit(event) {
-    event.preventDefault();
-
-    const value = Number(
-        getElement("weeklyGoalInput").value
-    );
-
-    if (
-        !Number.isInteger(value) ||
-        value < 1 ||
-        value > 168
-    ) {
-        setText(
-            "goalMessage",
-            "Please enter a goal between 1 and 168 hours."
-        );
-
-        return;
-    }
-
-    weeklyGoal = value;
-
-    saveToStorage(STORAGE_KEYS.goal, weeklyGoal);
-
-    setText("goalMessage", "Weekly goal saved successfully!");
-
-    updateDashboard();
-    renderGoalPage();
-
-    showToast("Weekly goal updated.");
-}
-
-function renderGoalPage() {
-    if (getElement("weeklyGoalInput")) {
-        getElement("weeklyGoalInput").value = weeklyGoal;
-    }
-
-    const container = getElement("goalProgressDisplay");
-
-    if (!container) return;
-
-    const totalMinutes = getTotalMinutes(getWeeklyEntries());
-
-    const targetMinutes = weeklyGoal * 60;
-
-    const percentage = Math.min(
-        100,
-        Math.round((totalMinutes / targetMinutes) * 100)
-    );
-
-    container.innerHTML = `
-        <div class="weekly-summary">
-            <div>
-                <h2>${formatDuration(totalMinutes)}</h2>
-                <span>Studied this week</span>
-            </div>
-
-            <div class="goal-summary">
-                <span>Weekly target</span>
-                <strong>${weeklyGoal} hours</strong>
-            </div>
-        </div>
-
-        <div class="progress-track">
-            <div
-                class="progress-fill"
-                style="width:${percentage}%"
-            ></div>
-        </div>
-
-        <div class="progress-caption">
-            <span>${percentage}% completed</span>
-            <span>${formatDuration(Math.max(0, targetMinutes - totalMinutes))} remaining</span>
-        </div>
-    `;
-}
-
-/* =========================================
-   20. SUBJECTS PAGE
-========================================= */
-
-function renderSubjects() {
-    const container = getElement("subjectsList");
-
-    if (!container) return;
-
-    const subjects = {};
-
-    studyEntries.forEach(entry => {
-        if (!subjects[entry.subject]) {
-            subjects[entry.subject] = {
-                minutes: 0,
-                sessions: 0,
-                confidence: 0
-            };
-        }
-
-        subjects[entry.subject].minutes += Number(entry.minutes);
-        subjects[entry.subject].sessions++;
-        subjects[entry.subject].confidence += Number(entry.confidence);
-    });
-
-    const subjectNames = Object.keys(subjects);
-
-    if (!subjectNames.length) {
-        container.innerHTML = `
-            <div class="empty-state">
-                <p>Your subjects will appear here after adding study sessions.</p>
-            </div>
-        `;
-
-        return;
-    }
-
-    container.innerHTML = subjectNames.map(subject => {
-        const data = subjects[subject];
-
-        const average =
-            data.confidence / data.sessions;
-
-        return `
-            <div class="subject-card">
-                <h4>${escapeHTML(subject)}</h4>
-
-                <p>
-                    Total study time:
-                    <strong>${formatDuration(data.minutes)}</strong>
-                </p>
-
-                <p>Sessions: ${data.sessions}</p>
-
-                <p>
-                    Average confidence:
-                    ${average.toFixed(1)}/5
-                </p>
-            </div>
-        `;
-    }).join("");
-}
-
-/* =========================================
-   21. STUDY CALENDAR
-========================================= */
-
-function renderCalendar() {
-    const container = getElement("studyCalendar");
-
-    if (!container) return;
-
-    const today = new Date();
-
-    const year = today.getFullYear();
-    const month = today.getMonth();
-
-    const firstDay = new Date(year, month, 1).getDay();
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-
-    const studiedDates = new Set(
-        studyEntries.map(entry => entry.date)
-    );
-
-    let html = `
-        <h3 style="margin-bottom:18px;">
-            ${today.toLocaleDateString("en-IN", {
-                month: "long",
-                year: "numeric"
-            })}
-        </h3>
-
-        <div class="calendar-grid">
-    `;
-
-    ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
-        .forEach(day => {
-            html += `
-                <div class="calendar-weekday">
-                    ${day}
-                </div>
-            `;
+        alerts.push({
+            type: "success",
+            title: "Weekly goal completed!",
+            message: "Great work! You have reached your weekly target."
         });
-
-    for (let i = 0; i < firstDay; i++) {
-        html += "<div></div>";
     }
 
-    for (let day = 1; day <= daysInMonth; day++) {
-        const dateString = getLocalDateString(
-            new Date(year, month, day)
-        );
+    const subjectLastStudied = {};
 
-        const hasStudy = studiedDates.has(dateString);
-
-        const isToday = day === today.getDate();
-
-        html += `
-            <div class="
-                calendar-day
-                ${hasStudy ? "has-study" : ""}
-                ${isToday ? "today" : ""}
-            ">
-                <strong>${day}</strong>
-                ${hasStudy ? "<span>●</span>" : ""}
-            </div>
-        `;
-    }
-
-    html += "</div>";
-
-    container.innerHTML = html;
-}
-
-/* =========================================
-   22. SMART INSIGHTS
-========================================= */
-
-function renderInsights() {
-    const container = getElement("insightsContent");
-
-    if (!container) return;
-
-    if (!studyEntries.length) {
-        container.innerHTML = `
-            <div class="panel empty-state">
-                <span>✧</span>
-                <p>Add study sessions to unlock your personalized insights.</p>
-            </div>
-        `;
-
-        return;
-    }
-
-    const totalMinutes = getTotalMinutes(studyEntries);
-
-    const subjectTotals = {};
-
-    studyEntries.forEach(entry => {
-        subjectTotals[entry.subject] =
-            (subjectTotals[entry.subject] || 0) +
-            Number(entry.minutes);
+    appData.entries.forEach(entry => {
+        if (
+            !subjectLastStudied[entry.subject] ||
+            entry.date > subjectLastStudied[entry.subject]
+        ) {
+            subjectLastStudied[entry.subject] = entry.date;
+        }
     });
 
-    const subjects = Object.entries(subjectTotals)
-        .sort((a, b) => b[1] - a[1]);
+    Object.entries(subjectLastStudied).forEach(
+        ([subject, lastDate]) => {
+            const difference = Math.floor(
+                (new Date(today) - new Date(lastDate)) /
+                (1000 * 60 * 60 * 24)
+            );
 
-    const bestSubject = subjects[0];
-
-    const leastStudied = subjects[subjects.length - 1];
-
-    const today = getLocalDateString();
-
-    const todayMinutes = getTotalMinutes(
-        studyEntries.filter(entry => entry.date === today)
-    );
-
-    const yesterday = new Date();
-
-    yesterday.setDate(yesterday.getDate() - 1);
-
-    const yesterdayString = getLocalDateString(yesterday);
-
-    const yesterdayMinutes = getTotalMinutes(
-        studyEntries.filter(entry => entry.date === yesterdayString)
-    );
-
-    let comparison = "No study recorded yesterday.";
-
-    if (yesterdayMinutes > 0) {
-        const difference = todayMinutes - yesterdayMinutes;
-
-        comparison = difference > 0
-            ? `You studied ${formatDuration(difference)} more today.`
-            : difference < 0
-                ? `You studied ${formatDuration(Math.abs(difference))} less today.`
-                : "Your study time is the same as yesterday.";
-    }
-
-    container.innerHTML = `
-        <div class="insight-card">
-            <h4>Total Recorded Study Time</h4>
-            <span class="insight-value">
-                ${formatDuration(totalMinutes)}
-            </span>
-            <p>Your total study time across all saved records.</p>
-        </div>
-
-        <div class="insight-card">
-            <h4>Most Studied Subject</h4>
-            <span class="insight-value">
-                ${escapeHTML(bestSubject[0])}
-            </span>
-            <p>${formatDuration(bestSubject[1])} recorded.</p>
-        </div>
-
-        <div class="insight-card">
-            <h4>Least Studied Subject</h4>
-            <span class="insight-value">
-                ${escapeHTML(leastStudied[0])}
-            </span>
-            <p>${formatDuration(leastStudied[1])} recorded.</p>
-        </div>
-
-        <div class="insight-card">
-            <h4>Today's Study Progress</h4>
-            <span class="insight-value">
-                ${formatDuration(todayMinutes)}
-            </span>
-            <p>${escapeHTML(comparison)}</p>
-        </div>
-    `;
-}
-
-/* =========================================
-   23. THEME MANAGEMENT
-========================================= */
-
-function applyTheme(theme) {
-    const selectedTheme =
-        theme === "dark" ? "dark" : "light";
-
-    document.body.classList.toggle(
-        "dark-mode",
-        selectedTheme === "dark"
-    );
-
-    localStorage.setItem(
-        STORAGE_KEYS.theme,
-        selectedTheme
-    );
-
-    if (getElement("themeSelect")) {
-        getElement("themeSelect").value = selectedTheme;
-    }
-
-    const button = getElement("themeToggle");
-
-    if (button) {
-        button.textContent =
-            selectedTheme === "dark" ? "☀" : "☾";
-    }
-}
-
-function toggleTheme() {
-    const isDark =
-        document.body.classList.contains("dark-mode");
-
-    applyTheme(isDark ? "light" : "dark");
-}
-
-/* =========================================
-   24. FOCUS TIMER
-========================================= */
-
-function selectTimerMode(minutes, button) {
-    pauseTimer();
-
-    currentTimerDuration = minutes * 60;
-    timerRemaining = currentTimerDuration;
-
-    document.querySelectorAll(".timer-mode-button")
-        .forEach(item => item.classList.remove("active"));
-
-    button.classList.add("active");
-
-    updateTimerDisplay();
-}
-
-function startTimer() {
-    if (timerRunning) return;
-
-    if (timerRemaining <= 0) {
-        timerRemaining = currentTimerDuration;
-    }
-
-    timerRunning = true;
-
-    setText("timerStatus", "Stay focused. You've got this!");
-
-    timerInterval = setInterval(() => {
-        timerRemaining--;
-
-        updateTimerDisplay();
-
-        if (timerRemaining <= 0) {
-            pauseTimer();
-
-            setText("timerStatus", "Session complete! Great work.");
-
-            showToast("Focus timer completed!");
-
-            if ("Notification" in window &&
-                Notification.permission === "granted") {
-                new Notification("Focusly", {
-                    body: "Your focus session is complete!"
+            if (difference >= 3) {
+                alerts.push({
+                    type: "warning",
+                    title: "Subject needs attention",
+                    message:
+                        `You have not studied ${subject} for ${difference} days.`
                 });
             }
         }
+    );
+
+    if (!appData.entries.length) {
+        alerts.push({
+            type: "info",
+            title: "Start your study journey",
+            message: "Add your first study session to see your progress."
+        });
+    }
+
+    return alerts;
+}
+
+/* =========================
+   11. YESTERDAY TIMELINE
+========================= */
+
+function getYesterdayTimeline() {
+    const yesterday = getDateDaysAgo(1);
+
+    return getStudyHistory().filter(
+        entry => entry.date === yesterday
+    );
+}
+
+/* =========================
+   12. SMART INSIGHTS
+========================= */
+
+function getStudyInsights() {
+    const subjectTotals = getSubjectTotals();
+
+    const sortedSubjects = Object.entries(subjectTotals)
+        .sort((a, b) => b[1] - a[1]);
+
+    const weakest = getWeakestSubject();
+
+    const todayMinutes = getTotalMinutes(
+        appData.entries.filter(
+            entry => entry.date === getToday()
+        )
+    );
+
+    const yesterdayMinutes = getTotalMinutes(
+        appData.entries.filter(
+            entry => entry.date === getDateDaysAgo(1)
+        )
+    );
+
+    return {
+        mostStudiedSubject:
+            sortedSubjects.length
+                ? sortedSubjects[0][0]
+                : null,
+
+        weakestSubject: weakest,
+
+        todayMinutes,
+
+        yesterdayMinutes,
+
+        dailyDifference:
+            todayMinutes - yesterdayMinutes,
+
+        subjectCount: sortedSubjects.length
+    };
+}
+
+/* =========================
+   13. MOTIVATION
+========================= */
+
+function getDailyMotivation() {
+    const today = getToday();
+
+    let hash = 0;
+
+    for (let i = 0; i < today.length; i++) {
+        hash = (hash * 31 + today.charCodeAt(i)) | 0;
+    }
+
+    const index = Math.abs(hash) %
+        MOTIVATION_MESSAGES.length;
+
+    return MOTIVATION_MESSAGES[index];
+}
+
+/* =========================
+   14. LIVE CLOCK
+========================= */
+
+function updateLiveClock() {
+    const now = new Date();
+
+    const time = now.toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit"
+    });
+
+    const date = now.toLocaleDateString([], {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric"
+    });
+
+    const clockElement =
+        document.getElementById("live-clock");
+
+    const dateElement =
+        document.getElementById("live-date");
+
+    if (clockElement) clockElement.textContent = time;
+    if (dateElement) dateElement.textContent = date;
+}
+
+/* =========================
+   15. THEME SETTINGS
+========================= */
+
+function setTheme(theme) {
+    if (!["light", "dark"].includes(theme)) return;
+
+    appData.settings.theme = theme;
+
+    document.documentElement.setAttribute(
+        "data-theme",
+        theme
+    );
+
+    saveData();
+
+    showToast(
+        theme === "dark"
+            ? "Dark mode enabled."
+            : "Light mode enabled."
+    );
+}
+
+/* =========================
+   16. LANGUAGE SETTINGS
+========================= */
+
+const translations = {
+    en: {
+        dashboard: "Dashboard",
+        studyTracker: "Study Tracker",
+        studyHistory: "Study History",
+        subjects: "Subjects",
+        calendar: "Study Calendar",
+        insights: "Smart Insights",
+        goals: "My Goals",
+        focusTimer: "Focus Timer",
+        motivation: "Motivation"
+    },
+
+    hi: {
+        dashboard: "डैशबोर्ड",
+        studyTracker: "स्टडी ट्रैकर",
+        studyHistory: "स्टडी हिस्ट्री",
+        subjects: "विषय",
+        calendar: "स्टडी कैलेंडर",
+        insights: "स्मार्ट इनसाइट्स",
+        goals: "मेरे लक्ष्य",
+        focusTimer: "फोकस टाइमर",
+        motivation: "प्रेरणा"
+    },
+
+    bn: {
+        dashboard: "ড্যাশবোর্ড",
+        studyTracker: "স্টাডি ট্র্যাকার",
+        studyHistory: "স্টাডি হিস্ট্রি",
+        subjects: "বিষয়সমূহ",
+        calendar: "স্টাডি ক্যালেন্ডার",
+        insights: "স্মার্ট ইনসাইটস",
+        goals: "আমার লক্ষ্য",
+        focusTimer: "ফোকাস টাইমার",
+        motivation: "অনুপ্রেরণা"
+    }
+};
+
+function setLanguage(language) {
+    if (!translations[language]) return;
+
+    appData.settings.language = language;
+
+    saveData();
+
+    document.documentElement.lang = language;
+
+    document.dispatchEvent(
+        new CustomEvent("focusly:languageChanged", {
+            detail: {
+                language,
+                translations: translations[language]
+            }
+        })
+    );
+
+    showToast("Language preference saved.");
+}
+
+/* =========================
+   17. SUBJECT MANAGEMENT
+========================= */
+
+function addSubject(subject) {
+    const name = String(subject || "").trim();
+
+    if (!name) {
+        showToast("Enter a subject name.");
+        return false;
+    }
+
+    const exists = appData.subjects.some(
+        item => item.toLowerCase() === name.toLowerCase()
+    );
+
+    if (exists) {
+        showToast("This subject already exists.");
+        return false;
+    }
+
+    appData.subjects.push(name);
+
+    saveData();
+
+    showToast("Subject added successfully.");
+    return true;
+}
+
+function removeSubject(subject) {
+    const isUsed = appData.entries.some(
+        entry => entry.subject === subject
+    );
+
+    if (isUsed) {
+        showToast(
+            "This subject has study records and cannot be removed."
+        );
+        return false;
+    }
+
+    appData.subjects = appData.subjects.filter(
+        item => item !== subject
+    );
+
+    saveData();
+
+    showToast("Subject removed.");
+    return true;
+}
+
+/* =========================
+   18. FOCUS TIMER
+========================= */
+
+let focusTimerInterval = null;
+let focusRemaining = 25 * 60;
+let focusRunning = false;
+
+function startFocusTimer() {
+    if (focusRunning) return;
+
+    focusRunning = true;
+
+    focusTimerInterval = setInterval(() => {
+        if (focusRemaining <= 0) {
+            stopFocusTimer();
+
+            showToast("Focus session completed. Well done!");
+            return;
+        }
+
+        focusRemaining--;
+
+        updateFocusTimerDisplay();
+
     }, 1000);
 }
 
-function pauseTimer() {
-    if (timerInterval) {
-        clearInterval(timerInterval);
-        timerInterval = null;
-    }
+function pauseFocusTimer() {
+    if (!focusRunning) return;
 
-    timerRunning = false;
+    clearInterval(focusTimerInterval);
+    focusRunning = false;
 }
 
-function resetTimer() {
-    pauseTimer();
+function resetFocusTimer(minutes = 25) {
+    pauseFocusTimer();
 
-    timerRemaining = currentTimerDuration;
+    const value = Number(minutes);
 
-    setText("timerStatus", "Ready to focus?");
-
-    updateTimerDisplay();
-}
-
-function updateTimerDisplay() {
-    const minutes = Math.floor(timerRemaining / 60);
-
-    const seconds = timerRemaining % 60;
-
-    setText(
-        "timerDisplay",
-        `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`
-    );
-}
-
-/* =========================================
-   25. EXAM COUNTDOWN
-========================================= */
-
-function saveExam(event) {
-    event.preventDefault();
-
-    const name = getElement("examName").value.trim();
-    const date = getElement("examDate").value;
-
-    const parsedDate = parseLocalDate(date);
-
-    if (!name || !parsedDate) {
-        showToast("Please enter a valid exam name and date.");
+    if (!Number.isFinite(value) || value <= 0) {
+        showToast("Enter a valid timer duration.");
         return;
     }
 
-    if (parsedDate < parseLocalDate(getLocalDateString())) {
+    focusRemaining = Math.floor(value * 60);
+
+    updateFocusTimerDisplay();
+}
+
+function stopFocusTimer() {
+    clearInterval(focusTimerInterval);
+    focusRunning = false;
+    focusRemaining = 0;
+
+    updateFocusTimerDisplay();
+}
+
+function updateFocusTimerDisplay() {
+    const element =
+        document.getElementById("focus-timer-display");
+
+    if (!element) return;
+
+    const minutes = Math.floor(focusRemaining / 60);
+    const seconds = focusRemaining % 60;
+
+    element.textContent =
+        `${String(minutes).padStart(2, "0")}:` +
+        `${String(seconds).padStart(2, "0")}`;
+}
+
+/* =========================
+   19. EXAM COUNTDOWN
+========================= */
+
+function addExam(name, date) {
+    if (!name || !isValidDate(date)) {
+        showToast("Enter a valid exam name and date.");
+        return false;
+    }
+
+    if (date < getToday()) {
         showToast("Exam date cannot be in the past.");
-        return;
+        return false;
     }
 
-    const exam = {
-        name,
+    appData.exams.push({
+        id: String(Date.now()),
+        name: name.trim(),
         date
-    };
+    });
 
-    saveToStorage(STORAGE_KEYS.exam, exam);
+    saveData();
 
-    renderExamCountdown(exam);
-
-    showToast("Exam countdown saved.");
+    showToast("Exam countdown added.");
+    return true;
 }
 
-function loadExam() {
-    const exam = loadFromStorage(STORAGE_KEYS.exam, null);
+function getExamCountdown(exam) {
+    const difference =
+        new Date(exam.date + "T00:00:00") -
+        new Date(getToday() + "T00:00:00");
 
-    if (!exam) return;
-
-    if (getElement("examName")) {
-        getElement("examName").value = exam.name || "";
-    }
-
-    if (getElement("examDate")) {
-        getElement("examDate").value = exam.date || "";
-    }
-
-    renderExamCountdown(exam);
+    return Math.ceil(
+        difference / (1000 * 60 * 60 * 24)
+    );
 }
 
-function renderExamCountdown(exam) {
-    const container = getElement("examCountdownDisplay");
+/* =========================
+   20. DASHBOARD EVENTS
+========================= */
 
-    if (!container) return;
+function refreshDashboard() {
+    document.dispatchEvent(
+        new CustomEvent("focusly:refresh", {
+            detail: {
+                data: appData,
+                weeklyHours: getWeeklyHours(),
+                goal: getGoalProgress(),
+                weakestSubject: getWeakestSubject(),
+                alerts: getSmartAlerts(),
+                insights: getStudyInsights(),
+                history: getStudyHistory()
+            }
+        })
+    );
+}
 
-    const examDate = parseLocalDate(exam.date);
+/* =========================
+   21. CHART.JS
+========================= */
 
-    if (!examDate) {
-        container.innerHTML = "";
+function renderStudyChart(canvasId = "study-chart") {
+    const canvas = document.getElementById(canvasId);
+
+    if (!canvas || typeof Chart === "undefined") {
         return;
     }
 
-    const today = parseLocalDate(getLocalDateString());
+    const totals = getSubjectTotals();
 
-    const days = Math.ceil(
-        (examDate - today) / 86400000
+    const labels = Object.keys(totals);
+    const values = Object.values(totals).map(
+        minutes => Number((minutes / 60).toFixed(2))
     );
 
-    let message;
-
-    if (days === 0) {
-        message = "Your exam is today!";
-    } else if (days === 1) {
-        message = "Only one day remaining!";
-    } else {
-        message = `${days} days remaining`;
+    if (studyChart) {
+        studyChart.destroy();
     }
 
-    container.innerHTML = `
-        <div class="exam-countdown-card">
-            <h3>${escapeHTML(exam.name)}</h3>
-
-            <div class="exam-countdown-number">
-                ${days === 0 ? "TODAY" : days}
-            </div>
-
-            <p>${escapeHTML(message)}</p>
-        </div>
-    `;
-}
-
-/* =========================================
-   26. DAILY MOTIVATION
-========================================= */
-
-const MOTIVATIONS = [
-    {
-        category: "DAILY MOTIVATION",
-        text: "Every small step you take today builds a stronger tomorrow."
-    },
-    {
-        category: "NEVER GIVE UP",
-        text: "Progress takes patience. Keep learning and keep moving forward."
-    },
-    {
-        category: "FOCUS ON YOUR GOAL",
-        text: "Give your attention to what matters most, one task at a time."
-    },
-    {
-        category: "STUDY MOTIVATION",
-        text: "Consistency can turn small study sessions into meaningful progress."
-    },
-    {
-        category: "SUCCESS MINDSET",
-        text: "Success grows from preparation, persistence and a willingness to learn."
-    },
-    {
-        category: "EXAM MOTIVATION",
-        text: "Prepare with confidence. Your effort today supports your future."
-    },
-    {
-        category: "PERSONAL GROWTH",
-        text: "Learn something new today and become a little stronger tomorrow."
-    },
-    {
-        category: "POSITIVE THINKING",
-        text: "A positive mindset helps you find opportunities in every challenge."
-    }
-];
-
-function initializeMotivation() {
-    const savedIndex = Number(
-        localStorage.getItem("focusly_motivation_index")
-    );
-
-    const index = Number.isInteger(savedIndex) &&
-        savedIndex >= 0 &&
-        savedIndex < MOTIVATIONS.length
-            ? savedIndex
-            : new Date().getDate() % MOTIVATIONS.length;
-
-    showMotivation(index);
-}
-
-function showMotivation(index) {
-    const item = MOTIVATIONS[index];
-
-    setText("motivationCategory", item.category);
-    setText("motivationText", item.text);
-
-    localStorage.setItem(
-        "focusly_motivation_index",
-        String(index)
-    );
-}
-
-function showNewMotivation() {
-    const current = Number(
-        localStorage.getItem("focusly_motivation_index") || 0
-    );
-
-    const next = (current + 1) % MOTIVATIONS.length;
-
-    showMotivation(next);
-}
-
-/* =========================================
-   27. DATA EXPORT
-========================================= */
-
-function exportData() {
-    const backup = {
-        app: "Focusly",
-        exportedAt: new Date().toISOString(),
-        weeklyGoal,
-        studyEntries,
-        exam: loadFromStorage(STORAGE_KEYS.exam, null)
-    };
-
-    const blob = new Blob(
-        [JSON.stringify(backup, null, 2)],
-        {
-            type: "application/json"
-        }
-    );
-
-    const url = URL.createObjectURL(blob);
-
-    const link = document.createElement("a");
-
-    link.href = url;
-
-    link.download =
-        `focusly-backup-${getLocalDateString()}.json`;
-
-    document.body.appendChild(link);
-
-    link.click();
-
-    link.remove();
-
-    URL.revokeObjectURL(url);
-
-    setText("dataMessage", "Backup exported successfully.");
-
-    showToast("Your Focusly backup has been downloaded.");
-}
-
-/* =========================================
-   28. CLEAR ALL DATA
-========================================= */
-
-function clearAllData() {
-    const confirmed = confirm(
-        "Are you sure you want to delete all Focusly study records, goals and exam information? This action cannot be undone."
-    );
-
-    if (!confirmed) return;
-
-    Object.values(STORAGE_KEYS).forEach(key => {
-        localStorage.removeItem(key);
-    });
-
-    localStorage.removeItem("focusly_motivation_index");
-
-    studyEntries = [];
-
-    weeklyGoal = DEFAULT_WEEKLY_GOAL;
-
-    resetTimer();
-
-    if (getElement("studyForm")) {
-        resetStudyForm();
-    }
-
-    if (getElement("goalForm")) {
-        getElement("goalForm").reset();
-    }
-
-    if (getElement("examForm")) {
-        getElement("examForm").reset();
-    }
-
-    if (weeklyChart) {
-        weeklyChart.destroy();
-        weeklyChart = null;
-    }
-
-    if (subjectChart) {
-        subjectChart.destroy();
-        subjectChart = null;
-    }
-
-    loadPreferences();
-
-    refreshAllViews();
-
-    renderExamCountdown({
-        name: "",
-        date: ""
-    });
-
-    initializeMotivation();
-
-    setText("dataMessage", "All saved data has been cleared.");
-
-    showToast("All Focusly data has been cleared.");
-}
-
-/* =========================================
-   29. MOBILE SIDEBAR
-========================================= */
-
-function openMobileSidebar() {
-    getElement("sidebar")?.classList.add("open");
-
-    getElement("sidebarOverlay")?.classList.add("active");
-}
-
-function closeMobileSidebar() {
-    getElement("sidebar")?.classList.remove("open");
-
-    getElement("sidebarOverlay")?.classList.remove("active");
-}
-
-/* =========================================
-   30. MOBILE BOTTOM NAVIGATION
-========================================= */
-
-function initializeMobileNavigation() {
-    if (getElement("mobileBottomNav")) return;
-
-    const nav = document.createElement("nav");
-
-    nav.id = "mobileBottomNav";
-    nav.setAttribute("aria-label", "Mobile navigation");
-
-    nav.innerHTML = `
-        <button data-mobile-page="dashboard">
-            <span>▦</span>
-            <small>Home</small>
-        </button>
-
-        <button data-mobile-page="tracker">
-            <span>＋</span>
-            <small>Track</small>
-        </button>
-
-        <button data-mobile-page="history">
-            <span>◷</span>
-            <small>History</small>
-        </button>
-
-        <button data-mobile-page="goals">
-            <span>◎</span>
-            <small>Goals</small>
-        </button>
-
-        <button data-mobile-page="settings">
-            <span>⚙</span>
-            <small>Settings</small>
-        </button>
-    `;
-
-    const style = document.createElement("style");
-
-    style.textContent = `
-        #mobileBottomNav {
-            display: none;
-        }
-
-        @media (max-width: 760px) {
-            #mobileBottomNav {
-                position: fixed;
-                bottom: 0;
-                left: 0;
-                right: 0;
-                z-index: 80;
-                min-height: 62px;
-                padding: 6px 5px calc(6px + env(safe-area-inset-bottom));
-                display: flex;
-                justify-content: space-around;
-                align-items: center;
-                background: var(--surface);
-                border-top: 1px solid var(--border);
-                box-shadow: 0 -5px 20px rgba(23,43,77,0.07);
-            }
-
-            #mobileBottomNav button {
-                flex: 1;
-                min-width: 0;
-                height: 49px;
-                display: flex;
-                flex-direction: column;
-                justify-content: center;
-                align-items: center;
-                gap: 3px;
-                border: 0;
-                border-radius: 9px;
-                background: transparent;
-                color: var(--secondary);
-            }
-
-            #mobileBottomNav button span {
-                font-size: 18px;
-            }
-
-            #mobileBottomNav button small {
-                font-size: 8px;
-                font-weight: 700;
-            }
-
-            #mobileBottomNav button.active {
-                color: var(--primary);
-                background: rgba(53,106,230,0.09);
+    studyChart = new Chart(canvas, {
+        type: "doughnut",
+
+        data: {
+            labels,
+
+            datasets: [{
+                data: values,
+
+                backgroundColor: labels.map(
+                    (_, index) =>
+                        SUBJECT_COLORS[
+                            index % SUBJECT_COLORS.length
+                        ]
+                ),
+
+                borderWidth: 0,
+                hoverOffset: 8
+            }]
+        },
+
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+
+            cutout: "68%",
+
+            plugins: {
+                legend: {
+                    position: "bottom"
+                },
+
+                tooltip: {
+                    callbacks: {
+                        label(context) {
+                            return (
+                                `${context.label}: ` +
+                                `${context.raw} hours`
+                            );
+                        }
+                    }
+                }
+            },
+
+            animation: {
+                animateRotate: true,
+                duration: 900
             }
         }
-    `;
-
-    document.head.appendChild(style);
-
-    document.body.appendChild(nav);
-
-    nav.addEventListener("click", event => {
-        const button = event.target.closest("[data-mobile-page]");
-
-        if (!button) return;
-
-        navigateTo(button.dataset.mobilePage);
-    });
-
-    updateMobileNavigation("dashboard");
-}
-
-function updateMobileNavigation(pageId) {
-    document.querySelectorAll("[data-mobile-page]").forEach(button => {
-        button.classList.toggle(
-            "active",
-            button.dataset.mobilePage === pageId
-        );
     });
 }
 
-/* =========================================
-   31. NAVIGATION SYNC
-========================================= */
+/* =========================
+   22. TOAST NOTIFICATIONS
+========================= */
 
-const originalNavigateTo = navigateTo;
+function showToast(message) {
+    let toast = document.getElementById("focusly-toast");
 
-navigateTo = function(pageId) {
-    originalNavigateTo(pageId);
-    updateMobileNavigation(pageId);
+    if (!toast) {
+        toast = document.createElement("div");
+
+        toast.id = "focusly-toast";
+        toast.className = "focusly-toast";
+
+        document.body.appendChild(toast);
+    }
+
+    toast.textContent = message;
+    toast.classList.add("show");
+
+    clearTimeout(toast.hideTimeout);
+
+    toast.hideTimeout = setTimeout(() => {
+        toast.classList.remove("show");
+    }, 3000);
+}
+
+/* =========================
+   23. EVENT LISTENERS
+========================= */
+
+document.addEventListener("focusly:refresh", () => {
+    renderStudyChart();
+});
+
+document.addEventListener("DOMContentLoaded", () => {
+    updateLiveClock();
+
+    setInterval(updateLiveClock, 1000);
+
+    document.documentElement.setAttribute(
+        "data-theme",
+        appData.settings.theme
+    );
+
+    document.documentElement.lang =
+        appData.settings.language;
+
+    updateFocusTimerDisplay();
+
+    refreshDashboard();
+
+    console.log(
+        `Focusly ${CONFIG.version} initialized successfully.`
+    );
+});
+
+/* =========================
+   24. PUBLIC API
+========================= */
+
+window.Focusly = {
+    data: appData,
+
+    addStudyEntry,
+    updateStudyEntry,
+    deleteStudyEntry,
+
+    getStudyHistory,
+    filterStudyHistory,
+
+    getWeeklyHours,
+    getGoalProgress,
+    updateWeeklyGoal,
+
+    getSubjectTotals,
+    getWeakestSubject,
+
+    getSmartAlerts,
+    getStudyInsights,
+    getYesterdayTimeline,
+
+    getDailyMotivation,
+
+    addSubject,
+    removeSubject,
+
+    setTheme,
+    setLanguage,
+
+    startFocusTimer,
+    pauseFocusTimer,
+    resetFocusTimer,
+    stopFocusTimer,
+
+    addExam,
+    getExamCountdown,
+
+    refreshDashboard,
+    renderStudyChart,
+
+    showToast
 };
-
-/* =========================================
-   32. APPLICATION START
-========================================= */
-
-document.addEventListener("DOMContentLoaded", initializeApp);
