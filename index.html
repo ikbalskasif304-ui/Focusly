@@ -1,1 +1,813 @@
+<!DOCTYPE html><html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#172B4D">
+    <meta name="description" content="Focusly — Learn Smarter. Grow Better. A smart study planner to track study sessions, goals, progress and insights."><title>Focusly — Smart Study Planner</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+<link rel="stylesheet" href="style.css">
+
+</head><body><div class="app-container">
+
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+
+        <div class="brand">
+            <div class="brand-icon">F</div>
+            <div class="brand-text">
+                <h2>Focusly</h2>
+                <span>Learn Smarter. Grow Better.</span>
+            </div>
+        </div>
+
+        <div class="sidebar-section">
+            <p class="sidebar-label">MAIN MENU</p>
+
+            <nav class="navigation">
+                <button class="nav-item active" data-page="dashboard">
+                    <span class="nav-icon">▦</span>
+                    <span>Dashboard</span>
+                </button>
+
+                <button class="nav-item" data-page="tracker">
+                    <span class="nav-icon">＋</span>
+                    <span>Study Tracker</span>
+                </button>
+
+                <button class="nav-item" data-page="history">
+                    <span class="nav-icon">◷</span>
+                    <span>Study History</span>
+                </button>
+
+                <button class="nav-item" data-page="subjects">
+                    <span class="nav-icon">▤</span>
+                    <span>Subjects</span>
+                </button>
+
+                <button class="nav-item" data-page="calendar">
+                    <span class="nav-icon">▦</span>
+                    <span>Study Calendar</span>
+                </button>
+
+                <button class="nav-item" data-page="insights">
+                    <span class="nav-icon">⌁</span>
+                    <span>Smart Insights</span>
+                </button>
+            </nav>
+        </div>
+
+        <div class="sidebar-section">
+            <p class="sidebar-label">MY STUDY SPACE</p>
+
+            <nav class="navigation">
+                <button class="nav-item" data-page="goals">
+                    <span class="nav-icon">◎</span>
+                    <span>My Goals</span>
+                </button>
+
+                <button class="nav-item" data-page="timer">
+                    <span class="nav-icon">◴</span>
+                    <span>Focus Timer</span>
+                </button>
+
+                <button class="nav-item" data-page="exam">
+                    <span class="nav-icon">▣</span>
+                    <span>Exam Countdown</span>
+                </button>
+
+                <button class="nav-item" data-page="motivation">
+                    <span class="nav-icon">✧</span>
+                    <span>Motivation</span>
+                </button>
+            </nav>
+        </div>
+
+        <div class="sidebar-bottom">
+            <button class="nav-item" data-page="settings">
+                <span class="nav-icon">⚙</span>
+                <span>Settings</span>
+            </button>
+
+            <div class="sidebar-footer">
+                <div class="footer-avatar">F</div>
+                <div>
+                    <strong>My Study Space</strong>
+                    <span>Personal Planner</span>
+                </div>
+            </div>
+        </div>
+
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-content">
+
+        <!-- Top Header -->
+        <header class="topbar">
+
+            <div class="topbar-left">
+                <button class="menu-toggle" id="menuToggle" aria-label="Toggle menu">
+                    ☰
+                </button>
+
+                <div>
+                    <p class="topbar-date" id="currentDate">Welcome back</p>
+                    <h1 id="pageHeading">Dashboard</h1>
+                </div>
+            </div>
+
+            <div class="topbar-right">
+
+                <button class="icon-button" id="themeToggle" aria-label="Toggle theme">
+                    ☾
+                </button>
+
+                <button class="icon-button notification-button" id="notificationButton" aria-label="Notifications">
+                    ♧
+                    <span class="notification-dot"></span>
+                </button>
+
+                <div class="profile-avatar">S</div>
+
+            </div>
+
+        </header>
+
+        <!-- Dashboard Page -->
+        <section class="page active" id="dashboard">
+
+            <div class="welcome-section">
+                <div>
+                    <p class="eyebrow">YOUR LEARNING JOURNEY</p>
+                    <h2>Let's make today count! ✨</h2>
+                    <p class="welcome-description">
+                        Stay focused, track your progress and achieve your study goals.
+                    </p>
+                </div>
+
+                <button class="primary-button" data-open-page="tracker">
+                    <span>＋</span> Add Study Session
+                </button>
+            </div>
+
+            <!-- Statistics -->
+            <div class="stats-grid">
+
+                <article class="stat-card blue-card">
+                    <div class="stat-top">
+                        <span class="stat-label">Study Hours</span>
+                        <span class="stat-icon">◷</span>
+                    </div>
+                    <h3 id="totalHours">0h 0m</h3>
+                    <p>Last 7 days</p>
+                </article>
+
+                <article class="stat-card teal-card">
+                    <div class="stat-top">
+                        <span class="stat-label">Study Sessions</span>
+                        <span class="stat-icon">▤</span>
+                    </div>
+                    <h3 id="totalSessions">0</h3>
+                    <p>Recorded sessions</p>
+                </article>
+
+                <article class="stat-card purple-card">
+                    <div class="stat-top">
+                        <span class="stat-label">Active Subjects</span>
+                        <span class="stat-icon">◈</span>
+                    </div>
+                    <h3 id="activeSubjects">0</h3>
+                    <p>Subjects studied</p>
+                </article>
+
+                <article class="stat-card orange-card">
+                    <div class="stat-top">
+                        <span class="stat-label">Weekly Goal</span>
+                        <span class="stat-icon">◎</span>
+                    </div>
+                    <h3 id="goalPercentage">0%</h3>
+                    <p>Goal completion</p>
+                </article>
+
+            </div>
+
+            <!-- Main Dashboard Grid -->
+            <div class="dashboard-grid">
+
+                <!-- Weekly Progress -->
+                <article class="panel weekly-panel">
+                    <div class="panel-heading">
+                        <div>
+                            <h3>Weekly Study Progress</h3>
+                            <p>Your study activity over the last 7 days</p>
+                        </div>
+
+                        <span class="panel-badge">This Week</span>
+                    </div>
+
+                    <div class="weekly-summary">
+                        <div>
+                            <h2 id="weeklyStudyTime">0h 0m</h2>
+                            <span>Total study time</span>
+                        </div>
+
+                        <div class="goal-summary">
+                            <span>Weekly Goal</span>
+                            <strong id="weeklyGoalLabel">10 hours</strong>
+                        </div>
+                    </div>
+
+                    <div class="progress-track">
+                        <div class="progress-fill" id="weeklyProgressBar"></div>
+                    </div>
+
+                    <div class="progress-caption">
+                        <span id="weeklyProgressText">0% completed</span>
+                        <span id="remainingGoalText">10h remaining</span>
+                    </div>
+
+                    <div class="weekly-chart" id="weeklyChart">
+                        <div class="empty-chart">
+                            Your weekly study chart will appear here.
+                        </div>
+                    </div>
+                </article>
+
+                <!-- Subject Distribution -->
+                <article class="panel subject-panel">
+                    <div class="panel-heading">
+                        <div>
+                            <h3>Time by Subject</h3>
+                            <p>Understand your subject balance</p>
+                        </div>
+                    </div>
+
+                    <div class="subject-chart" id="subjectChart">
+                        <div class="empty-chart">
+                            Your subject chart will appear here.
+                        </div>
+                    </div>
+
+                    <div class="subject-legend" id="subjectLegend"></div>
+                </article>
+
+            </div>
+
+            <!-- Bottom Dashboard Grid -->
+            <div class="dashboard-grid bottom-grid">
+
+                <!-- Smart Alerts -->
+                <article class="panel alerts-panel">
+                    <div class="panel-heading">
+                        <div>
+                            <h3>Smart Study Alerts</h3>
+                            <p>Helpful reminders based on your progress</p>
+                        </div>
+                        <span class="heading-icon">✧</span>
+                    </div>
+
+                    <div id="smartAlerts" class="alerts-list">
+                        <div class="empty-state">
+                            <span>✧</span>
+                            <p>Your personalized study alerts will appear here.</p>
+                        </div>
+                    </div>
+                </article>
+
+                <!-- Weakest Subject -->
+                <article class="panel weakest-panel">
+                    <div class="panel-heading">
+                        <div>
+                            <h3>Focus Improvement</h3>
+                            <p>Subject that needs more attention</p>
+                        </div>
+                        <span class="heading-icon">◎</span>
+                    </div>
+
+                    <div class="weakest-content" id="weakestSubject">
+                        <div class="empty-state">
+                            <span>✦</span>
+                            <p>Add study sessions with confidence ratings to discover which subject needs more attention.</p>
+                        </div>
+                    </div>
+                </article>
+
+            </div>
+
+            <!-- Recent Activity -->
+            <article class="panel recent-panel">
+                <div class="panel-heading">
+                    <div>
+                        <h3>Recent Study Activity</h3>
+                        <p>Your latest study sessions</p>
+                    </div>
+
+                    <button class="text-button" data-open-page="history">
+                        View All →
+                    </button>
+                </div>
+
+                <div class="table-wrapper">
+                    <table class="activity-table">
+                        <thead>
+                            <tr>
+                                <th>Subject</th>
+                                <th>Date</th>
+                                <th>Duration</th>
+                                <th>Confidence</th>
+                            </tr>
+                        </thead>
+
+                        <tbody id="recentActivity">
+                            <tr>
+                                <td colspan="4" class="table-empty">
+                                    No study sessions yet. Add your first session!
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </article>
+
+            <!-- Yesterday Timeline -->
+            <article class="panel timeline-panel">
+                <div class="panel-heading">
+                    <div>
+                        <h3>Yesterday's Study Timeline</h3>
+                        <p>Review what you studied yesterday</p>
+                    </div>
+                    <span class="heading-icon">◷</span>
+                </div>
+
+                <div id="yesterdayTimeline" class="timeline-content">
+                    <div class="empty-state">
+                        <span>◷</span>
+                        <p>Your previous day's study timeline will appear here.</p>
+                    </div>
+                </div>
+            </article>
+
+        </section>
+
+        <!-- Study Tracker Page -->
+        <section class="page" id="tracker">
+
+            <div class="page-intro">
+                <p class="eyebrow">BUILD YOUR CONSISTENCY</p>
+                <h2>Study Tracker</h2>
+                <p>Record your study sessions and keep track of your learning progress.</p>
+            </div>
+
+            <article class="panel form-panel">
+
+                <div class="panel-heading">
+                    <div>
+                        <h3>Add Study Session</h3>
+                        <p>Enter your study details below</p>
+                    </div>
+                    <span class="heading-icon">＋</span>
+                </div>
+
+                <form id="studyForm">
+
+                    <input type="hidden" id="editEntryId">
+
+                    <div class="form-grid">
+
+                        <div class="form-group">
+                            <label for="studyDate">Study Date *</label>
+                            <input type="date" id="studyDate" required>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="studySubject">Subject *</label>
+                            <input
+                                type="text"
+                                id="studySubject"
+                                placeholder="e.g. Mathematics"
+                                maxlength="60"
+                                required
+                            >
+                        </div>
+
+                        <div class="form-group">
+                            <label for="studyMinutes">Minutes Studied *</label>
+                            <input
+                                type="number"
+                                id="studyMinutes"
+                                placeholder="e.g. 60"
+                                min="1"
+                                max="1440"
+                                step="1"
+                                required
+                            >
+                        </div>
+
+                        <div class="form-group">
+                            <label for="studyConfidence">Confidence Level *</label>
+                            <select id="studyConfidence" required>
+                                <option value="">Select confidence</option>
+                                <option value="1">1 — Very Low</option>
+                                <option value="2">2 — Low</option>
+                                <option value="3">3 — Average</option>
+                                <option value="4">4 — Good</option>
+                                <option value="5">5 — Excellent</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="studyStartTime">Start Time (Optional)</label>
+                            <input type="time" id="studyStartTime">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="studyNotes">Notes (Optional)</label>
+                            <input
+                                type="text"
+                                id="studyNotes"
+                                placeholder="What did you learn?"
+                                maxlength="250"
+                            >
+                        </div>
+
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="reset" class="secondary-button" id="resetStudyForm">
+                            Clear
+                        </button>
+
+                        <button type="submit" class="primary-button" id="saveStudyButton">
+                            Save Study Session
+                        </button>
+                    </div>
+
+                    <p class="form-message" id="studyFormMessage" role="status"></p>
+
+                </form>
+
+            </article>
+
+        </section>
+
+        <!-- Study History Page -->
+        <section class="page" id="history">
+
+            <div class="page-intro">
+                <p class="eyebrow">YOUR LEARNING RECORD</p>
+                <h2>Study History</h2>
+                <p>View, search, edit and manage your saved study sessions.</p>
+            </div>
+
+            <article class="panel history-panel">
+
+                <div class="filter-bar">
+
+                    <div class="form-group search-group">
+                        <label for="historySearch">Search</label>
+                        <input
+                            type="search"
+                            id="historySearch"
+                            placeholder="Search by subject..."
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label for="historyFrom">From Date</label>
+                        <input type="date" id="historyFrom">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="historyTo">To Date</label>
+                        <input type="date" id="historyTo">
+                    </div>
+
+                    <button class="secondary-button filter-reset" id="clearHistoryFilters">
+                        Clear Filters
+                    </button>
+
+                </div>
+
+                <div class="table-wrapper">
+                    <table class="activity-table history-table">
+                        <thead>
+                            <tr>
+                                <th>Subject</th>
+                                <th>Date</th>
+                                <th>Duration</th>
+                                <th>Confidence</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+
+                        <tbody id="historyTableBody">
+                            <tr>
+                                <td colspan="5" class="table-empty">
+                                    No study history available.
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <p class="history-count" id="historyCount">0 study sessions</p>
+
+            </article>
+
+        </section>
+
+        <!-- Subjects Page -->
+        <section class="page" id="subjects">
+
+            <div class="page-intro">
+                <p class="eyebrow">ORGANIZE YOUR LEARNING</p>
+                <h2>Subjects</h2>
+                <p>Explore your subjects and understand your study distribution.</p>
+            </div>
+
+            <article class="panel">
+                <div class="panel-heading">
+                    <div>
+                        <h3>Your Subjects</h3>
+                        <p>Subjects from your study records</p>
+                    </div>
+                </div>
+
+                <div id="subjectsList" class="subjects-grid">
+                    <div class="empty-state">
+                        <p>Your subjects will appear here after adding study sessions.</p>
+                    </div>
+                </div>
+            </article>
+
+        </section>
+
+        <!-- Study Calendar Page -->
+        <section class="page" id="calendar">
+
+            <div class="page-intro">
+                <p class="eyebrow">YOUR STUDY ROUTINE</p>
+                <h2>Study Calendar</h2>
+                <p>Explore your study activity across different dates.</p>
+            </div>
+
+            <article class="panel">
+                <div class="panel-heading">
+                    <h3>Study Calendar</h3>
+                </div>
+
+                <div id="studyCalendar" class="calendar-container"></div>
+            </article>
+
+        </section>
+
+        <!-- Smart Insights Page -->
+        <section class="page" id="insights">
+
+            <div class="page-intro">
+                <p class="eyebrow">LEARN FROM YOUR DATA</p>
+                <h2>Smart Insights</h2>
+                <p>Discover patterns and opportunities to improve your study routine.</p>
+            </div>
+
+            <div id="insightsContent" class="insights-grid"></div>
+
+        </section>
+
+        <!-- Goals Page -->
+        <section class="page" id="goals">
+
+            <div class="page-intro">
+                <p class="eyebrow">SMALL STEPS, BIG RESULTS</p>
+                <h2>My Goals</h2>
+                <p>Set a realistic weekly study goal and monitor your progress.</p>
+            </div>
+
+            <article class="panel goal-panel">
+
+                <div class="panel-heading">
+                    <div>
+                        <h3>Weekly Study Goal</h3>
+                        <p>Choose how many hours you want to study each week.</p>
+                    </div>
+                    <span class="heading-icon">◎</span>
+                </div>
+
+                <form id="goalForm" class="goal-form">
+                    <div class="form-group">
+                        <label for="weeklyGoalInput">Weekly Goal (Hours)</label>
+                        <input
+                            type="number"
+                            id="weeklyGoalInput"
+                            min="1"
+                            max="168"
+                            step="1"
+                            value="10"
+                            required
+                        >
+                    </div>
+
+                    <button type="submit" class="primary-button">
+                        Save Weekly Goal
+                    </button>
+
+                    <p id="goalMessage" class="form-message" role="status"></p>
+                </form>
+
+                <div class="goal-progress-display" id="goalProgressDisplay"></div>
+
+            </article>
+
+        </section>
+
+        <!-- Focus Timer Page -->
+        <section class="page" id="timer">
+
+            <div class="page-intro">
+                <p class="eyebrow">FOCUS ON WHAT MATTERS</p>
+                <h2>Focus Timer</h2>
+                <p>Use focused study intervals with short breaks.</p>
+            </div>
+
+            <article class="panel timer-panel">
+
+                <div class="timer-mode">
+                    <button class="timer-mode-button active" data-minutes="25">Focus</button>
+                    <button class="timer-mode-button" data-minutes="5">Short Break</button>
+                    <button class="timer-mode-button" data-minutes="15">Long Break</button>
+                </div>
+
+                <div class="timer-display" id="timerDisplay">25:00</div>
+
+                <p id="timerStatus">Ready to focus?</p>
+
+                <div class="timer-actions">
+                    <button class="primary-button" id="timerStart">Start</button>
+                    <button class="secondary-button" id="timerPause">Pause</button>
+                    <button class="secondary-button" id="timerReset">Reset</button>
+                </div>
+
+            </article>
+
+        </section>
+
+        <!-- Exam Countdown Page -->
+        <section class="page" id="exam">
+
+            <div class="page-intro">
+                <p class="eyebrow">PREPARE WITH CONFIDENCE</p>
+                <h2>Exam Countdown</h2>
+                <p>Keep your upcoming exam date in sight.</p>
+            </div>
+
+            <article class="panel exam-panel">
+
+                <form id="examForm" class="form-grid">
+
+                    <div class="form-group">
+                        <label for="examName">Exam Name</label>
+                        <input type="text" id="examName" maxlength="80" placeholder="e.g. Final Examination">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="examDate">Exam Date</label>
+                        <input type="date" id="examDate">
+                    </div>
+
+                    <button type="submit" class="primary-button">Save Exam</button>
+
+                </form>
+
+                <div id="examCountdownDisplay"></div>
+
+            </article>
+
+        </section>
+
+        <!-- Motivation Page -->
+        <section class="page" id="motivation">
+
+            <div class="page-intro">
+                <p class="eyebrow">A POSITIVE MINDSET</p>
+                <h2>Daily Motivation</h2>
+                <p>A little inspiration to keep moving forward.</p>
+            </div>
+
+            <article class="panel motivation-panel">
+
+                <div class="motivation-symbol">✦</div>
+
+                <p class="motivation-category" id="motivationCategory">
+                    DAILY MOTIVATION
+                </p>
+
+                <h2 id="motivationText">
+                    Every small step you take today builds a stronger tomorrow.
+                </h2>
+
+                <button class="primary-button" id="newMotivation">
+                    Inspire Me
+                </button>
+
+            </article>
+
+        </section>
+
+        <!-- Settings Page -->
+        <section class="page" id="settings">
+
+            <div class="page-intro">
+                <p class="eyebrow">MAKE FOCUSLY YOUR OWN</p>
+                <h2>Settings</h2>
+                <p>Customize your study planner preferences.</p>
+            </div>
+
+            <article class="panel settings-panel">
+
+                <div class="setting-row">
+                    <div>
+                        <h3>Appearance</h3>
+                        <p>Choose your preferred theme.</p>
+                    </div>
+
+                    <select id="themeSelect">
+                        <option value="light">Light Mode</option>
+                        <option value="dark">Dark Mode</option>
+                    </select>
+                </div>
+
+                <div class="setting-row">
+                    <div>
+                        <h3>Language</h3>
+                        <p>Choose your preferred app language.</p>
+                    </div>
+
+                    <select id="languageSelect">
+                        <option value="en">English</option>
+                        <option value="hi">Hindi</option>
+                        <option value="bn">বাংলা</option>
+                    </select>
+                </div>
+
+                <div class="setting-row">
+                    <div>
+                        <h3>Data Storage</h3>
+                        <p>Your study records are stored locally in this browser.</p>
+                    </div>
+
+                    <span class="storage-badge">Local Storage</span>
+                </div>
+
+            </article>
+
+            <article class="panel data-panel">
+
+                <div class="panel-heading">
+                    <div>
+                        <h3>Manage Your Data</h3>
+                        <p>Export a backup or clear your saved study records.</p>
+                    </div>
+                </div>
+
+                <div class="data-actions">
+                    <button class="secondary-button" id="exportData">
+                        Export Backup
+                    </button>
+
+                    <button class="danger-button" id="clearData">
+                        Clear All Data
+                    </button>
+                </div>
+
+                <p id="dataMessage" class="form-message" role="status"></p>
+
+            </article>
+
+        </section>
+
+        <!-- Footer -->
+        <footer class="app-footer">
+            <p>Focusly © <span id="footerYear">2026</span></p>
+            <span>Learn Smarter. Grow Better.</span>
+        </footer>
+
+    </main>
+
+</div>
+
+<!-- Mobile Navigation Overlay -->
+<div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+<!-- Toast Notifications -->
+<div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="script.js"></script>
+
+</body>
+</html>
 
