@@ -1,1751 +1,558 @@
-<!DOCTYPE html>
-<html lang="en">
-
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <meta name="theme-color" content="#536DFE">
-    <meta name="description"
-        content="Focusly - Your personal smart study planner, productivity tracker and academic companion.">
-
-    <title>Focusly - Smart Study Planner</title>
-
-    <!-- Icons -->
-    <link rel="stylesheet"
-        href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
-
-    <!-- Google Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link
-        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
-        rel="stylesheet">
-
-    <!-- Main CSS -->
-    <link rel="stylesheet" href="style.css">
-
-    <!-- Chart.js -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js" defer></script>
-
-    <!-- Main JavaScript -->
-    <script src="script.js" defer></script>
-</head>
-
-<body data-theme="light" data-accent="indigo">
-
-    <!-- ================= APP LOADER ================= -->
-
-    <div class="app-loader" id="appLoader">
-        <div class="loader-content">
-            <div class="loader-logo">
-                <i class="fa-solid fa-graduation-cap"></i>
-            </div>
-            <h2>Focusly</h2>
-            <p>Your journey to better learning.</p>
-            <div class="loader-progress">
-                <span></span>
-            </div>
-        </div>
-    </div>
-
-
-    <!-- ================= APP WRAPPER ================= -->
-
-    <div class="app-wrapper" id="appWrapper">
-
-        <!-- ================= SIDEBAR ================= -->
-
-        <aside class="sidebar" id="sidebar">
-
-            <div class="sidebar-header">
-                <a href="#" class="brand" data-action="go-dashboard">
-                    <div class="brand-icon">
-                        <i class="fa-solid fa-graduation-cap"></i>
-                    </div>
-
-                    <div class="brand-text">
-                        <h2>Focusly</h2>
-                        <span>STUDY SMARTER</span>
-                    </div>
-                </a>
-
-                <button class="icon-btn sidebar-close" id="sidebarClose"
-                    aria-label="Close sidebar">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
-            </div>
-
-
-            <div class="sidebar-profile">
-                <div class="profile-avatar">
-                    <i class="fa-solid fa-user-graduate"></i>
-                </div>
-
-                <div class="sidebar-profile-info">
-                    <h4 id="sidebarUserName">Student</h4>
-                    <span id="sidebarUserLevel">Learning Journey</span>
-                </div>
-
-                <button class="icon-btn" data-action="open-profile"
-                    aria-label="Open profile">
-                    <i class="fa-solid fa-chevron-right"></i>
-                </button>
-            </div>
-
-
-            <div class="sidebar-menu">
-
-                <p class="menu-heading">WORKSPACE</p>
-
-                <button class="nav-item active" data-page="dashboard">
-                    <i class="fa-solid fa-house"></i>
-                    <span>Dashboard</span>
-                </button>
-
-                <button class="nav-item" data-page="study-space">
-                    <i class="fa-solid fa-book-open"></i>
-                    <span>Study Space</span>
-                </button>
-
-                <button class="nav-item" data-page="subjects">
-                    <i class="fa-solid fa-book-bookmark"></i>
-                    <span>My Subjects</span>
-                </button>
-
-                <button class="nav-item" data-page="focus-timer">
-                    <i class="fa-solid fa-stopwatch"></i>
-                    <span>Focus Timer</span>
-                </button>
-
-                <button class="nav-item" data-page="activity-monitor">
-                    <i class="fa-solid fa-chart-line"></i>
-                    <span>Activity Monitor</span>
-                </button>
-
-
-                <p class="menu-heading">PLANNING</p>
-
-                <button class="nav-item" data-page="calendar">
-                    <i class="fa-regular fa-calendar-days"></i>
-                    <span>Calendar</span>
-                </button>
-
-                <button class="nav-item" data-page="tasks">
-                    <i class="fa-solid fa-list-check"></i>
-                    <span>My Tasks</span>
-                </button>
-
-                <button class="nav-item" data-page="goals">
-                    <i class="fa-solid fa-bullseye"></i>
-                    <span>Goals</span>
-                </button>
-
-                <button class="nav-item" data-page="schedule">
-                    <i class="fa-solid fa-calendar-week"></i>
-                    <span>Study Schedule</span>
-                </button>
-
-
-                <p class="menu-heading">PROGRESS</p>
-
-                <button class="nav-item" data-page="history">
-                    <i class="fa-solid fa-clock-rotate-left"></i>
-                    <span>Study History</span>
-                </button>
-
-                <button class="nav-item" data-page="analytics">
-                    <i class="fa-solid fa-chart-pie"></i>
-                    <span>Analytics</span>
-                </button>
-
-                <button class="nav-item" data-page="heatmap">
-                    <i class="fa-solid fa-fire"></i>
-                    <span>Study Heatmap</span>
-                </button>
-
-                <button class="nav-item" data-page="reports">
-                    <i class="fa-solid fa-file-lines"></i>
-                    <span>Reports</span>
-                </button>
-
-
-                <p class="menu-heading">LEARNING</p>
-
-                <button class="nav-item" data-page="exams">
-                    <i class="fa-solid fa-graduation-cap"></i>
-                    <span>Exams</span>
-                </button>
-
-                <button class="nav-item" data-page="revision">
-                    <i class="fa-solid fa-repeat"></i>
-                    <span>Revision Planner</span>
-                </button>
-
-                <button class="nav-item" data-page="chapters">
-                    <i class="fa-solid fa-layer-group"></i>
-                    <span>Chapter Manager</span>
-                </button>
-
-                <button class="nav-item" data-page="journal">
-                    <i class="fa-solid fa-book"></i>
-                    <span>Study Journal</span>
-                </button>
-
-
-                <p class="menu-heading">PERSONAL</p>
-
-                <button class="nav-item" data-page="achievements">
-                    <i class="fa-solid fa-trophy"></i>
-                    <span>Achievements</span>
-                </button>
-
-                <button class="nav-item" data-page="motivation">
-                    <i class="fa-solid fa-wand-magic-sparkles"></i>
-                    <span>Motivation</span>
-                </button>
-
-                <button class="nav-item" data-page="distractions">
-                    <i class="fa-solid fa-mobile-screen-button"></i>
-                    <span>Distraction Tracker</span>
-                </button>
-
-                <button class="nav-item" data-page="profile">
-                    <i class="fa-solid fa-user"></i>
-                    <span>My Profile</span>
-                </button>
-
-
-                <p class="menu-heading">PREFERENCES</p>
-
-                <button class="nav-item" data-page="settings">
-                    <i class="fa-solid fa-gear"></i>
-                    <span>Settings</span>
-                </button>
-
-                <button class="nav-item" data-page="data-center">
-                    <i class="fa-solid fa-database"></i>
-                    <span>Data Center</span>
-                </button>
-
-            </div>
-
-
-            <div class="sidebar-footer">
-                <div class="sidebar-footer-card">
-                    <div class="footer-card-icon">
-                        <i class="fa-solid fa-lightbulb"></i>
-                    </div>
-
-                    <div>
-                        <h4>Stay Focused!</h4>
-                        <p>Small steps create big results.</p>
-                    </div>
-                </div>
-
-                <p class="sidebar-version">Focusly • Version 1.0</p>
-            </div>
-
-        </aside>
-
-
-        <!-- ================= MAIN CONTENT ================= -->
-
-        <main class="main-content">
-
-            <!-- HEADER -->
-
-            <header class="top-header">
-
-                <div class="header-left">
-                    <button class="icon-btn menu-toggle" id="menuToggle"
-                        aria-label="Open menu">
-                        <i class="fa-solid fa-bars"></i>
-                    </button>
-
-                    <div class="page-heading">
-                        <h1 id="pageTitle">Dashboard</h1>
-                        <p id="pageSubtitle">Welcome back! Ready to make today count?</p>
-                    </div>
-                </div>
-
-
-                <div class="header-right">
-
-                    <div class="live-clock">
-                        <i class="fa-regular fa-clock"></i>
-                        <span id="headerLiveTime">--:--</span>
-                    </div>
-
-                    <button class="icon-btn" data-action="open-search"
-                        aria-label="Search">
-                        <i class="fa-solid fa-magnifying-glass"></i>
-                    </button>
-
-                    <button class="icon-btn notification-button"
-                        data-action="open-notifications"
-                        aria-label="Notifications">
-                        <i class="fa-regular fa-bell"></i>
-                        <span class="notification-dot"></span>
-                    </button>
-
-                    <button class="header-avatar" data-action="open-profile">
-                        <i class="fa-solid fa-user-graduate"></i>
-                    </button>
-
-                </div>
-
-            </header>
-
-
-            <!-- ================= PAGE CONTAINER ================= -->
-
-            <div class="page-container">
-
-
-                <!-- ================= DASHBOARD ================= -->
-
-                <section class="page-section active" id="dashboard">
-
-                    <div class="welcome-banner">
-                        <div class="welcome-content">
-                            <span class="welcome-label">YOUR LEARNING SPACE</span>
-
-                            <h2>Make today a <span>productive day!</span></h2>
-
-                            <p>
-                                Every focused minute brings you closer to your goals.
-                            </p>
-
-                            <button class="primary-btn" data-action="start-studying">
-                                <i class="fa-solid fa-play"></i>
-                                Start Studying
-                            </button>
-                        </div>
-
-                        <div class="welcome-illustration">
-                            <div class="welcome-circle">
-                                <i class="fa-solid fa-book-open-reader"></i>
-                            </div>
-                        </div>
-                    </div>
-
-
-                    <div class="section-heading">
-                        <div>
-                            <h3>Today's Overview</h3>
-                            <p>Your daily learning statistics</p>
-                        </div>
-
-                        <span class="date-badge" id="dashboardDate">Today</span>
-                    </div>
-
-
-                    <div class="stats-grid">
-
-                        <div class="stat-card stat-purple">
-                            <div class="stat-card-top">
-                                <span>Study Time</span>
-                                <i class="fa-solid fa-clock"></i>
-                            </div>
-                            <h2 id="todayStudyTime">0h 0m</h2>
-                            <p>Today's focused time</p>
-                        </div>
-
-                        <div class="stat-card stat-blue">
-                            <div class="stat-card-top">
-                                <span>Tasks Completed</span>
-                                <i class="fa-solid fa-circle-check"></i>
-                            </div>
-                            <h2 id="todayTasksCompleted">0</h2>
-                            <p>Tasks finished today</p>
-                        </div>
-
-                        <div class="stat-card stat-orange">
-                            <div class="stat-card-top">
-                                <span>Current Streak</span>
-                                <i class="fa-solid fa-fire"></i>
-                            </div>
-                            <h2 id="currentStreak">0 Days</h2>
-                            <p>Keep your streak alive</p>
-                        </div>
-
-                        <div class="stat-card stat-green">
-                            <div class="stat-card-top">
-                                <span>Daily Goal</span>
-                                <i class="fa-solid fa-bullseye"></i>
-                            </div>
-                            <h2 id="dailyGoalProgress">0%</h2>
-                            <p>Daily study target</p>
-                        </div>
-
-                    </div>
-
-
-                    <div class="dashboard-grid">
-
-                        <div class="content-card daily-progress-card">
-                            <div class="card-heading">
-                                <div>
-                                    <h3>Daily Progress</h3>
-                                    <p>Track your daily study goal</p>
-                                </div>
-                                <i class="fa-solid fa-chart-pie"></i>
-                            </div>
-
-                            <div class="progress-content">
-                                <div class="progress-circle" id="dailyProgressCircle">
-                                    <div>
-                                        <strong id="dailyProgressValue">0%</strong>
-                                        <span>Completed</span>
-                                    </div>
-                                </div>
-
-                                <div class="progress-details">
-                                    <div>
-                                        <span>Completed</span>
-                                        <strong id="progressCompletedTime">0m</strong>
-                                    </div>
-
-                                    <div>
-                                        <span>Daily Target</span>
-                                        <strong id="progressTargetTime">4h</strong>
-                                    </div>
-
-                                    <div>
-                                        <span>Remaining</span>
-                                        <strong id="progressRemainingTime">4h</strong>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-
-                        <div class="content-card quick-actions-card">
-                            <div class="card-heading">
-                                <div>
-                                    <h3>Quick Actions</h3>
-                                    <p>Jump into your next activity</p>
-                                </div>
-                            </div>
-
-                            <div class="quick-actions-grid">
-
-                                <button class="quick-action" data-action="start-studying">
-                                    <i class="fa-solid fa-book-open"></i>
-                                    <span>Study Now</span>
-                                </button>
-
-                                <button class="quick-action" data-action="add-task">
-                                    <i class="fa-solid fa-plus"></i>
-                                    <span>Add Task</span>
-                                </button>
-
-                                <button class="quick-action" data-action="start-timer">
-                                    <i class="fa-solid fa-stopwatch"></i>
-                                    <span>Focus Timer</span>
-                                </button>
-
-                                <button class="quick-action" data-action="add-subject">
-                                    <i class="fa-solid fa-book"></i>
-                                    <span>Add Subject</span>
-                                </button>
-
-                            </div>
-                        </div>
-
-                    </div>
-
-
-                    <div class="dashboard-grid">
-
-                        <div class="content-card">
-                            <div class="card-heading">
-                                <div>
-                                    <h3>Study Activity</h3>
-                                    <p>Your weekly study performance</p>
-                                </div>
-                            </div>
-
-                            <div class="chart-container">
-                                <canvas id="weeklyStudyChart"></canvas>
-                            </div>
-                        </div>
-
-
-                        <div class="content-card">
-                            <div class="card-heading">
-                                <div>
-                                    <h3>Today's Tasks</h3>
-                                    <p>Your upcoming activities</p>
-                                </div>
-
-                                <button class="text-btn" data-page-link="tasks">
-                                    View All
-                                </button>
-                            </div>
-
-                            <div class="task-preview-list" id="dashboardTaskList">
-                                <div class="empty-state">
-                                    <i class="fa-solid fa-clipboard-check"></i>
-                                    <p>No tasks added yet.</p>
-                                </div>
-                            </div>
-                        </div>
-
-                    </div>
-
-
-                    <div class="content-card">
-                        <div class="card-heading">
-                            <div>
-                                <h3>My Subjects</h3>
-                                <p>Your learning subjects at a glance</p>
-                            </div>
-
-                            <button class="text-btn" data-page-link="subjects">
-                                View All
-                            </button>
-                        </div>
-
-                        <div class="subject-preview-grid" id="dashboardSubjectList">
-                            <div class="empty-state">
-                                <i class="fa-solid fa-book-open"></i>
-                                <p>Add your first subject to get started.</p>
-                            </div>
-                        </div>
-                    </div>
-
-                </section>
-
-
-                <!-- ================= STUDY SPACE ================= -->
-
-                <section class="page-section" id="study-space">
-
-                    <div class="page-intro-card">
-                        <div>
-                            <span class="eyebrow">LEARNING WORKSPACE</span>
-                            <h2>Your Study Space</h2>
-                            <p>Organize your learning and stay focused.</p>
-                        </div>
-
-                        <i class="fa-solid fa-book-open-reader"></i>
-                    </div>
-
-                    <div class="stats-grid">
-                        <div class="stat-card stat-purple">
-                            <span>Total Sessions</span>
-                            <h2 id="totalSessions">0</h2>
-                            <p>Study sessions</p>
-                        </div>
-
-                        <div class="stat-card stat-blue">
-                            <span>Total Study Time</span>
-                            <h2 id="totalStudyTime">0h</h2>
-                            <p>All-time learning</p>
-                        </div>
-
-                        <div class="stat-card stat-green">
-                            <span>Subjects</span>
-                            <h2 id="studySpaceSubjects">0</h2>
-                            <p>Active subjects</p>
-                        </div>
-                    </div>
-
-                    <div class="content-card">
-                        <div class="card-heading">
-                            <div>
-                                <h3>Start a Study Session</h3>
-                                <p>Choose a subject and begin learning.</p>
-                            </div>
-                        </div>
-
-                        <form id="studySessionForm" class="app-form">
-                            <div class="form-group">
-                                <label for="sessionSubject">Select Subject</label>
-                                <select id="sessionSubject" required>
-                                    <option value="">Choose a subject</option>
-                                </select>
-                            </div>
-
-                            <div class="form-group">
-                                <label for="sessionTopic">Topic</label>
-                                <input type="text" id="sessionTopic"
-                                    placeholder="What are you studying?">
-                            </div>
-
-                            <div class="form-group">
-                                <label for="sessionGoal">Session Goal</label>
-                                <input type="text" id="sessionGoal"
-                                    placeholder="Your learning goal">
-                            </div>
-
-                            <button type="submit" class="primary-btn">
-                                <i class="fa-solid fa-play"></i>
-                                Begin Session
-                            </button>
-                        </form>
-                    </div>
-
-                    <div class="content-card">
-                        <div class="card-heading">
-                            <h3>Current Study Session</h3>
-                            <span class="status-badge" id="sessionStatus">Not Started</span>
-                        </div>
-
-                        <div class="active-session" id="activeStudySession">
-                            <div class="empty-state">
-                                <i class="fa-solid fa-hourglass-start"></i>
-                                <p>No active study session.</p>
-                            </div>
-                        </div>
-                    </div>
-
-                </section>
-
-
-                <!-- ================= SUBJECTS ================= -->
-
-                <section class="page-section" id="subjects">
-
-                    <div class="section-heading">
-                        <div>
-                            <h2>My Subjects</h2>
-                            <p>Manage your academic subjects.</p>
-                        </div>
-
-                        <button class="primary-btn" data-action="add-subject">
-                            <i class="fa-solid fa-plus"></i>
-                            Add Subject
-                        </button>
-                    </div>
-
-                    <div class="stats-grid">
-                        <div class="stat-card stat-purple">
-                            <span>Total Subjects</span>
-                            <h2 id="subjectTotalCount">0</h2>
-                        </div>
-
-                        <div class="stat-card stat-blue">
-                            <span>Completed Chapters</span>
-                            <h2 id="subjectCompletedChapters">0</h2>
-                        </div>
-
-                        <div class="stat-card stat-green">
-                            <span>Study Hours</span>
-                            <h2 id="subjectStudyHours">0h</h2>
-                        </div>
-                    </div>
-
-                    <div class="subject-grid" id="subjectGrid">
-                        <div class="empty-state">
-                            <i class="fa-solid fa-book"></i>
-                            <h3>No subjects yet</h3>
-                            <p>Add subjects to organize your studies.</p>
-                        </div>
-                    </div>
-
-                </section>
-
-
-                <!-- ================= FOCUS TIMER ================= -->
-
-                <section class="page-section" id="focus-timer">
-
-                    <div class="page-intro-card">
-                        <div>
-                            <span class="eyebrow">DEEP WORK MODE</span>
-                            <h2>Focus Timer</h2>
-                            <p>Concentrate on one task at a time.</p>
-                        </div>
-
-                        <i class="fa-solid fa-stopwatch"></i>
-                    </div>
-
-                    <div class="content-card timer-card">
-
-                        <div class="timer-mode-tabs">
-                            <button class="timer-mode active" data-mode="focus">
-                                Focus
-                            </button>
-
-                            <button class="timer-mode" data-mode="short">
-                                Short Break
-                            </button>
-
-                            <button class="timer-mode" data-mode="long">
-                                Long Break
-                            </button>
-                        </div>
-
-                        <div class="timer-circle" id="timerCircle">
-                            <div>
-                                <span id="timerDisplay">25:00</span>
-                                <small id="timerModeLabel">FOCUS TIME</small>
-                            </div>
-                        </div>
-
-                        <div class="timer-controls">
-                            <button class="primary-btn" id="timerStartBtn"
-                                data-action="timer-start">
-                                <i class="fa-solid fa-play"></i>
-                                Start
-                            </button>
-
-                            <button class="secondary-btn" data-action="timer-reset">
-                                <i class="fa-solid fa-rotate-left"></i>
-                                Reset
-                            </button>
-                        </div>
-
-                        <div class="timer-settings">
-                            <div>
-                                <label for="focusDuration">Focus Minutes</label>
-                                <input type="number" id="focusDuration"
-                                    min="1" max="120" value="25">
-                            </div>
-
-                            <div>
-                                <label for="shortBreakDuration">Short Break</label>
-                                <input type="number" id="shortBreakDuration"
-                                    min="1" max="60" value="5">
-                            </div>
-
-                            <div>
-                                <label for="longBreakDuration">Long Break</label>
-                                <input type="number" id="longBreakDuration"
-                                    min="1" max="60" value="15">
-                            </div>
-                        </div>
-
-                    </div>
-
-                    <div class="stats-grid">
-                        <div class="stat-card stat-purple">
-                            <span>Completed Sessions</span>
-                            <h2 id="timerCompletedSessions">0</h2>
-                        </div>
-
-                        <div class="stat-card stat-blue">
-                            <span>Focus Minutes</span>
-                            <h2 id="timerFocusMinutes">0</h2>
-                        </div>
-                    </div>
-
-                </section>
-
-
-                <!-- ================= ACTIVITY MONITOR ================= -->
-
-                <section class="page-section" id="activity-monitor">
-
-                    <div class="section-heading">
-                        <div>
-                            <h2>Activity Monitor</h2>
-                            <p>Monitor your daily productivity.</p>
-                        </div>
-                    </div>
-
-                    <div class="stats-grid">
-                        <div class="stat-card stat-purple">
-                            <span>Focus Time</span>
-                            <h2 id="monitorFocusTime">0h</h2>
-                        </div>
-
-                        <div class="stat-card stat-blue">
-                            <span>Sessions</span>
-                            <h2 id="monitorSessions">0</h2>
-                        </div>
-
-                        <div class="stat-card stat-orange">
-                            <span>Break Time</span>
-                            <h2 id="monitorBreakTime">0m</h2>
-                        </div>
-                    </div>
-
-                    <div class="content-card">
-                        <div class="card-heading">
-                            <h3>Activity Overview</h3>
-                        </div>
-
-                        <div class="chart-container">
-                            <canvas id="activityChart"></canvas>
-                        </div>
-                    </div>
-
-                </section>
-
-
-                <!-- ================= CALENDAR ================= -->
-
-                <section class="page-section" id="calendar">
-
-                    <div class="section-heading">
-                        <div>
-                            <h2>Study Calendar</h2>
-                            <p>Plan and review your learning activities.</p>
-                        </div>
-
-                        <button class="primary-btn" data-action="add-task">
-                            <i class="fa-solid fa-plus"></i>
-                            Add Event
-                        </button>
-                    </div>
-
-                    <div class="content-card">
-                        <div class="calendar-header">
-                            <button class="icon-btn" data-action="calendar-prev">
-                                <i class="fa-solid fa-chevron-left"></i>
-                            </button>
-
-                            <h3 id="calendarMonthTitle">Month Year</h3>
-
-                            <button class="icon-btn" data-action="calendar-next">
-                                <i class="fa-solid fa-chevron-right"></i>
-                            </button>
-                        </div>
-
-                        <div class="calendar-grid" id="calendarGrid"></div>
-                    </div>
-
-                    <div class="content-card">
-                        <div class="card-heading">
-                            <h3>Selected Day Activities</h3>
-                        </div>
-
-                        <div id="calendarEvents">
-                            <div class="empty-state">
-                                <p>Select a date to view activities.</p>
-                            </div>
-                        </div>
-                    </div>
-
-                </section>
-
-
-                <!-- ================= TASKS ================= -->
-
-                <section class="page-section" id="tasks">
-
-                    <div class="section-heading">
-                        <div>
-                            <h2>My Tasks</h2>
-                            <p>Manage your assignments and daily activities.</p>
-                        </div>
-
-                        <button class="primary-btn" data-action="add-task">
-                            <i class="fa-solid fa-plus"></i>
-                            Add New Task
-                        </button>
-                    </div>
-
-                    <div class="stats-grid">
-                        <div class="stat-card stat-purple">
-                            <span>Total Tasks</span>
-                            <h2 id="totalTasks">0</h2>
-                        </div>
-
-                        <div class="stat-card stat-green">
-                            <span>Completed</span>
-                            <h2 id="completedTasks">0</h2>
-                        </div>
-
-                        <div class="stat-card stat-orange">
-                            <span>Pending</span>
-                            <h2 id="pendingTasks">0</h2>
-                        </div>
-                    </div>
-
-                    <div class="content-card">
-                        <div class="task-filters">
-                            <button class="filter-btn active" data-task-filter="all">
-                                All
-                            </button>
-
-                            <button class="filter-btn" data-task-filter="pending">
-                                Pending
-                            </button>
-
-                            <button class="filter-btn" data-task-filter="completed">
-                                Completed
-                            </button>
-                        </div>
-
-                        <div class="task-list" id="taskList">
-                            <div class="empty-state">
-                                <i class="fa-solid fa-list-check"></i>
-                                <p>No tasks available.</p>
-                            </div>
-                        </div>
-                    </div>
-
-                </section>
-
-
-                <!-- ================= GOALS ================= -->
-
-                <section class="page-section" id="goals">
-
-                    <div class="section-heading">
-                        <div>
-                            <h2>My Goals</h2>
-                            <p>Set meaningful goals and track your progress.</p>
-                        </div>
-
-                        <button class="primary-btn" data-action="add-goal">
-                            <i class="fa-solid fa-plus"></i>
-                            Create Goal
-                        </button>
-                    </div>
-
-                    <div class="content-card">
-                        <div class="card-heading">
-                            <h3>Daily Study Target</h3>
-                        </div>
-
-                        <div class="goal-target">
-                            <div>
-                                <strong id="goalDailyTarget">4 Hours</strong>
-                                <p>Your daily study target</p>
-                            </div>
-
-                            <button class="secondary-btn" data-action="edit-daily-goal">
-                                Edit Target
-                            </button>
-                        </div>
-                    </div>
-
-                    <div class="goal-grid" id="goalGrid">
-                        <div class="empty-state">
-                            <i class="fa-solid fa-bullseye"></i>
-                            <p>Create your first learning goal.</p>
-                        </div>
-                    </div>
-
-                </section>
-
-
-                <!-- ================= SCHEDULE ================= -->
-
-                <section class="page-section" id="schedule">
-
-                    <div class="section-heading">
-                        <div>
-                            <h2>Study Schedule</h2>
-                            <p>Build a consistent study routine.</p>
-                        </div>
-
-                        <button class="primary-btn" data-action="add-schedule">
-                            <i class="fa-solid fa-plus"></i>
-                            Add Schedule
-                        </button>
-                    </div>
-
-                    <div class="content-card">
-                        <div class="card-heading">
-                            <h3>Weekly Schedule</h3>
-                        </div>
-
-                        <div class="schedule-list" id="scheduleList">
-                            <div class="empty-state">
-                                <i class="fa-solid fa-calendar-week"></i>
-                                <p>Your weekly schedule will appear here.</p>
-                            </div>
-                        </div>
-                    </div>
-
-                </section>
-
-
-                <!-- ================= HISTORY ================= -->
-
-                <section class="page-section" id="history">
-
-                    <div class="section-heading">
-                        <div>
-                            <h2>Study History</h2>
-                            <p>Review your previous study sessions.</p>
-                        </div>
-                    </div>
-
-                    <div class="stats-grid">
-                        <div class="stat-card stat-purple">
-                            <span>Total Sessions</span>
-                            <h2 id="historyTotalSessions">0</h2>
-                        </div>
-
-                        <div class="stat-card stat-blue">
-                            <span>Total Hours</span>
-                            <h2 id="historyTotalHours">0h</h2>
-                        </div>
-                    </div>
-
-                    <div class="content-card">
-                        <div class="card-heading">
-                            <h3>Session History</h3>
-                        </div>
-
-                        <div class="history-list" id="historyList">
-                            <div class="empty-state">
-                                <i class="fa-solid fa-clock-rotate-left"></i>
-                                <p>Your study history will appear here.</p>
-                            </div>
-                        </div>
-                    </div>
-
-                </section>
-
-
-                <!-- ================= ANALYTICS ================= -->
-
-                <section class="page-section" id="analytics">
-
-                    <div class="section-heading">
-                        <div>
-                            <h2>Analytics</h2>
-                            <p>Understand your learning performance.</p>
-                        </div>
-                    </div>
-
-                    <div class="stats-grid">
-                        <div class="stat-card stat-purple">
-                            <span>Average Daily Study</span>
-                            <h2 id="averageStudyTime">0h</h2>
-                        </div>
-
-                        <div class="stat-card stat-blue">
-                            <span>Productivity</span>
-                            <h2 id="productivityScore">0%</h2>
-                        </div>
-
-                        <div class="stat-card stat-green">
-                            <span>Best Study Day</span>
-                            <h2 id="bestStudyDay">--</h2>
-                        </div>
-                    </div>
-
-                    <div class="dashboard-grid">
-                        <div class="content-card">
-                            <div class="card-heading">
-                                <h3>Study Trends</h3>
-                            </div>
-                            <div class="chart-container">
-                                <canvas id="analyticsStudyChart"></canvas>
-                            </div>
-                        </div>
-
-                        <div class="content-card">
-                            <div class="card-heading">
-                                <h3>Subject Distribution</h3>
-                            </div>
-                            <div class="chart-container">
-                                <canvas id="subjectDistributionChart"></canvas>
-                            </div>
-                        </div>
-                    </div>
-
-                </section>
-
-
-                <!-- ================= HEATMAP ================= -->
-
-                <section class="page-section" id="heatmap">
-
-                    <div class="section-heading">
-                        <div>
-                            <h2>Study Heatmap</h2>
-                            <p>See your learning consistency over time.</p>
-                        </div>
-                    </div>
-
-                    <div class="content-card">
-                        <div class="card-heading">
-                            <h3>Your Study Activity</h3>
-                        </div>
-
-                        <div class="heatmap-container" id="studyHeatmap"></div>
-
-                        <div class="heatmap-legend">
-                            <span>Less</span>
-                            <i class="heatmap-level level-0"></i>
-                            <i class="heatmap-level level-1"></i>
-                            <i class="heatmap-level level-2"></i>
-                            <i class="heatmap-level level-3"></i>
-                            <i class="heatmap-level level-4"></i>
-                            <span>More</span>
-                        </div>
-                    </div>
-
-                </section>
-
-
-                <!-- ================= REPORTS ================= -->
-
-                <section class="page-section" id="reports">
-
-                    <div class="section-heading">
-                        <div>
-                            <h2>Study Reports</h2>
-                            <p>Review your academic progress.</p>
-                        </div>
-
-                        <button class="secondary-btn" data-action="export-report">
-                            <i class="fa-solid fa-download"></i>
-                            Export Report
-                        </button>
-                    </div>
-
-                    <div class="content-card">
-                        <div class="card-heading">
-                            <h3>Performance Summary</h3>
-                        </div>
-
-                        <div id="reportSummary" class="report-summary"></div>
-                    </div>
-
-                </section>
-
-
-                <!-- ================= EXAMS ================= -->
-
-                <section class="page-section" id="exams">
-
-                    <div class="section-heading">
-                        <div>
-                            <h2>Examination Planner</h2>
-                            <p>Keep track of upcoming examinations.</p>
-                        </div>
-
-                        <button class="primary-btn" data-action="add-exam">
-                            <i class="fa-solid fa-plus"></i>
-                            Add Exam
-                        </button>
-                    </div>
-
-                    <div class="exam-grid" id="examGrid">
-                        <div class="empty-state">
-                            <i class="fa-solid fa-graduation-cap"></i>
-                            <p>No examinations added yet.</p>
-                        </div>
-                    </div>
-
-                </section>
-
-
-                <!-- ================= REVISION ================= -->
-
-                <section class="page-section" id="revision">
-
-                    <div class="section-heading">
-                        <div>
-                            <h2>Revision Planner</h2>
-                            <p>Plan your revision and strengthen your learning.</p>
-                        </div>
-
-                        <button class="primary-btn" data-action="add-revision">
-                            <i class="fa-solid fa-plus"></i>
-                            Add Revision
-                        </button>
-                    </div>
-
-                    <div class="content-card">
-                        <div class="card-heading">
-                            <h3>Revision Schedule</h3>
-                        </div>
-
-                        <div id="revisionList">
-                            <div class="empty-state">
-                                <i class="fa-solid fa-repeat"></i>
-                                <p>No revision activities scheduled.</p>
-                            </div>
-                        </div>
-                    </div>
-
-                </section>
-
-
-                <!-- ================= CHAPTERS ================= -->
-
-                <section class="page-section" id="chapters">
-
-                    <div class="section-heading">
-                        <div>
-                            <h2>Chapter Manager</h2>
-                            <p>Organize chapters and monitor completion.</p>
-                        </div>
-
-                        <button class="primary-btn" data-action="add-chapter">
-                            <i class="fa-solid fa-plus"></i>
-                            Add Chapter
-                        </button>
-                    </div>
-
-                    <div class="content-card">
-                        <div class="card-heading">
-                            <h3>My Chapters</h3>
-                        </div>
-
-                        <div id="chapterList">
-                            <div class="empty-state">
-                                <i class="fa-solid fa-layer-group"></i>
-                                <p>No chapters added yet.</p>
-                            </div>
-                        </div>
-                    </div>
-
-                </section>
-
-
-                <!-- ================= JOURNAL ================= -->
-
-                <section class="page-section" id="journal">
-
-                    <div class="section-heading">
-                        <div>
-                            <h2>Study Journal</h2>
-                            <p>Write down your thoughts and learning reflections.</p>
-                        </div>
-
-                        <button class="primary-btn" data-action="add-journal">
-                            <i class="fa-solid fa-plus"></i>
-                            New Entry
-                        </button>
-                    </div>
-
-                    <div class="journal-grid" id="journalGrid">
-                        <div class="empty-state">
-                            <i class="fa-solid fa-book"></i>
-                            <p>Your journal entries will appear here.</p>
-                        </div>
-                    </div>
-
-                </section>
-
-
-                <!-- ================= ACHIEVEMENTS ================= -->
-
-                <section class="page-section" id="achievements">
-
-                    <div class="page-intro-card">
-                        <div>
-                            <span class="eyebrow">CELEBRATE YOUR PROGRESS</span>
-                            <h2>Your Achievements</h2>
-                            <p>Every small achievement matters.</p>
-                        </div>
-
-                        <i class="fa-solid fa-trophy"></i>
-                    </div>
-
-                    <div class="stats-grid">
-                        <div class="stat-card stat-purple">
-                            <span>Unlocked</span>
-                            <h2 id="unlockedAchievements">0</h2>
-                        </div>
-
-                        <div class="stat-card stat-blue">
-                            <span>Total Badges</span>
-                            <h2 id="totalAchievements">0</h2>
-                        </div>
-                    </div>
-
-                    <div class="achievement-grid" id="achievementGrid"></div>
-
-                </section>
-
-
-                <!-- ================= MOTIVATION ================= -->
-
-                <section class="page-section" id="motivation">
-
-                    <div class="motivation-hero">
-                        <div class="motivation-icon">
-                            <i class="fa-solid fa-star"></i>
-                        </div>
-
-                        <span>DAILY INSPIRATION</span>
-
-                        <h2 id="motivationQuote">
-                            Great things are done by a series of small things brought together.
-                        </h2>
-
-                        <p id="motivationAuthor">Keep moving forward.</p>
-
-                        <button class="primary-btn" data-action="new-quote">
-                            <i class="fa-solid fa-rotate"></i>
-                            New Motivation
-                        </button>
-                    </div>
-
-                    <div class="content-card">
-                        <div class="card-heading">
-                            <h3>Your Motivation Notes</h3>
-                        </div>
-
-                        <textarea id="personalMotivation"
-                            placeholder="Write something that inspires you..."></textarea>
-
-                        <button class="primary-btn" data-action="save-motivation">
-                            Save Note
-                        </button>
-                    </div>
-
-                </section>
-
-
-                <!-- ================= DISTRACTIONS ================= -->
-
-                <section class="page-section" id="distractions">
-
-                    <div class="section-heading">
-                        <div>
-                            <h2>Distraction Tracker</h2>
-                            <p>Understand what interrupts your focus.</p>
-                        </div>
-
-                        <button class="primary-btn" data-action="add-distraction">
-                            <i class="fa-solid fa-plus"></i>
-                            Log Distraction
-                        </button>
-                    </div>
-
-                    <div class="stats-grid">
-                        <div class="stat-card stat-orange">
-                            <span>Total Distractions</span>
-                            <h2 id="totalDistractions">0</h2>
-                        </div>
-
-                        <div class="stat-card stat-purple">
-                            <span>Most Common</span>
-                            <h2 id="commonDistraction">--</h2>
-                        </div>
-                    </div>
-
-                    <div class="content-card">
-                        <div class="card-heading">
-                            <h3>Distraction History</h3>
-                        </div>
-
-                        <div id="distractionList">
-                            <div class="empty-state">
-                                <i class="fa-solid fa-mobile-screen"></i>
-                                <p>No distractions recorded.</p>
-                            </div>
-                        </div>
-                    </div>
-
-                </section>
-
-
-                <!-- ================= PROFILE ================= -->
-
-                <section class="page-section" id="profile">
-
-                    <div class="section-heading">
-                        <div>
-                            <h2>My Profile</h2>
-                            <p>Manage your personal and academic information.</p>
-                        </div>
-                    </div>
-
-                    <div class="content-card profile-card">
-                        <div class="profile-large-avatar">
-                            <i class="fa-solid fa-user-graduate"></i>
-                        </div>
-
-                        <h2 id="profileDisplayName">Student</h2>
-                        <p id="profileDisplayEmail">Your learning profile</p>
-
-                        <form id="profileForm" class="app-form">
-
-                            <div class="form-group">
-                                <label for="profileName">Full Name</label>
-                                <input type="text" id="profileName"
-                                    placeholder="Enter your name">
-                            </div>
-
-                            <div class="form-group">
-                                <label for="profileEmail">Email (Optional)</label>
-                                <input type="email" id="profileEmail"
-                                    placeholder="Enter your email">
-                            </div>
-
-                            <div class="form-group">
-                                <label for="profileInstitution">School / Institution</label>
-                                <input type="text" id="profileInstitution"
-                                    placeholder="Enter your school or institution">
-                            </div>
-
-                            <div class="form-group">
-                                <label for="profileClass">Class / Grade</label>
-                                <input type="text" id="profileClass"
-                                    placeholder="Enter your class">
-                            </div>
-
-                            <div class="form-group">
-                                <label for="profileGoal">Academic Goal</label>
-                                <textarea id="profileGoal"
-                                    placeholder="Write your academic goal"></textarea>
-                            </div>
-
-                            <button type="submit" class="primary-btn">
-                                <i class="fa-solid fa-floppy-disk"></i>
-                                Save Profile
-                            </button>
-
-                        </form>
-                    </div>
-
-                </section>
-
-
-                <!-- ================= SETTINGS ================= -->
-
-                <section class="page-section" id="settings">
-
-                    <div class="section-heading">
-                        <div>
-                            <h2>Settings</h2>
-                            <p>Customize your Focusly experience.</p>
-                        </div>
-                    </div>
-
-                    <div class="content-card">
-                        <div class="card-heading">
-                            <h3>Appearance</h3>
-                        </div>
-
-                        <div class="setting-row">
-                            <div>
-                                <h4>Display Theme</h4>
-                                <p>Choose light or dark appearance.</p>
-                            </div>
-
-                            <select id="themeSelect">
-                                <option value="light">Light Mode</option>
-                                <option value="dark">Dark Mode</option>
-                            </select>
-                        </div>
-
-                        <div class="setting-row">
-                            <div>
-                                <h4>Accent Color</h4>
-                                <p>Choose your preferred interface color.</p>
-                            </div>
-
-                            <div class="accent-options">
-                                <button class="accent-option active"
-                                    data-accent="indigo" aria-label="Indigo"></button>
-
-                                <button class="accent-option"
-                                    data-accent="blue" aria-label="Blue"></button>
-
-                                <button class="accent-option"
-                                    data-accent="green" aria-label="Green"></button>
-
-                                <button class="accent-option"
-                                    data-accent="rose" aria-label="Rose"></button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="content-card">
-                        <div class="card-heading">
-                            <h3>Study Preferences</h3>
-                        </div>
-
-                        <div class="setting-row">
-                            <div>
-                                <h4>Daily Study Goal</h4>
-                                <p>Set your target study hours.</p>
-                            </div>
-
-                            <input type="number" id="settingsDailyGoal"
-                                min="1" max="24" value="4">
-                        </div>
-
-                        <div class="setting-row">
-                            <div>
-                                <h4>Notifications</h4>
-                                <p>Enable study reminders inside the app.</p>
-                            </div>
-
-                            <label class="switch">
-                                <input type="checkbox" id="notificationsToggle" checked>
-                                <span class="slider"></span>
-                            </label>
-                        </div>
-
-                    </div>
-
-                    <div class="content-card">
-                        <div class="card-heading">
-                            <h3>Application Information</h3>
-                        </div>
-
-                        <div class="setting-row">
-                            <span>Application</span>
-                            <strong>Focusly</strong>
-                        </div>
-
-                        <div class="setting-row">
-                            <span>Version</span>
-                            <strong>1.0.0</strong>
-                        </div>
-
-                        <div class="setting-row">
-                            <span>Storage</span>
-                            <strong>Local Device</strong>
-                        </div>
-                    </div>
-
-                </section>
-
-
-                <!-- ================= DATA CENTER ================= -->
-
-                <section class="page-section" id="data-center">
-
-                    <div class="section-heading">
-                        <div>
-                            <h2>Data Center</h2>
-                            <p>Manage and protect your learning data.</p>
-                        </div>
-                    </div>
-
-                    <div class="content-card">
-                        <div class="card-heading">
-                            <h3>Backup & Restore</h3>
-                        </div>
-
-                        <div class="data-action-card">
-                            <div>
-                                <i class="fa-solid fa-file-export"></i>
-                                <h4>Export Backup</h4>
-                                <p>Save your Focusly data as a JSON file.</p>
-                            </div>
-
-                            <button class="primary-btn" data-action="export-backup">
-                                Export
-                            </button>
-                        </div>
-
-                        <div class="data-action-card">
-                            <div>
-                                <i class="fa-solid fa-file-import"></i>
-                                <h4>Restore Backup</h4>
-                                <p>Restore data from a previous backup.</p>
-                            </div>
-
-                            <button class="secondary-btn" data-action="import-backup">
-                                Import
-                            </button>
-
-                            <input type="file" id="backupFileInput"
-                                accept=".json,application/json" hidden>
-                        </div>
-
-                        <div class="data-action-card">
-                            <div>
-                                <i class="fa-solid fa-file-csv"></i>
-                                <h4>Export Study Records</h4>
-                                <p>Download your study records as a CSV file.</p>
-                            </div>
-
-                            <button class="secondary-btn" data-action="export-csv">
-                                Export CSV
-                            </button>
-                        </div>
-
-                    </div>
-
-                    <div class="content-card danger-zone">
-                        <div class="card-heading">
-                            <h3>Reset Application Data</h3>
-                        </div>
-
-                        <p>
-                            This action will permanently remove locally saved
-                            Focusly information from this browser.
-                        </p>
-
-                        <button class="danger-btn" data-action="reset-data">
-                            <i class="fa-solid fa-trash"></i>
-                            Reset All Data
-                        </button>
-                    </div>
-
-                </section>
-
-
-            </div>
-
-
-            <!-- ================= FOOTER ================= -->
-
-            <footer class="main-footer">
-                <p>Made for learners. Designed for progress.</p>
-                <span>Focusly © 2026</span>
-            </footer>
-
-        </main>
-
-    </div>
-
-
-    <!-- ================= MOBILE NAVIGATION ================= -->
-
-    <nav class="mobile-bottom-nav">
-
-        <button class="mobile-nav-item active" data-page="dashboard">
-            <i class="fa-solid fa-house"></i>
-            <span>Home</span>
-        </button>
-
-        <button class="mobile-nav-item" data-page="study-space">
-            <i class="fa-solid fa-book-open"></i>
-            <span>Study</span>
-        </button>
-
-        <button class="mobile-nav-item" data-page="focus-timer">
-            <i class="fa-solid fa-stopwatch"></i>
-            <span>Focus</span>
-        </button>
-
-        <button class="mobile-nav-item" data-page="tasks">
-            <i class="fa-solid fa-list-check"></i>
-            <span>Tasks</span>
-        </button>
-
-        <button class="mobile-nav-item" data-page="profile">
-            <i class="fa-solid fa-user"></i>
-            <span>Profile</span>
-        </button>
-
-    </nav>
-
-
-    <!-- ================= GLOBAL MODAL ================= -->
-
-    <div class="modal-overlay" id="globalModal">
-
-        <div class="global-modal">
-
-            <div class="modal-header">
-                <div>
-                    <h3 id="modalTitle">Modal Title</h3>
-                    <p id="modalSubtitle"></p>
-                </div>
-
-                <button class="icon-btn" data-action="close-modal"
-                    aria-label="Close modal">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
-            </div>
-
-            <div class="modal-body" id="modalBody"></div>
-
-            <div class="modal-footer" id="modalFooter"></div>
-
-        </div>
-
-    </div>
-
-
-    <!-- ================= SEARCH OVERLAY ================= -->
-
-    <div class="overlay-panel" id="searchOverlay">
-
-        <div class="overlay-panel-content">
-
-            <div class="overlay-heading">
-                <h3>Search Focusly</h3>
-
-                <button class="icon-btn" data-action="close-search">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
-            </div>
-
-            <div class="search-input-wrapper">
-                <i class="fa-solid fa-magnifying-glass"></i>
-
-                <input type="search" id="globalSearch"
-                    placeholder="Search tasks, subjects, chapters...">
-            </div>
-
-            <div id="searchResults" class="search-results">
-                <p>Start typing to search.</p>
-            </div>
-
-        </div>
-
-    </div>
-
-
-    <!-- ================= NOTIFICATION OVERLAY ================= -->
-
-    <div class="overlay-panel" id="notificationOverlay">
-
-        <div class="overlay-panel-content">
-
-            <div class="overlay-heading">
-                <div>
-                    <h3>Notifications</h3>
-                    <p>Your latest updates</p>
-                </div>
-
-                <button class="icon-btn" data-action="close-notifications">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
-            </div>
-
-            <div id="notificationList" class="notification-list">
-                <div class="empty-state">
-                    <i class="fa-regular fa-bell-slash"></i>
-                    <p>No new notifications.</p>
-                </div>
-            </div>
-
-        </div>
-
-    </div>
-
-
-    <!-- ================= CONFIRMATION OVERLAY ================= -->
-
-    <div class="modal-overlay" id="confirmationOverlay">
-
-        <div class="confirmation-modal">
-
-            <div class="confirmation-icon">
-                <i class="fa-solid fa-circle-question"></i>
-            </div>
-
-            <h3 id="confirmationTitle">Are you sure?</h3>
-
-            <p id="confirmationMessage">
-                Please confirm this action.
-            </p>
-
-            <div class="confirmation-actions">
-                <button class="secondary-btn" data-action="cancel-confirmation">
-                    Cancel
-                </button>
-
-                <button class="danger-btn" id="confirmActionBtn">
-                    Confirm
-                </button>
-            </div>
-
-        </div>
-
-    </div>
-
-
-    <!-- ================= TOAST CONTAINER ================= -->
-
-    <div class="toast-container" id="toastContainer"></div>
-
-
-</body>
-</html>
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="theme-color" content="#536DFE"><meta name="description"
+ content="Focusly - Your personal smart study planner, productivity tracker and academic companion."><title>Focusly - Smart Study Planner</title><link rel="stylesheet"
+ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css"><link rel="stylesheet" href="style.css"></head><body data-theme="light" data-accent="indigo"><div id="appLoader" class="app-loader"><div class="loader-content"><div class="loader-logo"><i class="fa-solid fa-graduation-cap"></i></div><h2>Focusly</h2><p>Preparing your study space...</p><div class="loader-progress"><span></span></div></div></div><div class="app-wrapper" id="appWrapper"><aside class="sidebar" id="sidebar"><div class="sidebar-header"><a href="#dashboard" class="brand-logo"
+ data-page="dashboard"><div class="brand-icon"><i class="fa-solid fa-graduation-cap"></i></div><div class="brand-text"><h2>Focusly</h2><span>Study Smarter</span></div></a><button class="sidebar-close"
+ id="sidebarClose"
+ aria-label="Close navigation"><i class="fa-solid fa-xmark"></i></button></div><div class="sidebar-profile"><div class="profile-avatar" id="sidebarAvatar"><i class="fa-solid fa-user-graduate"></i></div><div class="profile-info"><h3 id="sidebarUserName">Student</h3><p>Personal Study Space</p></div><button class="profile-menu-btn"
+ data-action="open-profile"
+ aria-label="Open profile"><i class="fa-solid fa-ellipsis"></i></button></div><div class="sidebar-menu"><p class="menu-heading">MAIN MENU</p><button class="nav-item active"
+ data-page="dashboard"><i class="fa-solid fa-house"></i><span>Dashboard</span></button><p class="menu-heading">STUDY SPACE</p><button class="nav-item"
+ data-page="study-space"><i class="fa-solid fa-book-open"></i><span>Study Space</span></button><button class="nav-item"
+ data-page="subjects"><i class="fa-solid fa-book"></i><span>My Subjects</span></button><button class="nav-item"
+ data-page="focus-timer"><i class="fa-solid fa-stopwatch"></i><span>Focus Timer</span></button><button class="nav-item"
+ data-page="activity-monitor"><i class="fa-solid fa-chart-line"></i><span>Activity Monitor</span></button><p class="menu-heading">PLANNER</p><button class="nav-item"
+ data-page="calendar"><i class="fa-solid fa-calendar-days"></i><span>Study Calendar</span></button><button class="nav-item"
+ data-page="tasks"><i class="fa-solid fa-list-check"></i><span>Tasks & Assignments</span></button><button class="nav-item"
+ data-page="goals"><i class="fa-solid fa-bullseye"></i><span>My Goals</span></button><button class="nav-item"
+ data-page="schedule"><i class="fa-solid fa-calendar-check"></i><span>Study Schedule</span></button><p class="menu-heading">PERFORMANCE</p><button class="nav-item"
+ data-page="history"><i class="fa-solid fa-clock-rotate-left"></i><span>Study History</span></button><button class="nav-item"
+ data-page="analytics"><i class="fa-solid fa-chart-pie"></i><span>Smart Insights</span></button><button class="nav-item"
+ data-page="heatmap"><i class="fa-solid fa-calendar-week"></i><span>Study Heatmap</span></button><button class="nav-item"
+ data-page="reports"><i class="fa-solid fa-file-chart-column"></i><span>Performance Reports</span></button><p class="menu-heading">EXAM CENTER</p><button class="nav-item"
+ data-page="exams"><i class="fa-solid fa-graduation-cap"></i><span>Exam Countdown</span></button><button class="nav-item"
+ data-page="revision"><i class="fa-solid fa-repeat"></i><span>Revision Planner</span></button><button class="nav-item"
+ data-page="chapters"><i class="fa-solid fa-book-bookmark"></i><span>Chapter Manager</span></button><p class="menu-heading">PERSONAL GROWTH</p><button class="nav-item"
+ data-page="journal"><i class="fa-solid fa-pen-to-square"></i><span>Study Journal</span></button><button class="nav-item"
+ data-page="achievements"><i class="fa-solid fa-trophy"></i><span>Achievements</span></button><button class="nav-item"
+ data-page="motivation"><i class="fa-solid fa-lightbulb"></i><span>Daily Motivation</span></button><button class="nav-item"
+ data-page="distractions"><i class="fa-solid fa-brain"></i><span>Distraction Tracker</span></button><p class="menu-heading">ACCOUNT</p><button class="nav-item"
+ data-page="profile"><i class="fa-solid fa-user"></i><span>My Profile</span></button><button class="nav-item"
+ data-page="settings"><i class="fa-solid fa-gear"></i><span>Settings</span></button><button class="nav-item"
+ data-page="data-center"><i class="fa-solid fa-database"></i><span>Data Protection</span></button></div><div class="sidebar-footer"><div class="sidebar-footer-card"><i class="fa-solid fa-star"></i><div><h4>Keep Growing!</h4><p>Every session counts.</p></div></div><p class="app-version">
+ Focusly Version 1.0
+ </p></div></aside><main class="main-content"><header class="top-header"><div class="header-left"><button class="menu-toggle"
+ id="menuToggle"
+ aria-label="Open navigation"><i class="fa-solid fa-bars"></i></button><div class="header-title"><h1 id="pageTitle">Dashboard</h1><p id="pageSubtitle">
+ Welcome to your personal study space.
+ </p></div></div><div class="header-right"><div class="header-clock"><i class="fa-regular fa-clock"></i><span id="headerLiveTime">
+ --:--:--
+ </span></div><button class="header-icon-btn"
+ data-action="open-search"
+ aria-label="Search"><i class="fa-solid fa-magnifying-glass"></i></button><button class="header-icon-btn notification-btn"
+ data-action="open-notifications"
+ aria-label="Notifications"><i class="fa-regular fa-bell"></i><span class="notification-dot"
+ id="notificationDot"></span></button><button class="header-profile"
+ data-action="open-profile"><span class="header-avatar"><i class="fa-solid fa-user"></i></span></button></div></header><div class="page-container"><section class="page-section active"
+ id="dashboard"><div class="welcome-banner"><div class="welcome-content"><span class="welcome-label">
+ YOUR PERSONAL STUDY SPACE
+ </span><h2>
+ Welcome back,
+ <span id="welcomeUserName">
+ Student
+ </span>!
+ </h2><p>
+ Small steps every day lead to big achievements.
+ </p><button class="primary-btn"
+ data-action="quick-study"><i class="fa-solid fa-play"></i>
+ Start Studying
+ </button></div><div class="welcome-illustration"><i class="fa-solid fa-book-open-reader"></i></div></div><div class="live-time-card"><div class="live-time-info"><span class="live-label"><span class="live-indicator"></span>
+ LIVE LOCAL TIME
+ </span><h2 id="dashboardLiveTime">
+ 00:00:00
+ </h2><p id="dashboardLiveDate">
+ Loading date...
+ </p></div><div class="live-time-calendar"><div class="live-day"
+ id="liveDayNumber">
+ --
+ </div><div class="live-month"><span id="liveMonth">---</span><span id="liveYear">----</span></div><div class="live-weekday"
+ id="liveWeekday">
+ Loading...
+ </div></div></div><div class="section-heading"><div><h2>Today's Overview</h2><p>Your daily study performance.</p></div><span class="date-badge"
+ id="todayDateBadge">
+ Today
+ </span></div><div class="stats-grid"><article class="stat-card card-indigo"><div class="stat-card-top"><div class="stat-icon"><i class="fa-solid fa-clock"></i></div><span>Study Time</span></div><h3 id="todayStudyTime">
+ 0h 0m
+ </h3><p>Today's recorded study time</p></article><article class="stat-card card-teal"><div class="stat-card-top"><div class="stat-icon"><i class="fa-solid fa-list-check"></i></div><span>Tasks Completed</span></div><h3 id="todayTasksCompleted">
+ 0
+ </h3><p id="todayTaskSummary">
+ No completed tasks yet
+ </p></article><article class="stat-card card-indigo"><div class="stat-card-top"><div class="stat-icon"><i class="fa-solid fa-bullseye"></i></div><span>Daily Goal</span></div><h3 id="dailyGoalProgress">
+ 0%
+ </h3><p>Daily study target progress</p></article><article class="stat-card card-teal"><div class="stat-card-top"><div class="stat-icon"><i class="fa-solid fa-fire"></i></div><span>Study Streak</span></div><h3 id="studyStreak">
+ 0 Days
+ </h3><p>Consecutive study days</p></article></div><div class="dashboard-grid"><article class="content-card"><div class="card-heading"><div><h3>Weekly Study Progress</h3><p>Your weekly target performance.</p></div><select id="weeklyChartFilter"
+ aria-label="Weekly chart period"><option value="week">
+ This Week
+ </option><option value="last-week">
+ Last Week
+ </option></select></div><div class="chart-container"
+ id="weeklyStudyChart"><canvas id="weeklyChart"></canvas></div><div class="chart-footer"><span>Total Study Time</span><strong id="weeklyTotalTime">
+ 0 Hours
+ </strong></div></article><article class="content-card"><div class="card-heading"><div><h3>Daily Focus Score</h3><p>Your study consistency overview.</p></div><i class="fa-solid fa-brain"></i></div><div class="focus-score-display"><div class="progress-ring"
+ id="focusProgressRing"><div class="progress-ring-inner"><strong id="focusScore">
+ 0
+ </strong><span>Focus Score</span></div></div></div><div class="focus-score-details"><div><span>Active Time</span><strong id="focusActiveTime">
+ 0m
+ </strong></div><div><span>Break Time</span><strong id="focusBreakTime">
+ 0m
+ </strong></div></div></article></div><article class="content-card"><div class="card-heading"><div><h3>Subject-wise Progress</h3><p>See how much time you spend on each subject.</p></div><button class="text-btn"
+ data-page="subjects">
+ View All
+ <i class="fa-solid fa-arrow-right"></i></button></div><div id="dashboardSubjectList"
+ class="subject-progress-list"><div class="empty-state"><i class="fa-solid fa-book-open"></i><p>No subjects added yet.</p></div></div></article><div class="section-heading"><div><h2>Smart Insights</h2><p>Suggestions based on your recorded activity.</p></div></div><div id="dashboardInsights"
+ class="insights-grid"><article class="insight-card card-indigo"><i class="fa-solid fa-lightbulb"></i><h3>Study Consistency</h3><p>
+ Your study insights will appear here
+ as you record sessions.
+ </p></article><article class="insight-card card-teal"><i class="fa-solid fa-chart-line"></i><h3>Weekly Performance</h3><p>
+ Your weekly performance will be
+ calculated from your study history.
+ </p></article></div><article class="content-card"><div class="card-heading"><div><h3>Today's Schedule</h3><p>Your planned activities.</p></div><button class="text-btn"
+ data-page="schedule">
+ View Schedule
+ </button></div><div id="todayScheduleList"
+ class="timeline-list"><div class="empty-state"><i class="fa-solid fa-calendar-check"></i><p>No activities scheduled.</p></div></div></article><article class="content-card"><div class="card-heading"><div><h3>Recent Study Activity</h3><p>Your latest study sessions.</p></div><button class="text-btn"
+ data-page="history">
+ Full History
+ </button></div><div id="recentActivityList"
+ class="activity-list"><div class="empty-state"><i class="fa-solid fa-clock-rotate-left"></i><p>No recent activity.</p></div></div></article></section><section class="page-section"
+ id="study-space"><div class="section-heading"><div><h2>Study Space</h2><p>Record and manage your study sessions.</p></div><button class="primary-btn"
+ data-action="add-session"><i class="fa-solid fa-plus"></i>
+ Add Study Session
+ </button></div><article class="content-card"><div class="card-heading"><div><h3>Study Session</h3><p>Track your learning activities.</p></div></div><form id="studySessionForm"
+ novalidate><div class="form-grid"><div class="form-group"><label for="sessionSubject">
+ Subject *
+ </label><select id="sessionSubject"
+ name="subject"
+ required><option value="">
+ Select Subject
+ </option></select><small class="field-error"
+ id="sessionSubjectError"></small></div><div class="form-group"><label for="sessionTopic">
+ Topic / Chapter
+ </label><input type="text"
+ id="sessionTopic"
+ name="topic"
+ maxlength="100"
+ placeholder="Enter topic name"><small class="field-error"
+ id="sessionTopicError"></small></div><div class="form-group"><label for="sessionDate">
+ Study Date *
+ </label><input type="date"
+ id="sessionDate"
+ name="date"
+ required><small class="field-error"
+ id="sessionDateError"></small></div><div class="form-group"><label for="sessionStart">
+ Start Time *
+ </label><input type="time"
+ id="sessionStart"
+ name="startTime"
+ required><small class="field-error"
+ id="sessionStartError"></small></div><div class="form-group"><label for="sessionEnd">
+ End Time *
+ </label><input type="time"
+ id="sessionEnd"
+ name="endTime"
+ required><small class="field-error"
+ id="sessionEndError"></small></div><div class="form-group"><label for="sessionType">
+ Study Type
+ </label><select id="sessionType"
+ name="type"><option value="self-study">
+ Self Study
+ </option><option value="revision">
+ Revision
+ </option><option value="practice">
+ Practice
+ </option><option value="online-class">
+ Online Class
+ </option><option value="other">
+ Other
+ </option></select></div></div><div class="form-group"><label for="sessionNotes">
+ Study Notes
+ </label><textarea id="sessionNotes"
+ name="notes"
+ rows="4"
+ maxlength="2000"
+ placeholder="What did you study?"></textarea></div><div class="form-actions"><button type="reset"
+ class="secondary-btn">
+ Clear
+ </button><button type="submit"
+ class="primary-btn"><i class="fa-solid fa-floppy-disk"></i>
+ Save Session
+ </button></div></form></article><article class="content-card live-tracker-card"><div class="card-heading"><div><h3>Live Study Tracker</h3><p>Track your study time in real time.</p></div><span class="status-badge"
+ id="trackerStatus">
+ Not Started
+ </span></div><div class="tracker-display"><div class="tracker-subject"
+ id="trackerSubject">
+ No Subject Selected
+ </div><div class="tracker-time"
+ id="trackerTimer">
+ 00:00:00
+ </div><p id="trackerMessage">
+ Start a session to begin tracking.
+ </p></div><div class="tracker-controls"><button class="primary-btn"
+ id="startStudyBtn"
+ data-action="start-study"><i class="fa-solid fa-play"></i>
+ Start Study
+ </button><button class="secondary-btn"
+ id="pauseStudyBtn"
+ data-action="pause-study"
+ disabled><i class="fa-solid fa-pause"></i>
+ Pause
+ </button><button class="secondary-btn"
+ id="resumeStudyBtn"
+ data-action="resume-study"
+ disabled><i class="fa-solid fa-play"></i>
+ Resume
+ </button><button class="danger-btn"
+ id="endStudyBtn"
+ data-action="end-study"
+ disabled><i class="fa-solid fa-stop"></i>
+ End Session
+ </button></div><div class="tracker-note"><i class="fa-solid fa-circle-info"></i><p>
+ Study time, paused time, and application
+ background time will be recorded separately.
+ </p></div></article></section><section class="page-section"
+ id="subjects"><div class="section-heading"><div><h2>My Subjects</h2><p>Organize your subjects and learning topics.</p></div><button class="primary-btn"
+ data-action="add-subject"><i class="fa-solid fa-plus"></i>
+ Add Subject
+ </button></div><div class="subject-summary-grid"><article class="stat-card card-indigo"><h3 id="totalSubjects">0</h3><p>Total Subjects</p></article><article class="stat-card card-teal"><h3 id="totalChapters">0</h3><p>Total Chapters</p></article><article class="stat-card card-indigo"><h3 id="completedChapters">0</h3><p>Completed Chapters</p></article><article class="stat-card card-teal"><h3 id="subjectStudyHours">0h</h3><p>Total Study Hours</p></article></div><div class="content-card"><div class="card-heading"><h3>Subject Library</h3><input type="search"
+ id="subjectSearch"
+ placeholder="Search subjects..."></div><div id="subjectGrid"
+ class="subject-grid"><div class="empty-state"><i class="fa-solid fa-book"></i><p>No subjects added yet.</p></div></div></div><div id="subjectDetailPanel"
+ class="content-card hidden"><div class="card-heading"><div><h3 id="subjectDetailName">
+ Subject Details
+ </h3><p id="subjectDetailDescription">
+ Manage your learning progress.
+ </p></div><button class="secondary-btn"
+ data-action="close-subject-details">
+ Close
+ </button></div><div class="subject-detail-stats"
+ id="subjectDetailStats"></div><div class="card-heading"><h3>Chapters</h3><button class="primary-btn"
+ data-action="add-chapter"><i class="fa-solid fa-plus"></i>
+ Add Chapter
+ </button></div><div id="subjectChapterList"></div><div class="card-heading"><h3>Subject Notes</h3></div><div id="subjectNotesList"></div></div></section><section class="page-section"
+ id="focus-timer"><div class="section-heading"><div><h2>Focus Timer</h2><p>Build better study habits.</p></div></div><article class="content-card timer-main-card"><div class="timer-mode-selector"><button class="timer-mode active"
+ data-timer-mode="pomodoro">
+ Pomodoro
+ </button><button class="timer-mode"
+ data-timer-mode="short">
+ Short Break
+ </button><button class="timer-mode"
+ data-timer-mode="long">
+ Long Break
+ </button><button class="timer-mode"
+ data-timer-mode="custom">
+ Custom
+ </button></div><div class="timer-circle-container"><div class="timer-circle"
+ id="timerCircle"><div class="timer-circle-inner"><span id="focusTimerDisplay">
+ 25:00
+ </span><small id="timerModeLabel">
+ FOCUS SESSION
+ </small></div></div></div><div class="timer-subject-select"><label for="timerSubject">
+ Select Subject
+ </label><select id="timerSubject"><option value="">
+ Select Subject
+ </option></select></div><div class="timer-controls"><button class="primary-btn"
+ data-action="timer-start"><i class="fa-solid fa-play"></i>
+ Start
+ </button><button class="secondary-btn"
+ data-action="timer-pause"><i class="fa-solid fa-pause"></i>
+ Pause
+ </button><button class="secondary-btn"
+ data-action="timer-reset"><i class="fa-solid fa-rotate-left"></i>
+ Reset
+ </button></div><div class="custom-timer-settings hidden"
+ id="customTimerSettings"><div class="form-group"><label for="customMinutes">
+ Custom Minutes
+ </label><input type="number"
+ id="customMinutes"
+ min="1"
+ max="300"
+ value="45"></div></div></article><div class="stats-grid"><article class="stat-card card-indigo"><h3 id="timerSessionsToday">0</h3><p>Sessions Today</p></article><article class="stat-card card-teal"><h3 id="timerTotalFocus">0m</h3><p>Total Focus Time</p></article><article class="stat-card card-indigo"><h3 id="timerCompleted">0</h3><p>Completed Sessions</p></article><article class="stat-card card-teal"><h3 id="timerBreaks">0</h3><p>Break Sessions</p></article></div><article class="content-card"><h3>Focus Session History</h3><div id="timerHistoryList"></div></article></section><section class="page-section"
+ id="activity-monitor"><div class="section-heading"><div><h2>Study Activity Monitor</h2><p>Understand your recorded study activity.</p></div></div><div class="stats-grid"><article class="stat-card card-indigo"><h3 id="monitorTotalDuration">0h</h3><p>Total Session Duration</p></article><article class="stat-card card-teal"><h3 id="monitorActiveTime">0h</h3><p>Active App Time</p></article><article class="stat-card card-indigo"><h3 id="monitorBackgroundTime">0m</h3><p>Background Time</p></article><article class="stat-card card-teal"><h3 id="monitorInterruptions">0</h3><p>Interruptions</p></article></div><article class="content-card"><div class="card-heading"><h3>Activity Timeline</h3><select id="activityFilter"><option value="today">Today</option><option value="week">This Week</option><option value="month">This Month</option></select></div><div id="activityTimeline"
+ class="timeline-list"><div class="empty-state"><i class="fa-solid fa-chart-line"></i><p>No recorded activity yet.</p></div></div></article><article class="content-card"><h3>Session Recovery</h3><div id="recoveryPanel"><p>
+ No interrupted study session found.
+ </p></div></article><article class="content-card"><h3>Time Accuracy Report</h3><div id="timeAccuracyReport"></div></article></section><section class="page-section"
+ id="calendar"><div class="section-heading"><div><h2>Study Calendar</h2><p>Plan and review your academic activities.</p></div><button class="primary-btn"
+ data-action="add-calendar-event"><i class="fa-solid fa-plus"></i>
+ Add Event
+ </button></div><article class="content-card"><div class="calendar-header"><button class="icon-btn"
+ data-action="calendar-prev"><i class="fa-solid fa-chevron-left"></i></button><h3 id="calendarMonthYear">
+ Month Year
+ </h3><button class="icon-btn"
+ data-action="calendar-next"><i class="fa-solid fa-chevron-right"></i></button><button class="secondary-btn"
+ data-action="calendar-today">
+ Today
+ </button></div><div class="calendar-weekdays"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div><div id="calendarGrid"
+ class="calendar-grid"></div><div class="calendar-legend"><span><i class="legend-study"></i>
+ Study
+ </span><span><i class="legend-exam"></i>
+ Exam
+ </span><span><i class="legend-task"></i>
+ Tasks
+ </span><span><i class="legend-revision"></i>
+ Revision
+ </span></div></article><article class="content-card"><h3>Selected Date Activities</h3><div id="selectedDateActivities"></div></article></section><section class="page-section"
+ id="tasks"><div class="section-heading"><div><h2>Tasks & Assignments</h2><p>Keep track of everything you need to do.</p></div><button class="primary-btn"
+ data-action="add-task"><i class="fa-solid fa-plus"></i>
+ Add Task
+ </button></div><div class="stats-grid"><article class="stat-card card-indigo"><h3 id="totalTasks">0</h3><p>Total Tasks</p></article><article class="stat-card card-teal"><h3 id="pendingTasks">0</h3><p>Pending</p></article><article class="stat-card card-indigo"><h3 id="completedTasks">0</h3><p>Completed</p></article><article class="stat-card card-teal"><h3 id="overdueTasks">0</h3><p>Overdue</p></article></div><article class="content-card"><div class="card-heading"><h3>My Tasks</h3><select id="taskFilter"><option value="all">All Tasks</option><option value="pending">Pending</option><option value="completed">Completed</option><option value="overdue">Overdue</option></select></div><div id="taskList"
+ class="task-list"><div class="empty-state"><i class="fa-solid fa-list-check"></i><p>No tasks created yet.</p></div></div></article></section><section class="page-section"
+ id="goals"><div class="section-heading"><div><h2>My Goals</h2><p>Set goals and track your progress.</p></div><button class="primary-btn"
+ data-action="add-goal"><i class="fa-solid fa-plus"></i>
+ Create Goal
+ </button></div><div class="stats-grid"><article class="stat-card card-indigo"><h3 id="totalGoals">0</h3><p>Total Goals</p></article><article class="stat-card card-teal"><h3 id="completedGoals">0</h3><p>Completed Goals</p></article><article class="stat-card card-indigo"><h3 id="activeGoals">0</h3><p>Active Goals</p></article><article class="stat-card card-teal"><h3 id="goalCompletionRate">0%</h3><p>Completion Rate</p></article></div><article class="content-card"><h3>Daily Study Goal</h3><div class="daily-goal-progress"><div class="goal-progress-bar"><span id="dailyGoalBar"></span></div><div class="goal-progress-details"><strong id="dailyGoalCurrent">
+ 0 Hours
+ </strong><span id="dailyGoalTarget">
+ Target: 2 Hours
+ </span></div></div></article><div id="goalList"
+ class="goals-grid"><div class="empty-state"><i class="fa-solid fa-bullseye"></i><p>No goals created yet.</p></div></div></section><section class="page-section"
+ id="schedule"><div class="section-heading"><div><h2>Study Schedule</h2><p>Build a balanced study routine.</p></div><button class="primary-btn"
+ data-action="generate-schedule"><i class="fa-solid fa-wand-magic-sparkles"></i>
+ Generate Schedule
+ </button></div><article class="content-card"><h3>Schedule Preferences</h3><form id="scheduleForm"><div class="form-grid"><div class="form-group"><label for="availableHours">
+ Available Study Hours
+ </label><input type="number"
+ id="availableHours"
+ min="1"
+ max="18"
+ value="4"></div><div class="form-group"><label for="scheduleStart">
+ Preferred Start Time
+ </label><input type="time"
+ id="scheduleStart"
+ value="08:00"></div><div class="form-group"><label for="scheduleEnd">
+ Preferred End Time
+ </label><input type="time"
+ id="scheduleEnd"
+ value="20:00"></div><div class="form-group"><label for="schedulePriority">
+ Priority
+ </label><select id="schedulePriority"><option value="balanced">
+ Balanced
+ </option><option value="exam">
+ Exam Preparation
+ </option><option value="weak">
+ Weak Subjects
+ </option></select></div></div><button type="submit"
+ class="primary-btn">
+ Create My Schedule
+ </button></form></article><article class="content-card"><h3>My Weekly Routine</h3><div id="weeklyScheduleList"></div></article></section><section class="page-section"
+ id="history"><div class="section-heading"><div><h2>Study History</h2><p>Your complete learning activity record.</p></div><button class="secondary-btn"
+ data-action="export-history"><i class="fa-solid fa-download"></i>
+ Export History
+ </button></div><div class="history-filter-bar"><input type="date"
+ id="historyDateFilter"><select id="historySubjectFilter"><option value="all">All Subjects</option></select><select id="historyPeriodFilter"><option value="all">All Time</option><option value="today">Today</option><option value="yesterday">Yesterday</option><option value="week">This Week</option><option value="month">This Month</option></select><input type="search"
+ id="historySearch"
+ placeholder="Search study history..."></div><div class="stats-grid"><article class="stat-card card-indigo"><h3 id="historyTotalSessions">0</h3><p>Total Sessions</p></article><article class="stat-card card-teal"><h3 id="historyTotalHours">0h</h3><p>Total Study Time</p></article><article class="stat-card card-indigo"><h3 id="historyAverage">0m</h3><p>Average Session</p></article><article class="stat-card card-teal"><h3 id="historySubjects">0</h3><p>Subjects Studied</p></article></div><article class="content-card"><div class="card-heading"><h3>Complete Study History</h3></div><div id="studyHistoryList"
+ class="history-list"><div class="empty-state"><i class="fa-solid fa-clock-rotate-left"></i><p>No study history available.</p></div></div></article><article class="content-card"><h3>Yesterday's Timeline</h3><div id="yesterdayTimeline"></div></article></section><section class="page-section"
+ id="analytics"><div class="section-heading"><div><h2>Smart Insights & Analytics</h2><p>Understand your study performance.</p></div><select id="analyticsPeriod"><option value="week">This Week</option><option value="month">This Month</option><option value="year">This Year</option></select></div><div class="stats-grid"><article class="stat-card card-indigo"><h3 id="analyticsStudyHours">0h</h3><p>Total Study Hours</p></article><article class="stat-card card-teal"><h3 id="analyticsAverage">0h</h3><p>Daily Average</p></article><article class="stat-card card-indigo"><h3 id="analyticsConsistency">0%</h3><p>Study Consistency</p></article><article class="stat-card card-teal"><h3 id="analyticsGoalRate">0%</h3><p>Goal Completion</p></article></div><div class="dashboard-grid"><article class="content-card"><h3>Study Time Analysis</h3><div class="chart-container"><canvas id="studyTimeChart"></canvas></div></article><article class="content-card"><h3>Subject Comparison</h3><div class="chart-container"><canvas id="subjectComparisonChart"></canvas></div></article><article class="content-card"><h3>Weekly Performance</h3><div class="chart-container"><canvas id="performanceChart"></canvas></div></article><article class="content-card"><h3>Study Distribution</h3><div class="chart-container"><canvas id="studyDistributionChart"></canvas></div></article></div><article class="content-card"><h3>Smart Recommendations</h3><div id="smartRecommendations"></div></article><article class="content-card"><h3>Personal Records</h3><div id="personalRecords"></div></article></section><section class="page-section"
+ id="heatmap"><div class="section-heading"><div><h2>Study Heatmap</h2><p>Visualize your study consistency.</p></div><select id="heatmapYear"></select></div><article class="content-card"><div id="studyHeatmap"
+ class="study-heatmap"></div><div class="heatmap-legend"><span>Less</span><i class="heat-level-0"></i><i class="heat-level-1"></i><i class="heat-level-2"></i><i class="heat-level-3"></i><i class="heat-level-4"></i><span>More</span></div></article><article class="content-card"><h3>Consistency Summary</h3><div id="heatmapSummary"></div></article></section><section class="page-section"
+ id="reports"><div class="section-heading"><div><h2>Performance Reports</h2><p>Your academic productivity report.</p></div><button class="primary-btn"
+ data-action="generate-report"><i class="fa-solid fa-file-pdf"></i>
+ Generate Report
+ </button></div><article class="content-card"><div class="form-group"><label for="reportPeriod">
+ Report Period
+ </label><select id="reportPeriod"><option value="daily">Daily Report</option><option value="weekly">Weekly Report</option><option value="monthly">Monthly Report</option><option value="yearly">Yearly Report</option></select></div><div id="performanceReport"></div></article><article class="content-card"><h3>Monthly Study Certificate</h3><p>
+ Generate a personal summary of your monthly
+ study achievements.
+ </p><button class="primary-btn"
+ data-action="generate-certificate">
+ Generate Certificate
+ </button></article></section><section class="page-section"
+ id="exams"><div class="section-heading"><div><h2>Exam Center</h2><p>Prepare for your upcoming examinations.</p></div><button class="primary-btn"
+ data-action="add-exam"><i class="fa-solid fa-plus"></i>
+ Add Exam
+ </button></div><div class="stats-grid"><article class="stat-card card-indigo"><h3 id="totalExams">0</h3><p>Total Exams</p></article><article class="stat-card card-teal"><h3 id="upcomingExams">0</h3><p>Upcoming Exams</p></article><article class="stat-card card-indigo"><h3 id="examDaysLeft">--</h3><p>Next Exam In</p></article><article class="stat-card card-teal"><h3 id="examPreparation">0%</h3><p>Preparation Progress</p></article></div><div id="examList"
+ class="exam-grid"><div class="empty-state"><i class="fa-solid fa-graduation-cap"></i><p>No exams added yet.</p></div></div><article class="content-card"><h3>Exam Preparation Checklist</h3><div id="examPreparationList"></div></article></section><section class="page-section"
+ id="revision"><div class="section-heading"><div><h2>Revision Planner</h2><p>Organize your revision activities.</p></div><button class="primary-btn"
+ data-action="add-revision"><i class="fa-solid fa-plus"></i>
+ Add Revision
+ </button></div><div class="stats-grid"><article class="stat-card card-indigo"><h3 id="revisionTotal">0</h3><p>Total Revisions</p></article><article class="stat-card card-teal"><h3 id="revisionCompleted">0</h3><p>Completed</p></article><article class="stat-card card-indigo"><h3 id="revisionPending">0</h3><p>Pending</p></article><article class="stat-card card-teal"><h3 id="revisionUpcoming">0</h3><p>Upcoming</p></article></div><article class="content-card"><h3>Upcoming Revisions</h3><div id="revisionList"></div></article><article class="content-card"><h3>Important Questions</h3><div id="importantQuestionsList"></div></article><article class="content-card"><h3>Weak Topics</h3><div id="weakTopicsList"></div></article></section><section class="page-section"
+ id="chapters"><div class="section-heading"><div><h2>Chapter Manager</h2><p>Track your chapter-wise learning progress.</p></div><button class="primary-btn"
+ data-action="add-chapter"><i class="fa-solid fa-plus"></i>
+ Add Chapter
+ </button></div><div class="chapter-filter"><select id="chapterSubjectFilter"><option value="all">
+ All Subjects
+ </option></select><select id="chapterStatusFilter"><option value="all">All Status</option><option value="not-started">Not Started</option><option value="in-progress">In Progress</option><option value="completed">Completed</option><option value="revision">Revision Needed</option></select></div><article class="content-card"><h3>Chapter Progress</h3><div id="chapterList"></div></article></section><section class="page-section"
+ id="journal"><div class="section-heading"><div><h2>Study Journal</h2><p>Write about your daily learning experience.</p></div><button class="primary-btn"
+ data-action="new-journal"><i class="fa-solid fa-plus"></i>
+ New Entry
+ </button></div><article class="content-card"><form id="journalForm"><div class="form-group"><label for="journalDate">
+ Journal Date
+ </label><input type="date"
+ id="journalDate"
+ required></div><div class="form-group"><label for="journalLearned">
+ What I Studied
+ </label><textarea id="journalLearned"
+ rows="3"
+ maxlength="2000"
+ placeholder="What did you study today?"></textarea></div><div class="form-group"><label for="journalExperience">
+ What I Learned
+ </label><textarea id="journalExperience"
+ rows="3"
+ maxlength="2000"
+ placeholder="What did you learn?"></textarea></div><div class="form-group"><label for="journalDifficulty">
+ What Was Difficult
+ </label><textarea id="journalDifficulty"
+ rows="3"
+ maxlength="2000"
+ placeholder="Which topics were difficult?"></textarea></div><div class="form-group"><label for="journalImprovement">
+ What I Need to Improve
+ </label><textarea id="journalImprovement"
+ rows="3"
+ maxlength="2000"
+ placeholder="What would you like to improve?"></textarea></div><div class="form-group"><label for="journalTomorrow">
+ Tomorrow's Plan
+ </label><textarea id="journalTomorrow"
+ rows="3"
+ maxlength="2000"
+ placeholder="Write your plan for tomorrow."></textarea></div><button type="submit"
+ class="primary-btn">
+ Save Journal Entry
+ </button></form></article><article class="content-card"><h3>Previous Journal Entries</h3><div id="journalHistory"></div></article></section><section class="page-section"
+ id="achievements"><div class="section-heading"><div><h2>Achievements</h2><p>Celebrate your learning milestones.</p></div></div><div class="achievement-summary"><h2 id="achievementCount">0</h2><p>Achievements Unlocked</p></div><div id="achievementGrid"
+ class="achievement-grid"><article class="achievement-card locked"><i class="fa-solid fa-book-open"></i><h3>First Session</h3><p>Complete your first study session.</p></article><article class="achievement-card locked"><i class="fa-solid fa-fire"></i><h3>7-Day Streak</h3><p>Study for seven consecutive days.</p></article><article class="achievement-card locked"><i class="fa-solid fa-clock"></i><h3>50 Study Hours</h3><p>Reach 50 recorded study hours.</p></article><article class="achievement-card locked"><i class="fa-solid fa-trophy"></i><h3>Goal Achiever</h3><p>Complete your study goal.</p></article></div></section><section class="page-section"
+ id="motivation"><div class="section-heading"><div><h2>Daily Motivation</h2><p>Stay inspired throughout your learning journey.</p></div></div><article class="motivation-card"><div class="motivation-icon"><i class="fa-solid fa-quote-left"></i></div><p id="dailyMotivationText">
+ Great things are achieved through
+ small consistent steps.
+ </p><span id="motivationAuthor">
+ Daily Inspiration
+ </span><button class="primary-btn"
+ data-action="new-motivation">
+ New Motivation
+ </button></article><article class="content-card"><h3>My Motivation Collection</h3><div id="savedMotivations"></div></article></section><section class="page-section"
+ id="distractions"><div class="section-heading"><div><h2>Distraction Tracker</h2><p>Understand what interrupts your focus.</p></div><button class="primary-btn"
+ data-action="add-distraction"><i class="fa-solid fa-plus"></i>
+ Record Distraction
+ </button></div><div class="stats-grid"><article class="stat-card card-indigo"><h3 id="distractionCount">0</h3><p>Total Distractions</p></article><article class="stat-card card-teal"><h3 id="distractionTime">0m</h3><p>Lost Time</p></article></div><article class="content-card"><h3>Distraction History</h3><div id="distractionHistory"></div></article><article class="content-card"><h3>Weekly Distraction Report</h3><canvas id="distractionChart"></canvas></article></section><section class="page-section"
+ id="profile"><div class="section-heading"><div><h2>My Profile</h2><p>Manage your personal study information.</p></div></div><article class="content-card"><form id="profileForm"><div class="profile-edit-avatar"><div class="profile-avatar-large"
+ id="profilePreview"><i class="fa-solid fa-user-graduate"></i></div><label for="profileImage"
+ class="secondary-btn">
+ Change Picture
+ </label><input type="file"
+ id="profileImage"
+ accept="image/png,image/jpeg,image/webp"
+ hidden></div><div class="form-grid"><div class="form-group"><label for="profileName">
+ Student Name *
+ </label><input type="text"
+ id="profileName"
+ maxlength="60"
+ required></div><div class="form-group"><label for="profileLevel">
+ Academic Level
+ </label><select id="profileLevel"><option value="">
+ Select Level
+ </option><option value="school">
+ School
+ </option><option value="higher-secondary">
+ Higher Secondary
+ </option><option value="college">
+ College
+ </option><option value="university">
+ University
+ </option><option value="other">
+ Other
+ </option></select></div><div class="form-group"><label for="profileInstitution">
+ School / College
+ </label><input type="text"
+ id="profileInstitution"
+ maxlength="100"></div><div class="form-group"><label for="profileStudyHours">
+ Daily Study Target (Hours)
+ </label><input type="number"
+ id="profileStudyHours"
+ min="1"
+ max="18"
+ value="2"></div><div class="form-group"><label for="profileStudyStart">
+ Preferred Study Start
+ </label><input type="time"
+ id="profileStudyStart"></div><div class="form-group"><label for="profileStudyEnd">
+ Preferred Study End
+ </label><input type="time"
+ id="profileStudyEnd"></div></div><button type="submit"
+ class="primary-btn">
+ Save Profile
+ </button></form></article><article class="content-card"><h3>My Learning Goals</h3><div id="profileLearningGoals"></div></article></section><section class="page-section"
+ id="settings"><div class="section-heading"><div><h2>Settings</h2><p>Customize your Focusly experience.</p></div></div><article class="content-card"><div class="settings-heading"><i class="fa-solid fa-palette"></i><div><h3>Appearance</h3><p>Customize the look of your app.</p></div></div><div class="setting-row"><div><strong>Display Mode</strong><p>Choose light or dark appearance.</p></div><select id="themeMode"><option value="light">Light Mode</option><option value="dark">Dark Mode</option><option value="system">System Default</option></select></div><div class="setting-row"><div><strong>Color Theme</strong><p>Choose your preferred accent colors.</p></div><select id="accentTheme"><option value="indigo">
+ Royal Indigo & Teal
+ </option><option value="emerald">
+ Emerald & Blue
+ </option><option value="sunset">
+ Sunset Amber & Indigo
+ </option></select></div><div class="setting-row"><div><strong>Card Color Style</strong><p>Use two alternating accent colors.</p></div><label class="toggle-switch"><input type="checkbox"
+ id="twoColorCards"
+ checked><span class="toggle-slider"></span></label></div><div class="setting-row"><div><strong>Font Size</strong><p>Adjust application text size.</p></div><select id="fontSize"><option value="small">Small</option><option value="medium" selected>Medium</option><option value="large">Large</option></select></div></article><article class="content-card"><div class="settings-heading"><i class="fa-solid fa-bell"></i><div><h3>Notifications</h3><p>Manage your reminders.</p></div></div><div class="setting-row"><div><strong>Study Reminders</strong><p>Receive study time reminders.</p></div><input type="checkbox"
+ id="studyReminders"
+ checked></div><div class="setting-row"><div><strong>Goal Reminders</strong><p>Get reminders about your goals.</p></div><input type="checkbox"
+ id="goalReminders"
+ checked></div><div class="setting-row"><div><strong>Exam Reminders</strong><p>Remember upcoming examinations.</p></div><input type="checkbox"
+ id="examReminders"
+ checked></div><div class="setting-row"><div><strong>Revision Reminders</strong><p>Remember your revision schedule.</p></div><input type="checkbox"
+ id="revisionReminders"
+ checked></div><button class="secondary-btn"
+ data-action="enable-notifications">
+ Enable Browser Notifications
+ </button></article><article class="content-card"><div class="settings-heading"><i class="fa-solid fa-volume-high"></i><div><h3>Sound Settings</h3><p>Control application sounds.</p></div></div><div class="setting-row"><div><strong>Sound Effects</strong><p>Enable interface sound effects.</p></div><input type="checkbox"
+ id="soundEffects"></div></article><article class="content-card"><div class="settings-heading"><i class="fa-solid fa-shield-halved"></i><div><h3>Privacy & Data</h3><p>Manage your personal information.</p></div></div><div class="setting-row"><div><strong>Automatic Saving</strong><p>Save changes automatically.</p></div><input type="checkbox"
+ id="automaticSaving"
+ checked></div><div class="setting-row"><div><strong>Backup Reminder</strong><p>Remind me to back up my data.</p></div><input type="checkbox"
+ id="backupReminder"
+ checked></div></article></section><section class="page-section"
+ id="data-center"><div class="section-heading"><div><h2>Data Protection Center</h2><p>Protect and manage your study records.</p></div></div><div class="stats-grid"><article class="stat-card card-indigo"><h3 id="storedRecords">0</h3><p>Stored Records</p></article><article class="stat-card card-teal"><h3 id="lastBackupDate">Never</h3><p>Last Backup</p></article></div><article class="content-card"><h3>Backup & Restore</h3><p>
+ Export your study data and restore it later.
+ </p><div class="backup-actions"><button class="primary-btn"
+ data-action="backup-json"><i class="fa-solid fa-download"></i>
+ Download JSON Backup
+ </button><button class="secondary-btn"
+ data-action="restore-json"><i class="fa-solid fa-upload"></i>
+ Restore Backup
+ </button><button class="secondary-btn"
+ data-action="export-csv"><i class="fa-solid fa-file-csv"></i>
+ Export CSV
+ </button><input type="file"
+ id="restoreFile"
+ accept=".json,application/json"
+ hidden></div></article><article class="content-card"><h3>Backup History</h3><div id="backupHistory"></div></article><article class="content-card"><h3>Data Storage Information</h3><div id="storageInformation"></div></article><article class="content-card danger-zone"><h3>Danger Zone</h3><p>
+ These actions may permanently remove your
+ locally stored study information.
+ </p><button class="danger-btn"
+ data-action="reset-app"><i class="fa-solid fa-trash"></i>
+ Reset Application Data
+ </button></article></section></div><footer class="main-footer"><div><strong>Focusly</strong><span>Learn Smarter. Grow Better.</span></div><p>
+ Made for your learning journey.
+ </p><span id="footerCurrentYear"></span></footer></main><nav class="mobile-bottom-nav"><button class="mobile-nav-item active"
+ data-page="dashboard"><i class="fa-solid fa-house"></i><span>Home</span></button><button class="mobile-nav-item"
+ data-page="study-space"><i class="fa-solid fa-book-open"></i><span>Study</span></button><button class="mobile-nav-item"
+ data-page="focus-timer"><i class="fa-solid fa-stopwatch"></i><span>Timer</span></button><button class="mobile-nav-item"
+ data-page="calendar"><i class="fa-solid fa-calendar"></i><span>Plan</span></button><button class="mobile-nav-item"
+ data-page="settings"><i class="fa-solid fa-gear"></i><span>Settings</span></button></nav></div><div class="modal-overlay"
+ id="globalModal"
+ aria-hidden="true"><div class="modal-container"
+ role="dialog"
+ aria-modal="true"
+ aria-labelledby="modalTitle"><div class="modal-header"><div><h2 id="modalTitle">Modal Title</h2><p id="modalSubtitle"></p></div><button class="modal-close"
+ data-action="close-modal"
+ aria-label="Close modal"><i class="fa-solid fa-xmark"></i></button></div><div class="modal-body"
+ id="modalBody"></div><div class="modal-footer"
+ id="modalFooter"></div></div></div><div class="search-overlay"
+ id="searchOverlay"><div class="search-container"><div class="search-input-wrapper"><i class="fa-solid fa-magnifying-glass"></i><input type="search"
+ id="globalSearch"
+ placeholder="Search anything in Focusly..."><button data-action="close-search"
+ aria-label="Close search"><i class="fa-solid fa-xmark"></i></button></div><div id="searchResults"
+ class="search-results"><p>
+ Search subjects, study sessions, tasks and notes.
+ </p></div></div></div><div class="notification-overlay"
+ id="notificationOverlay"><div class="notification-panel"><div class="notification-header"><h3>Notifications</h3><button data-action="close-notifications"><i class="fa-solid fa-xmark"></i></button></div><div id="notificationList"><div class="empty-state"><i class="fa-regular fa-bell"></i><p>No notifications yet.</p></div></div><button class="text-btn"
+ data-action="clear-notifications">
+ Clear All Notifications
+ </button></div></div><div class="toast-container"
+ id="toastContainer"
+ aria-live="polite"></div><div class="confirmation-overlay"
+ id="confirmationOverlay"><div class="confirmation-dialog"><div class="confirmation-icon"
+ id="confirmationIcon"><i class="fa-solid fa-circle-question"></i></div><h3 id="confirmationTitle">
+ Are you sure?
+ </h3><p id="confirmationMessage">
+ Please confirm this action.
+ </p><div class="confirmation-actions"><button class="secondary-btn"
+ data-action="cancel-confirmation">
+ Cancel
+ </button><button class="danger-btn"
+ data-action="confirm-action">
+ Confirm
+ </button></div></div></div><script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script><script src="script.js"></script></body></html>
