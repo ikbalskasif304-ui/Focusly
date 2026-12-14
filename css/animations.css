@@ -1,0 +1,692 @@
+/* =========================================================
+   FOCUSLY — ANIMATIONS CSS
+   File: css/animations.css
+   Premium animations and micro-interactions
+   ========================================================= */
+
+/* =========================
+   1. ROOT ANIMATION SETTINGS
+   ========================= */
+
+:root {
+    --animation-fast: 150ms;
+    --animation-normal: 250ms;
+    --animation-smooth: 400ms;
+    --animation-slow: 700ms;
+    --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* =========================
+   2. PAGE TRANSITIONS
+   ========================= */
+
+.page {
+    animation: pageFadeIn 0.35s var(--ease-smooth) both;
+}
+
+@keyframes pageFadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.page-enter {
+    animation: pageSlideIn 0.4s var(--ease-smooth) both;
+}
+
+@keyframes pageSlideIn {
+    from {
+        opacity: 0;
+        transform: translateX(15px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+/* =========================
+   3. CARD ANIMATIONS
+   ========================= */
+
+.card,
+.stat-card,
+.dashboard-card,
+.subject-card,
+.notebook-card,
+.library-card,
+.achievement-card {
+    transition:
+        transform 0.25s var(--ease-smooth),
+        box-shadow 0.25s ease,
+        border-color 0.25s ease;
+}
+
+.card:hover,
+.stat-card:hover,
+.dashboard-card:hover {
+    transform: translateY(-3px);
+}
+
+.card-enter {
+    animation: cardEnter 0.5s var(--ease-smooth) both;
+}
+
+@keyframes cardEnter {
+    from {
+        opacity: 0;
+        transform: translateY(18px) scale(0.98);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.stagger-item:nth-child(1) {
+    animation-delay: 50ms;
+}
+
+.stagger-item:nth-child(2) {
+    animation-delay: 100ms;
+}
+
+.stagger-item:nth-child(3) {
+    animation-delay: 150ms;
+}
+
+.stagger-item:nth-child(4) {
+    animation-delay: 200ms;
+}
+
+.stagger-item:nth-child(5) {
+    animation-delay: 250ms;
+}
+
+.stagger-item:nth-child(6) {
+    animation-delay: 300ms;
+}
+
+/* =========================
+   4. BUTTON INTERACTIONS
+   ========================= */
+
+.btn,
+.icon-btn {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+}
+
+.btn::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: -1;
+    width: 0;
+    height: 0;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.16);
+    transform: translate(-50%, -50%);
+    transition: width 0.45s ease, height 0.45s ease;
+}
+
+.btn:active::after {
+    width: 220px;
+    height: 220px;
+}
+
+.btn-pulse {
+    animation: buttonPulse 2s ease-in-out infinite;
+}
+
+@keyframes buttonPulse {
+    0%,
+    100% {
+        box-shadow: 0 0 0 0 rgba(81, 70, 229, 0.2);
+    }
+
+    50% {
+        box-shadow: 0 0 0 7px rgba(81, 70, 229, 0);
+    }
+}
+
+/* =========================
+   5. TIMER ANIMATIONS
+   ========================= */
+
+.timer-ring {
+    transform: rotate(-90deg);
+    transform-origin: center;
+}
+
+.timer-ring-progress {
+    stroke-dasharray: 1000;
+    stroke-dashoffset: var(--timer-offset, 0);
+    transition: stroke-dashoffset 0.8s linear;
+}
+
+.timer-running {
+    animation: timerGlow 3s ease-in-out infinite;
+}
+
+@keyframes timerGlow {
+    0%,
+    100% {
+        filter: drop-shadow(0 0 2px rgba(81, 70, 229, 0.1));
+    }
+
+    50% {
+        filter: drop-shadow(0 0 9px rgba(81, 70, 229, 0.28));
+    }
+}
+
+.timer-pulse {
+    animation: timerPulse 1.5s ease-in-out infinite;
+}
+
+@keyframes timerPulse {
+    0%,
+    100% {
+        transform: scale(1);
+    }
+
+    50% {
+        transform: scale(1.025);
+    }
+}
+
+.timer-complete {
+    animation: timerComplete 0.7s var(--ease-bounce);
+}
+
+@keyframes timerComplete {
+    0% {
+        transform: scale(1);
+    }
+
+    45% {
+        transform: scale(1.08);
+    }
+
+    75% {
+        transform: scale(0.96);
+    }
+
+    100% {
+        transform: scale(1);
+    }
+}
+
+/* =========================
+   6. PROGRESS ANIMATIONS
+   ========================= */
+
+.progress-fill,
+.progress-bar-fill {
+    transition: width 0.8s var(--ease-smooth);
+}
+
+.progress-animate {
+    animation: progressAppear 1s var(--ease-smooth) both;
+}
+
+@keyframes progressAppear {
+    from {
+        width: 0;
+    }
+}
+
+.progress-ring-circle {
+    transition: stroke-dashoffset 1s var(--ease-smooth);
+}
+
+.number-count {
+    animation: numberAppear 0.5s ease both;
+}
+
+@keyframes numberAppear {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* =========================
+   7. NOTIFICATION ANIMATIONS
+   ========================= */
+
+.notification-enter {
+    animation: notificationEnter 0.4s var(--ease-smooth) both;
+}
+
+@keyframes notificationEnter {
+    from {
+        opacity: 0;
+        transform: translateX(18px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+.notification-dot {
+    animation: notificationBlink 1.8s ease-in-out infinite;
+}
+
+@keyframes notificationBlink {
+    0%,
+    100% {
+        opacity: 1;
+        transform: scale(1);
+    }
+
+    50% {
+        opacity: 0.45;
+        transform: scale(0.8);
+    }
+}
+
+/* =========================
+   8. ACHIEVEMENT ANIMATIONS
+   ========================= */
+
+.achievement-unlocked {
+    animation: achievementUnlock 0.75s var(--ease-bounce) both;
+}
+
+@keyframes achievementUnlock {
+    0% {
+        opacity: 0;
+        transform: scale(0.6) rotate(-8deg);
+    }
+
+    65% {
+        opacity: 1;
+        transform: scale(1.12) rotate(3deg);
+    }
+
+    100% {
+        transform: scale(1) rotate(0);
+    }
+}
+
+.achievement-icon {
+    transition: transform 0.3s var(--ease-bounce);
+}
+
+.achievement-card:hover .achievement-icon {
+    transform: rotate(-8deg) scale(1.1);
+}
+
+.badge-shine {
+    position: relative;
+    overflow: hidden;
+}
+
+.badge-shine::after {
+    content: "";
+    position: absolute;
+    top: -50%;
+    left: -80%;
+    width: 40%;
+    height: 200%;
+    background: rgba(255, 255, 255, 0.45);
+    transform: rotate(25deg);
+    animation: badgeShine 3.5s ease-in-out infinite;
+}
+
+@keyframes badgeShine {
+    0%,
+    65% {
+        left: -80%;
+    }
+
+    100% {
+        left: 150%;
+    }
+}
+
+/* =========================
+   9. FLOATING ELEMENTS
+   ========================= */
+
+.float-animation {
+    animation: floating 4s ease-in-out infinite;
+}
+
+@keyframes floating {
+    0%,
+    100% {
+        transform: translateY(0);
+    }
+
+    50% {
+        transform: translateY(-7px);
+    }
+}
+
+.float-slow {
+    animation: floating 6s ease-in-out infinite;
+}
+
+.float-fast {
+    animation: floating 2.5s ease-in-out infinite;
+}
+
+/* =========================
+   10. LOADING ANIMATIONS
+   ========================= */
+
+.spinner {
+    width: 22px;
+    height: 22px;
+    border: 3px solid rgba(81, 70, 229, 0.15);
+    border-top-color: var(--primary);
+    border-radius: 50%;
+    animation: spinnerRotate 0.75s linear infinite;
+}
+
+@keyframes spinnerRotate {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.loading-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.loading-dots span {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+    animation: loadingDot 1.2s ease-in-out infinite;
+}
+
+.loading-dots span:nth-child(2) {
+    animation-delay: 0.15s;
+}
+
+.loading-dots span:nth-child(3) {
+    animation-delay: 0.3s;
+}
+
+@keyframes loadingDot {
+    0%,
+    60%,
+    100% {
+        opacity: 0.35;
+        transform: translateY(0);
+    }
+
+    30% {
+        opacity: 1;
+        transform: translateY(-5px);
+    }
+}
+
+.skeleton {
+    position: relative;
+    overflow: hidden;
+    background: var(--bg-secondary);
+    border-radius: 8px;
+}
+
+.skeleton::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        90deg,
+        transparent,
+        rgba(255, 255, 255, 0.45),
+        transparent
+    );
+    transform: translateX(-100%);
+    animation: skeletonLoading 1.5s ease-in-out infinite;
+}
+
+@keyframes skeletonLoading {
+    to {
+        transform: translateX(100%);
+    }
+}
+
+/* =========================
+   11. MODAL ANIMATIONS
+   ========================= */
+
+.modal {
+    transition: opacity 0.25s ease, visibility 0.25s ease;
+}
+
+.modal.show .modal-content {
+    animation: modalEnter 0.35s var(--ease-bounce) both;
+}
+
+@keyframes modalEnter {
+    from {
+        opacity: 0;
+        transform: translateY(20px) scale(0.96);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+/* =========================
+   12. TOAST ANIMATIONS
+   ========================= */
+
+.toast {
+    animation: toastEnter 0.35s var(--ease-smooth) both;
+}
+
+.toast.toast-exit {
+    animation: toastExit 0.25s ease both;
+}
+
+@keyframes toastEnter {
+    from {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes toastExit {
+    to {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+}
+
+/* =========================
+   13. SEARCH ANIMATIONS
+   ========================= */
+
+.search-overlay {
+    transition: opacity 0.25s ease, visibility 0.25s ease;
+}
+
+.search-overlay.show .search-box {
+    animation: searchEnter 0.3s var(--ease-smooth) both;
+}
+
+@keyframes searchEnter {
+    from {
+        opacity: 0;
+        transform: translateY(-12px) scale(0.98);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+/* =========================
+   14. NOTEBOOK INTERACTIONS
+   ========================= */
+
+.notebook-card {
+    transition:
+        transform 0.25s var(--ease-smooth),
+        box-shadow 0.25s ease;
+}
+
+.notebook-card:active {
+    transform: scale(0.985);
+}
+
+.note-save-success {
+    animation: saveSuccess 0.45s var(--ease-bounce);
+}
+
+@keyframes saveSuccess {
+    0% {
+        transform: scale(1);
+    }
+
+    50% {
+        transform: scale(1.04);
+    }
+
+    100% {
+        transform: scale(1);
+    }
+}
+
+/* =========================
+   15. FLASHCARD FLIP
+   ========================= */
+
+.flashcard {
+    transition: box-shadow 0.3s ease;
+}
+
+.flashcard:hover {
+    box-shadow: var(--shadow-md);
+}
+
+/* =========================
+   16. CALENDAR INTERACTIONS
+   ========================= */
+
+.calendar-day {
+    transition:
+        background 0.2s ease,
+        color 0.2s ease,
+        transform 0.2s var(--ease-bounce);
+}
+
+.calendar-day:active {
+    transform: scale(0.9);
+}
+
+/* =========================
+   17. SIDEBAR ANIMATION
+   ========================= */
+
+.sidebar {
+    transition:
+        transform 0.3s var(--ease-smooth),
+        box-shadow 0.3s ease;
+}
+
+.sidebar a,
+.nav-item {
+    transition:
+        background 0.2s ease,
+        color 0.2s ease,
+        transform 0.2s ease;
+}
+
+.nav-item:active {
+    transform: scale(0.97);
+}
+
+/* =========================
+   18. THEME TRANSITION
+   ========================= */
+
+body,
+.app-container,
+.sidebar,
+.topbar,
+.card,
+.dashboard-card,
+.subject-card,
+.notebook-card,
+.modal-content,
+.form-control {
+    transition:
+        background-color 0.25s ease,
+        color 0.25s ease,
+        border-color 0.25s ease;
+}
+
+/* =========================
+   19. MOBILE INTERACTIONS
+   ========================= */
+
+@media (max-width: 768px) {
+    .card-enter {
+        animation-duration: 0.35s;
+    }
+
+    .float-animation {
+        animation-duration: 5s;
+    }
+
+    .timer-glow,
+    .timer-running {
+        animation-duration: 4s;
+    }
+
+    .achievement-unlocked {
+        animation-duration: 0.55s;
+    }
+}
+
+/* =========================
+   20. PERFORMANCE & ACCESSIBILITY
+   ========================= */
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        scroll-behavior: auto !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}
