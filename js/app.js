@@ -157,6 +157,23 @@
        4. APPLICATION INITIALIZATION
        ===================================================== */
 
+    function hideApplicationLoader() {
+        const loader = $("#app-loader");
+
+        if (!loader) {
+            return;
+        }
+
+        loader.classList.add("hidden");
+        loader.setAttribute("aria-hidden", "true");
+
+        window.setTimeout(function () {
+            if (loader.parentNode) {
+                loader.remove();
+            }
+        }, 450);
+    }
+
     function initializeApplication() {
         if (state.initialized) {
             return;
@@ -176,6 +193,7 @@
         initializeKeyboardShortcuts();
         initializeGlobalEvents();
         initializeCurrentPage();
+        hideApplicationLoader();
 
         state.initialized = true;
 
@@ -228,8 +246,13 @@
             return null;
         }
 
+        const escapedName = (window.CSS && typeof window.CSS.escape === "function")
+            ? window.CSS.escape(pageName)
+            : pageName.replace(/[^a-zA-Z0-9_-]/g, "\\$&");
+
         return (
-            $("#page-" + CSS.escape(pageName)) ||
+            $("#" + escapedName + "-page") ||
+            $('[data-section="' + pageName + '"]') ||
             $('[data-page-content="' + pageName + '"]') ||
             $('.page[data-page="' + pageName + '"]') ||
             $('.app-page[data-page="' + pageName + '"]')
@@ -239,8 +262,14 @@
     function getAllPageElements() {
         const elements = new Set();
 
-        $$(".page[id^='page-']").forEach(function (element) {
+        $$(".page-section").forEach(function (element) {
             elements.add(element);
+        });
+
+        $$("[id$='-page']").forEach(function (element) {
+            if (element.matches("section, .page, .app-page, .page-section")) {
+                elements.add(element);
+            }
         });
 
         $$(".app-page").forEach(function (element) {
@@ -282,13 +311,6 @@
             );
 
             return false;
-        }
-
-        if (state.currentPage === targetPage) {
-            closeSidebar();
-            closeMobileMenu();
-
-            return true;
         }
 
         const previousPage = state.currentPage;
