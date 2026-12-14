@@ -1,314 +1,335 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#6759D8">
+    <meta name="description" content="Focusly - Your personal study and productivity workspace.">
+    <meta name="author" content="Focusly">
 
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1.0,
-          maximum-scale=5.0">
+    <title>Focusly - Student Workspace</title>
 
-    <meta name="theme-color" content="#F5F7FF">
+    <!-- Favicon -->
+    <link rel="icon" type="image/svg+xml"
+        href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='25' fill='%236759D8'/%3E%3Ctext x='50' y='69' font-size='65' text-anchor='middle' fill='white' font-family='Arial' font-weight='bold'%3EF%3C/text%3E%3C/svg%3E">
 
-    <meta name="description"
-          content="Focusly - Your personal academic productivity and smart study management platform.">
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 
-    <meta name="application-name" content="Focusly">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+        rel="stylesheet">
 
-    <title>Focusly — Your Personal Study Space</title>
-
-    <!-- Main Stylesheets -->
+    <!-- Main CSS -->
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="css/components.css">
     <link rel="stylesheet" href="css/animations.css">
     <link rel="stylesheet" href="css/responsive.css">
 
+    <!-- Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <!-- Charts -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 
 <body>
 
-    <!-- Application Loader -->
+    <!-- =====================================
+         APPLICATION LOADER
+    ====================================== -->
+
     <div id="app-loader" class="app-loader">
-
         <div class="loader-content">
-
-            <div class="loader-logo">
-                F
-            </div>
-
+            <div class="loader-logo">F</div>
             <h2>Focusly</h2>
-
-            <p>Your space to focus and grow.</p>
-
-            <div class="loader-progress">
-                <span></span>
-            </div>
-
+            <p>Your study space, simplified.</p>
+            <div class="loader-spinner"></div>
         </div>
-
     </div>
 
 
-    <!-- Application -->
+    <!-- =====================================
+         APPLICATION ROOT
+    ====================================== -->
+
     <div id="app" class="app-container">
 
-        <!-- Mobile Overlay -->
-        <div id="sidebar-overlay"
-             class="sidebar-overlay"></div>
+        <!-- MOBILE OVERLAY -->
+        <div id="sidebar-overlay" class="sidebar-overlay"></div>
 
 
-        <!-- Sidebar -->
+        <!-- =====================================
+             DESKTOP SIDEBAR
+        ====================================== -->
+
         <aside id="sidebar" class="sidebar">
 
             <div class="sidebar-header">
 
-                <a href="#dashboard"
-                   class="brand"
-                   aria-label="Focusly Home">
+                <a href="#dashboard" class="brand" data-page="dashboard">
 
-                    <span class="brand-icon">F</span>
+                    <div class="brand-icon">
+                        <span>F</span>
+                    </div>
 
-                    <span class="brand-name">
-                        Focusly
-                    </span>
+                    <div class="brand-text">
+                        <h2>Focusly</h2>
+                        <span>Study Workspace</span>
+                    </div>
 
                 </a>
 
-                <button id="sidebar-close"
-                        class="icon-button sidebar-close"
-                        aria-label="Close navigation">
+                <button
+                    type="button"
+                    class="sidebar-close"
+                    id="sidebar-close"
+                    aria-label="Close sidebar">
 
-                    ×
+                    <i data-lucide="x"></i>
 
                 </button>
 
             </div>
 
 
-            <!-- Profile -->
+            <!-- SIDEBAR USER -->
             <div class="sidebar-profile">
 
-                <div class="profile-avatar">
-                    S
+                <div class="profile-avatar" id="sidebar-avatar">
+                    <span>U</span>
                 </div>
 
-                <div class="profile-information">
+                <div class="profile-info">
 
-                    <h3 id="user-name">
-                        Student
-                    </h3>
+                    <h4 id="sidebar-user-name">Student</h4>
 
-                    <p>Personal Workspace</p>
+                    <span id="sidebar-user-subtitle">
+                        Personal Workspace
+                    </span>
 
                 </div>
+
+                <button
+                    type="button"
+                    class="profile-menu-button"
+                    data-page="settings"
+                    aria-label="Open settings">
+
+                    <i data-lucide="settings"></i>
+
+                </button>
 
             </div>
 
 
-            <!-- Main Navigation -->
+            <!-- SIDEBAR NAVIGATION -->
             <nav class="sidebar-navigation">
 
-                <p class="navigation-heading">
-                    WORKSPACE
-                </p>
+                <div class="nav-group">
 
-                <a href="#dashboard"
-                   class="nav-item active"
-                   data-page="dashboard">
+                    <span class="nav-group-title">
+                        WORKSPACE
+                    </span>
 
-                    <span class="nav-icon">⌂</span>
-                    <span>Dashboard</span>
+                    <a href="#dashboard"
+                        class="nav-link active"
+                        data-page="dashboard">
 
-                </a>
+                        <i data-lucide="layout-dashboard"></i>
+                        <span>Dashboard</span>
 
+                    </a>
 
-                <a href="#subjects"
-                   class="nav-item"
-                   data-page="subjects">
+                    <a href="#subjects"
+                        class="nav-link"
+                        data-page="subjects">
 
-                    <span class="nav-icon">▤</span>
-                    <span>My Subjects</span>
+                        <i data-lucide="book-open"></i>
+                        <span>My Subjects</span>
 
-                </a>
+                    </a>
 
+                    <a href="#timer"
+                        class="nav-link"
+                        data-page="timer">
 
-                <a href="#study-tracker"
-                   class="nav-item"
-                   data-page="study-tracker">
+                        <i data-lucide="timer"></i>
+                        <span>Focus Timer</span>
 
-                    <span class="nav-icon">◷</span>
-                    <span>Study Tracker</span>
+                    </a>
 
-                </a>
+                    <a href="#notes"
+                        class="nav-link"
+                        data-page="notes">
 
+                        <i data-lucide="notebook-pen"></i>
+                        <span>Notes & Notebook</span>
 
-                <a href="#timer"
-                   class="nav-item"
-                   data-page="timer">
+                    </a>
 
-                    <span class="nav-icon">◉</span>
-                    <span>Focus Timer</span>
+                    <a href="#tasks"
+                        class="nav-link"
+                        data-page="tasks">
 
-                </a>
+                        <i data-lucide="list-checks"></i>
+                        <span>Tasks & Assignments</span>
 
+                        <span class="nav-badge" id="sidebar-task-count">
+                            0
+                        </span>
 
-                <a href="#notes"
-                   class="nav-item"
-                   data-page="notes">
+                    </a>
 
-                    <span class="nav-icon">▧</span>
-                    <span>Notes & Notebook</span>
+                    <a href="#calendar"
+                        class="nav-link"
+                        data-page="calendar">
 
-                </a>
+                        <i data-lucide="calendar-days"></i>
+                        <span>Calendar & Planner</span>
 
+                    </a>
 
-                <a href="#library"
-                   class="nav-item"
-                   data-page="library">
+                </div>
 
-                    <span class="nav-icon">▣</span>
-                    <span>Digital Library</span>
 
-                </a>
+                <div class="nav-group">
 
+                    <span class="nav-group-title">
+                        LEARNING
+                    </span>
 
-                <p class="navigation-heading">
-                    ORGANIZATION
-                </p>
+                    <a href="#exams"
+                        class="nav-link"
+                        data-page="exams">
 
+                        <i data-lucide="graduation-cap"></i>
+                        <span>Exam Center</span>
 
-                <a href="#tasks"
-                   class="nav-item"
-                   data-page="tasks">
+                    </a>
 
-                    <span class="nav-icon">☑</span>
-                    <span>Tasks & Assignments</span>
+                    <a href="#revision"
+                        class="nav-link"
+                        data-page="revision">
 
-                </a>
+                        <i data-lucide="refresh-cw"></i>
+                        <span>Revision Center</span>
 
+                    </a>
 
-                <a href="#calendar"
-                   class="nav-item"
-                   data-page="calendar">
+                    <a href="#flashcards"
+                        class="nav-link"
+                        data-page="flashcards">
 
-                    <span class="nav-icon">▦</span>
-                    <span>Calendar & Planner</span>
+                        <i data-lucide="layers"></i>
+                        <span>Flashcards</span>
 
-                </a>
+                    </a>
 
+                    <a href="#library"
+                        class="nav-link"
+                        data-page="library">
 
-                <a href="#exams"
-                   class="nav-item"
-                   data-page="exams">
+                        <i data-lucide="library"></i>
+                        <span>Digital Library</span>
 
-                    <span class="nav-icon">✎</span>
-                    <span>Exam Center</span>
+                    </a>
 
-                </a>
+                    <a href="#assistant"
+                        class="nav-link"
+                        data-page="assistant">
 
+                        <i data-lucide="sparkles"></i>
+                        <span>Study Assistant</span>
 
-                <a href="#revision"
-                   class="nav-item"
-                   data-page="revision">
+                    </a>
 
-                    <span class="nav-icon">↻</span>
-                    <span>Revision Center</span>
+                </div>
 
-                </a>
 
+                <div class="nav-group">
 
-                <p class="navigation-heading">
-                    PERSONAL GROWTH
-                </p>
+                    <span class="nav-group-title">
+                        PERSONAL GROWTH
+                    </span>
 
+                    <a href="#habits"
+                        class="nav-link"
+                        data-page="habits">
 
-                <a href="#assistant"
-                   class="nav-item"
-                   data-page="assistant">
+                        <i data-lucide="target"></i>
+                        <span>Habit Tracker</span>
 
-                    <span class="nav-icon">✧</span>
-                    <span>Study Assistant</span>
+                    </a>
 
-                </a>
+                    <a href="#journal"
+                        class="nav-link"
+                        data-page="journal">
 
+                        <i data-lucide="book-heart"></i>
+                        <span>Study Journal</span>
 
-                <a href="#flashcards"
-                   class="nav-item"
-                   data-page="flashcards">
+                    </a>
 
-                    <span class="nav-icon">▱</span>
-                    <span>Flashcards</span>
+                    <a href="#analytics"
+                        class="nav-link"
+                        data-page="analytics">
 
-                </a>
+                        <i data-lucide="chart-no-axes-combined"></i>
+                        <span>Analytics Center</span>
 
+                    </a>
 
-                <a href="#habits"
-                   class="nav-item"
-                   data-page="habits">
+                    <a href="#achievements"
+                        class="nav-link"
+                        data-page="achievements">
 
-                    <span class="nav-icon">✿</span>
-                    <span>Habit Tracker</span>
+                        <i data-lucide="trophy"></i>
+                        <span>Achievements</span>
 
-                </a>
+                    </a>
 
+                </div>
 
-                <a href="#journal"
-                   class="nav-item"
-                   data-page="journal">
 
-                    <span class="nav-icon">▤</span>
-                    <span>Study Journal</span>
+                <div class="nav-group">
 
-                </a>
+                    <span class="nav-group-title">
+                        PREFERENCES
+                    </span>
 
+                    <a href="#settings"
+                        class="nav-link"
+                        data-page="settings">
 
-                <a href="#analytics"
-                   class="nav-item"
-                   data-page="analytics">
+                        <i data-lucide="settings-2"></i>
+                        <span>Settings</span>
 
-                    <span class="nav-icon">▥</span>
-                    <span>Analytics Center</span>
+                    </a>
 
-                </a>
-
-
-                <a href="#achievements"
-                   class="nav-item"
-                   data-page="achievements">
-
-                    <span class="nav-icon">◇</span>
-                    <span>Achievements</span>
-
-                </a>
-
-
-                <a href="#notifications"
-                   class="nav-item"
-                   data-page="notifications">
-
-                    <span class="nav-icon">♧</span>
-                    <span>Notifications</span>
-
-                </a>
+                </div>
 
             </nav>
 
 
-            <!-- Sidebar Footer -->
+            <!-- SIDEBAR FOOTER -->
             <div class="sidebar-footer">
 
-                <a href="#settings"
-                   class="nav-item"
-                   data-page="settings">
+                <div class="sidebar-footer-card">
 
-                    <span class="nav-icon">⚙</span>
-                    <span>Settings</span>
+                    <div class="footer-card-icon">
+                        <i data-lucide="graduation-cap"></i>
+                    </div>
 
-                </a>
+                    <div>
+                        <strong>Keep Learning!</strong>
+                        <p>Small steps every day.</p>
+                    </div>
 
-                <div class="sidebar-footer-note">
-                    <span class="status-dot"></span>
-                    Your data stays on this device
+                </div>
+
+                <div class="sidebar-version">
+                    Focusly Workspace
                 </div>
 
             </div>
@@ -316,73 +337,95 @@
         </aside>
 
 
+        <!-- =====================================
+             MAIN APPLICATION
+        ====================================== -->
 
-        <!-- Main Content -->
-        <main class="main-content">
+        <main class="main-wrapper">
 
+            <!-- TOP HEADER -->
+            <header class="top-header">
 
-            <!-- Topbar -->
-            <header class="topbar">
+                <div class="header-left">
 
-                <div class="topbar-left">
+                    <button
+                        type="button"
+                        id="menu-toggle"
+                        class="icon-button menu-toggle"
+                        aria-label="Open menu">
 
-                    <button id="sidebar-toggle"
-                            class="icon-button menu-toggle"
-                            aria-label="Open navigation">
-
-                        ☰
+                        <i data-lucide="menu"></i>
 
                     </button>
 
-                    <div class="breadcrumb">
+                    <div class="header-page-info">
 
-                        <span>Workspace</span>
-                        <span>/</span>
-                        <strong id="current-page-title">
+                        <span class="header-greeting" id="header-date">
+                            YOUR WORKSPACE
+                        </span>
+
+                        <h1 id="header-page-title">
                             Dashboard
-                        </strong>
+                        </h1>
 
                     </div>
 
                 </div>
 
 
-                <div class="topbar-actions">
+                <div class="header-right">
 
-                    <button id="search-button"
-                            class="icon-button"
-                            aria-label="Search">
+                    <!-- QUICK SEARCH -->
+                    <button
+                        type="button"
+                        class="icon-button header-search-button"
+                        id="global-search-button"
+                        aria-label="Search">
 
-                        ⌕
-
-                    </button>
-
-
-                    <button id="notification-button"
-                            class="icon-button notification-button"
-                            aria-label="Notifications">
-
-                        ♧
-
-                        <span class="notification-indicator"></span>
+                        <i data-lucide="search"></i>
 
                     </button>
 
 
-                    <button id="theme-toggle"
-                            class="icon-button"
-                            aria-label="Toggle theme">
+                    <!-- THEME -->
+                    <button
+                        type="button"
+                        class="icon-button theme-toggle"
+                        id="theme-toggle"
+                        aria-label="Toggle theme">
 
-                        ☾
+                        <i data-lucide="moon"></i>
 
                     </button>
 
 
-                    <button id="topbar-profile"
-                            class="topbar-avatar"
-                            aria-label="Open profile">
+                    <!-- NOTIFICATIONS -->
+                    <button
+                        type="button"
+                        class="icon-button notification-button"
+                        id="notification-button"
+                        data-page="notifications"
+                        aria-label="Notifications">
 
-                        S
+                        <i data-lucide="bell"></i>
+
+                        <span
+                            class="notification-indicator"
+                            id="notification-indicator">
+                        </span>
+
+                    </button>
+
+
+                    <!-- USER PROFILE -->
+                    <button
+                        type="button"
+                        class="header-profile"
+                        data-page="settings">
+
+                        <div class="header-avatar" id="header-avatar">
+                            U
+                        </div>
 
                     </button>
 
@@ -391,574 +434,2850 @@
             </header>
 
 
+            <!-- =====================================
+                 PAGE CONTENT
+            ====================================== -->
 
-            <!-- Page Container -->
-            <div id="page-container" class="page-container">
+            <div class="page-content" id="page-content">
 
 
-                <!-- Dashboard Page -->
-                <section id="page-dashboard"
-                         class="page-section active"
-                         data-title="Dashboard">
+                <!-- =================================
+                     DASHBOARD
+                ================================== -->
 
-                    <div class="page-heading">
+                <section
+                    id="dashboard-page"
+                    class="page-section active"
+                    data-section="dashboard">
+
+                    <div class="page-intro">
 
                         <div>
 
-                            <p class="page-eyebrow">
+                            <span class="eyebrow">
                                 YOUR PERSONAL WORKSPACE
-                            </p>
+                            </span>
 
-                            <h1 id="welcome-heading">
-                                Welcome back, Student!
-                            </h1>
+                            <h2>
+                                Welcome back,
+                                <span id="dashboard-user-name">
+                                    Student
+                                </span>
+                                👋
+                            </h2>
 
-                            <p class="page-description">
-                                Let's make today productive.
+                            <p>
+                                Make today count. One focused session at a time.
                             </p>
 
                         </div>
 
+                        <div class="intro-date" id="dashboard-current-date">
+                        </div>
 
-                        <div class="date-display">
+                    </div>
 
-                            <span id="current-date">
-                                Today
+
+                    <!-- DASHBOARD HERO -->
+                    <div class="dashboard-hero">
+
+                        <div class="hero-content">
+
+                            <span class="hero-label">
+                                YOUR DAILY PROGRESS
                             </span>
+
+                            <h2>
+                                Make progress,
+                                <br>
+                                not excuses.
+                            </h2>
+
+                            <p>
+                                Every small study session brings you closer
+                                to your goals.
+                            </p>
+
+                            <button
+                                type="button"
+                                class="primary-button"
+                                data-page="timer">
+
+                                <i data-lucide="play"></i>
+                                Start Studying
+
+                            </button>
+
+                        </div>
+
+                        <div class="hero-visual">
+
+                            <div class="hero-progress-circle">
+                                <div class="hero-progress-inner">
+
+                                    <strong id="dashboard-progress">
+                                        0%
+                                    </strong>
+
+                                    <span>Daily Goal</span>
+
+                                </div>
+                            </div>
 
                         </div>
 
                     </div>
 
 
-                    <!-- Dashboard Statistics -->
+                    <!-- QUICK STATS -->
                     <div class="stats-grid">
 
                         <article class="stat-card">
 
-                            <div class="stat-card-header">
-                                <span>Total Study Time</span>
-                                <span class="stat-icon">◷</span>
+                            <div class="stat-icon purple">
+                                <i data-lucide="clock"></i>
                             </div>
 
-                            <h2 id="total-study-time">
-                                0h 0m
-                            </h2>
+                            <div class="stat-content">
 
-                            <p>Keep building consistency</p>
+                                <span>Study Time</span>
+
+                                <h3 id="dashboard-study-time">
+                                    0h 0m
+                                </h3>
+
+                                <small>Today's progress</small>
+
+                            </div>
 
                         </article>
 
 
                         <article class="stat-card">
 
-                            <div class="stat-card-header">
-                                <span>Study Sessions</span>
-                                <span class="stat-icon">◎</span>
+                            <div class="stat-icon blue">
+                                <i data-lucide="book-open"></i>
                             </div>
 
-                            <h2 id="total-sessions">
-                                0
-                            </h2>
+                            <div class="stat-content">
 
-                            <p>Completed sessions</p>
+                                <span>Subjects</span>
+
+                                <h3 id="dashboard-subject-count">
+                                    0
+                                </h3>
+
+                                <small>Active subjects</small>
+
+                            </div>
 
                         </article>
 
 
                         <article class="stat-card">
 
-                            <div class="stat-card-header">
+                            <div class="stat-icon orange">
+                                <i data-lucide="check-circle"></i>
+                            </div>
+
+                            <div class="stat-content">
+
                                 <span>Tasks Completed</span>
-                                <span class="stat-icon">✓</span>
+
+                                <h3 id="dashboard-task-count">
+                                    0
+                                </h3>
+
+                                <small>Completed tasks</small>
+
                             </div>
-
-                            <h2 id="completed-tasks">
-                                0
-                            </h2>
-
-                            <p>Your daily achievements</p>
 
                         </article>
 
 
                         <article class="stat-card">
 
-                            <div class="stat-card-header">
-                                <span>Current Streak</span>
-                                <span class="stat-icon">✧</span>
+                            <div class="stat-icon green">
+                                <i data-lucide="flame"></i>
                             </div>
 
-                            <h2 id="study-streak">
-                                0 Days
-                            </h2>
+                            <div class="stat-content">
 
-                            <p>One day at a time</p>
+                                <span>Study Streak</span>
+
+                                <h3 id="dashboard-streak">
+                                    0 Days
+                                </h3>
+
+                                <small>Keep it going</small>
+
+                            </div>
 
                         </article>
 
                     </div>
 
 
-
-                    <!-- Main Dashboard Grid -->
+                    <!-- DASHBOARD MAIN GRID -->
                     <div class="dashboard-grid">
 
+                        <div class="dashboard-main-column">
 
-                        <!-- Study Progress -->
-                        <article class="dashboard-card progress-card">
+                            <!-- STUDY ACTIVITY -->
+                            <article class="dashboard-card">
 
-                            <div class="card-heading">
+                                <div class="card-header">
 
-                                <div>
+                                    <div>
+                                        <h3>Study Activity</h3>
+                                        <p>Your learning consistency</p>
+                                    </div>
 
-                                    <h3>Study Progress</h3>
+                                    <button
+                                        type="button"
+                                        class="text-button"
+                                        data-page="analytics">
 
-                                    <p>Your learning journey</p>
+                                        View Analytics
+
+                                    </button>
 
                                 </div>
 
-                                <span class="card-badge">
-                                    Weekly
-                                </span>
+                                <div class="chart-container">
+                                    <canvas id="dashboard-study-chart"></canvas>
+                                </div>
 
-                            </div>
+                            </article>
 
 
-                            <div class="progress-content">
+                            <!-- SUBJECT OVERVIEW -->
+                            <article class="dashboard-card">
 
-                                <div class="progress-ring"
-                                     id="weekly-progress-ring">
+                                <div class="card-header">
 
-                                    <div class="progress-ring-inner">
+                                    <div>
+                                        <h3>My Subjects</h3>
+                                        <p>Continue where you left off</p>
+                                    </div>
 
-                                        <strong id="weekly-progress">
-                                            0%
-                                        </strong>
+                                    <button
+                                        type="button"
+                                        class="text-button"
+                                        data-page="subjects">
 
-                                        <span>Completed</span>
+                                        View All
+
+                                    </button>
+
+                                </div>
+
+                                <div id="dashboard-subjects-list"
+                                    class="dashboard-subjects-list">
+
+                                    <div class="empty-state compact">
+
+                                        <i data-lucide="book-open"></i>
+
+                                        <p>No subjects added yet.</p>
+
+                                        <button
+                                            type="button"
+                                            class="text-button"
+                                            data-page="subjects">
+
+                                            Add Your First Subject
+
+                                        </button>
 
                                     </div>
 
                                 </div>
 
+                            </article>
 
-                                <div class="progress-details">
+                        </div>
 
-                                    <h4 id="weekly-study-time">
-                                        0 Hours
-                                    </h4>
 
-                                    <p>This week's study time</p>
+                        <div class="dashboard-side-column">
 
-                                    <div class="progress-bar">
+                            <!-- TODAY'S TASKS -->
+                            <article class="dashboard-card">
 
-                                        <span id="weekly-progress-bar"></span>
+                                <div class="card-header">
 
+                                    <div>
+                                        <h3>Today's Tasks</h3>
+                                        <p>Stay on track</p>
                                     </div>
 
-                                    <small id="weekly-goal-label">
-                                        Weekly goal: Not set
-                                    </small>
+                                    <button
+                                        type="button"
+                                        class="icon-button small"
+                                        data-page="tasks"
+                                        aria-label="View tasks">
+
+                                        <i data-lucide="arrow-up-right"></i>
+
+                                    </button>
 
                                 </div>
 
-                            </div>
+                                <div id="dashboard-tasks-list">
 
-                        </article>
-
-
-
-                        <!-- Weekly Activity -->
-                        <article class="dashboard-card activity-card">
-
-                            <div class="card-heading">
-
-                                <div>
-
-                                    <h3>Weekly Activity</h3>
-
-                                    <p>Your daily study consistency</p>
+                                    <div class="empty-state compact">
+                                        <i data-lucide="check-check"></i>
+                                        <p>No tasks for today.</p>
+                                    </div>
 
                                 </div>
 
-                                <span class="card-icon">▥</span>
-
-                            </div>
+                            </article>
 
 
-                            <div id="weekly-activity-chart"
-                                 class="activity-chart">
+                            <!-- UPCOMING EVENTS -->
+                            <article class="dashboard-card">
 
-                                <div class="chart-placeholder">
-                                    Your study activity will appear here.
-                                </div>
+                                <div class="card-header">
 
-                            </div>
+                                    <div>
+                                        <h3>Upcoming</h3>
+                                        <p>Important dates</p>
+                                    </div>
 
-                        </article>
+                                    <button
+                                        type="button"
+                                        class="icon-button small"
+                                        data-page="calendar"
+                                        aria-label="Open calendar">
 
+                                        <i data-lucide="calendar"></i>
 
-
-                        <!-- Today's Tasks -->
-                        <article class="dashboard-card tasks-card">
-
-                            <div class="card-heading">
-
-                                <div>
-
-                                    <h3>Today's Tasks</h3>
-
-                                    <p>Stay on top of your priorities</p>
+                                    </button>
 
                                 </div>
 
-                                <a href="#tasks"
-                                   class="text-link">
+                                <div id="dashboard-upcoming-list">
 
-                                    View All
-
-                                </a>
-
-                            </div>
-
-
-                            <div id="dashboard-tasks"
-                                 class="dashboard-task-list">
-
-                                <div class="empty-state">
-
-                                    <span>✧</span>
-
-                                    <p>No tasks yet.</p>
-
-                                    <small>
-                                        Add your first task to get started.
-                                    </small>
+                                    <div class="empty-state compact">
+                                        <i data-lucide="calendar-days"></i>
+                                        <p>Nothing scheduled yet.</p>
+                                    </div>
 
                                 </div>
 
-                            </div>
-
-                        </article>
+                            </article>
 
 
+                            <!-- DAILY MOTIVATION -->
+                            <article class="motivation-card">
 
-                        <!-- Subject Overview -->
-                        <article class="dashboard-card subjects-card">
-
-                            <div class="card-heading">
-
-                                <div>
-
-                                    <h3>My Subjects</h3>
-
-                                    <p>Your learning areas</p>
-
+                                <div class="motivation-icon">
+                                    <i data-lucide="lightbulb"></i>
                                 </div>
 
-                                <a href="#subjects"
-                                   class="text-link">
+                                <span>DAILY REMINDER</span>
 
-                                    View All
+                                <h3>
+                                    Consistency creates progress.
+                                </h3>
 
-                                </a>
+                                <p>
+                                    Show up for yourself today.
+                                </p>
 
-                            </div>
+                            </article>
 
-
-                            <div id="dashboard-subjects"
-                                 class="subject-preview-list">
-
-                                <div class="empty-state">
-
-                                    <span>▤</span>
-
-                                    <p>No subjects added.</p>
-
-                                    <small>
-                                        Create your first subject.
-                                    </small>
-
-                                </div>
-
-                            </div>
-
-                        </article>
-
-
-
-                        <!-- Motivation -->
-                        <article class="dashboard-card motivation-card">
-
-                            <div class="motivation-decoration">
-                                ✦
-                            </div>
-
-                            <span class="card-badge">
-                                DAILY INSPIRATION
-                            </span>
-
-                            <h3 id="daily-motivation">
-                                Small steps every day lead to big results.
-                            </h3>
-
-                            <p>
-                                Stay focused. Your progress matters.
-                            </p>
-
-                            <button id="new-motivation"
-                                    class="secondary-button">
-
-                                New Inspiration
-
-                            </button>
-
-                        </article>
-
+                        </div>
 
                     </div>
 
                 </section>
 
 
+                <!-- =================================
+                     SUBJECTS
+                ================================== -->
 
-                <!-- Other Pages -->
-                <section id="page-subjects"
-                         class="page-section"
-                         data-title="My Subjects"></section>
+                <section
+                    id="subjects-page"
+                    class="page-section"
+                    data-section="subjects">
 
+                    <div class="page-heading">
 
-                <section id="page-study-tracker"
-                         class="page-section"
-                         data-title="Study Tracker"></section>
+                        <div>
+                            <span class="eyebrow">LEARNING SPACE</span>
+                            <h2>My Subjects</h2>
+                            <p>Organize your subjects and track your progress.</p>
+                        </div>
 
+                        <button
+                            type="button"
+                            class="primary-button"
+                            id="add-subject-button">
 
-                <section id="page-timer"
-                         class="page-section"
-                         data-title="Focus Timer"></section>
+                            <i data-lucide="plus"></i>
+                            Add Subject
 
+                        </button>
 
-                <section id="page-notes"
-                         class="page-section"
-                         data-title="Notes & Notebook"></section>
-
-
-                <section id="page-library"
-                         class="page-section"
-                         data-title="Digital Library"></section>
-
-
-                <section id="page-tasks"
-                         class="page-section"
-                         data-title="Tasks & Assignments"></section>
+                    </div>
 
 
-                <section id="page-calendar"
-                         class="page-section"
-                         data-title="Calendar & Planner"></section>
+                    <div class="subjects-summary" id="subjects-summary">
+
+                        <div class="summary-card">
+                            <span>Total Subjects</span>
+                            <strong id="subjects-total">0</strong>
+                        </div>
+
+                        <div class="summary-card">
+                            <span>Topics Covered</span>
+                            <strong id="subjects-topics-covered">0</strong>
+                        </div>
+
+                        <div class="summary-card">
+                            <span>Overall Progress</span>
+                            <strong id="subjects-overall-progress">0%</strong>
+                        </div>
+
+                    </div>
 
 
-                <section id="page-exams"
-                         class="page-section"
-                         data-title="Exam Center"></section>
+                    <div class="section-toolbar">
+
+                        <div class="search-field">
+                            <i data-lucide="search"></i>
+                            <input
+                                type="search"
+                                id="subject-search"
+                                placeholder="Search subjects...">
+                        </div>
+
+                        <select id="subject-sort" class="form-select">
+                            <option value="name">Name</option>
+                            <option value="progress">Progress</option>
+                            <option value="created">Recently Added</option>
+                        </select>
+
+                    </div>
 
 
-                <section id="page-revision"
-                         class="page-section"
-                         data-title="Revision Center"></section>
+                    <div id="subjects-grid" class="subjects-grid">
+
+                        <div class="empty-state">
+                            <i data-lucide="book-open"></i>
+                            <h3>No subjects yet</h3>
+                            <p>Add your first subject to organize your learning.</p>
+                        </div>
+
+                    </div>
+
+                    <div id="subject-modal" class="modal hidden"></div>
+
+                </section>
 
 
-                <section id="page-assistant"
-                         class="page-section"
-                         data-title="Study Assistant"></section>
+                <!-- =================================
+                     FOCUS TIMER
+                ================================== -->
+
+                <section
+                    id="timer-page"
+                    class="page-section"
+                    data-section="timer">
+
+                    <div class="page-heading">
+                        <div>
+                            <span class="eyebrow">DEEP WORK</span>
+                            <h2>Focus Timer</h2>
+                            <p>Build focus through intentional study sessions.</p>
+                        </div>
+                    </div>
 
 
-                <section id="page-flashcards"
-                         class="page-section"
-                         data-title="Flashcards"></section>
+                    <div class="timer-layout">
+
+                        <article class="timer-main-card">
+
+                            <div class="timer-mode-tabs">
+
+                                <button
+                                    type="button"
+                                    class="timer-mode active"
+                                    data-mode="focus">
+
+                                    Focus
+
+                                </button>
+
+                                <button
+                                    type="button"
+                                    class="timer-mode"
+                                    data-mode="shortBreak">
+
+                                    Short Break
+
+                                </button>
+
+                                <button
+                                    type="button"
+                                    class="timer-mode"
+                                    data-mode="longBreak">
+
+                                    Long Break
+
+                                </button>
+
+                            </div>
 
 
-                <section id="page-habits"
-                         class="page-section"
-                         data-title="Habit Tracker"></section>
+                            <div class="timer-clock-wrapper">
+
+                                <div class="timer-clock">
+
+                                    <svg
+                                        class="timer-ring"
+                                        viewBox="0 0 300 300">
+
+                                        <circle
+                                            class="timer-ring-background"
+                                            cx="150"
+                                            cy="150"
+                                            r="135">
+
+                                        </circle>
+
+                                        <circle
+                                            id="timer-progress-ring"
+                                            class="timer-ring-progress"
+                                            cx="150"
+                                            cy="150"
+                                            r="135">
+
+                                        </circle>
+
+                                    </svg>
 
 
-                <section id="page-journal"
-                         class="page-section"
-                         data-title="Study Journal"></section>
+                                    <div class="timer-clock-content">
+
+                                        <span id="timer-status">
+                                            READY TO FOCUS
+                                        </span>
+
+                                        <h2 id="timer-display">
+                                            25:00
+                                        </h2>
+
+                                        <p id="timer-session-label">
+                                            Focus Session
+                                        </p>
+
+                                    </div>
+
+                                </div>
+
+                            </div>
 
 
-                <section id="page-analytics"
-                         class="page-section"
-                         data-title="Analytics Center"></section>
+                            <div class="timer-controls">
+
+                                <button
+                                    type="button"
+                                    id="timer-reset"
+                                    class="icon-button large"
+                                    aria-label="Reset timer">
+
+                                    <i data-lucide="rotate-ccw"></i>
+
+                                </button>
+
+                                <button
+                                    type="button"
+                                    id="timer-start"
+                                    class="timer-start-button">
+
+                                    <i data-lucide="play"></i>
+                                    Start Focus
+
+                                </button>
+
+                                <button
+                                    type="button"
+                                    id="timer-skip"
+                                    class="icon-button large"
+                                    aria-label="Skip session">
+
+                                    <i data-lucide="skip-forward"></i>
+
+                                </button>
+
+                            </div>
 
 
-                <section id="page-achievements"
-                         class="page-section"
-                         data-title="Achievements"></section>
+                            <div class="timer-session-info">
+
+                                <div>
+                                    <span>Sessions Today</span>
+                                    <strong id="timer-sessions-today">0</strong>
+                                </div>
+
+                                <div>
+                                    <span>Focus Minutes</span>
+                                    <strong id="timer-focus-minutes">0</strong>
+                                </div>
+
+                                <div>
+                                    <span>Current Cycle</span>
+                                    <strong id="timer-cycle">1</strong>
+                                </div>
+
+                            </div>
+
+                        </article>
 
 
-                <section id="page-notifications"
-                         class="page-section"
-                         data-title="Notifications"></section>
+                        <aside class="timer-side-panel">
+
+                            <article class="dashboard-card">
+
+                                <h3>Session Settings</h3>
+
+                                <div class="timer-setting-row">
+                                    <label for="focus-duration">
+                                        Focus Duration
+                                    </label>
+
+                                    <select id="focus-duration">
+                                        <option value="15">15 Minutes</option>
+                                        <option value="25" selected>25 Minutes</option>
+                                        <option value="30">30 Minutes</option>
+                                        <option value="45">45 Minutes</option>
+                                        <option value="50">50 Minutes</option>
+                                        <option value="60">60 Minutes</option>
+                                    </select>
+                                </div>
 
 
-                <section id="page-settings"
-                         class="page-section"
-                         data-title="Settings"></section>
+                                <div class="timer-setting-row">
+                                    <label for="short-break-duration">
+                                        Short Break
+                                    </label>
+
+                                    <select id="short-break-duration">
+                                        <option value="5" selected>5 Minutes</option>
+                                        <option value="10">10 Minutes</option>
+                                        <option value="15">15 Minutes</option>
+                                    </select>
+                                </div>
+
+
+                                <div class="timer-setting-row">
+                                    <label for="long-break-duration">
+                                        Long Break
+                                    </label>
+
+                                    <select id="long-break-duration">
+                                        <option value="15">15 Minutes</option>
+                                        <option value="20" selected>20 Minutes</option>
+                                        <option value="30">30 Minutes</option>
+                                    </select>
+                                </div>
+
+                            </article>
+
+
+                            <article class="dashboard-card">
+
+                                <h3>Study Session</h3>
+
+                                <label for="timer-subject">
+                                    Select Subject
+                                </label>
+
+                                <select id="timer-subject">
+                                    <option value="">General Study</option>
+                                </select>
+
+                                <label for="timer-task">
+                                    What are you studying?
+                                </label>
+
+                                <input
+                                    type="text"
+                                    id="timer-task"
+                                    placeholder="Enter your study goal...">
+
+                            </article>
+
+                        </aside>
+
+                    </div>
+
+                </section>
+
+
+                <!-- =================================
+                     NOTES
+                ================================== -->
+
+                <section
+                    id="notes-page"
+                    class="page-section"
+                    data-section="notes">
+
+                    <div class="page-heading">
+
+                        <div>
+                            <span class="eyebrow">YOUR KNOWLEDGE SPACE</span>
+                            <h2>Notes & Notebook</h2>
+                            <p>Capture ideas, organize lessons and keep your notes.</p>
+                        </div>
+
+                        <button
+                            type="button"
+                            class="primary-button"
+                            id="add-note-button">
+
+                            <i data-lucide="plus"></i>
+                            New Note
+
+                        </button>
+
+                    </div>
+
+
+                    <div class="notes-workspace">
+
+                        <aside class="notes-sidebar">
+
+                            <div class="notes-sidebar-header">
+                                <h3>My Notebook</h3>
+                                <button
+                                    type="button"
+                                    class="icon-button small"
+                                    id="add-note-folder"
+                                    aria-label="Add folder">
+
+                                    <i data-lucide="folder-plus"></i>
+
+                                </button>
+                            </div>
+
+
+                            <div class="notes-filter-list">
+
+                                <button
+                                    type="button"
+                                    class="notes-filter active"
+                                    data-filter="all">
+
+                                    <i data-lucide="files"></i>
+                                    All Notes
+
+                                </button>
+
+                                <button
+                                    type="button"
+                                    class="notes-filter"
+                                    data-filter="favorites">
+
+                                    <i data-lucide="star"></i>
+                                    Favorites
+
+                                </button>
+
+                                <button
+                                    type="button"
+                                    class="notes-filter"
+                                    data-filter="recent">
+
+                                    <i data-lucide="clock"></i>
+                                    Recent Notes
+
+                                </button>
+
+                                <button
+                                    type="button"
+                                    class="notes-filter"
+                                    data-filter="archived">
+
+                                    <i data-lucide="archive"></i>
+                                    Archived
+
+                                </button>
+
+                            </div>
+
+
+                            <div class="notes-folders">
+                                <h4>FOLDERS</h4>
+                                <div id="notes-folder-list"></div>
+                            </div>
+
+                        </aside>
+
+
+                        <div class="notes-main">
+
+                            <div class="notes-toolbar">
+
+                                <div class="search-field">
+                                    <i data-lucide="search"></i>
+
+                                    <input
+                                        type="search"
+                                        id="notes-search"
+                                        placeholder="Search your notes...">
+
+                                </div>
+
+                                <select id="notes-sort">
+                                    <option value="updated">Recently Updated</option>
+                                    <option value="created">Recently Created</option>
+                                    <option value="title">Title</option>
+                                </select>
+
+                            </div>
+
+
+                            <div id="notes-grid" class="notes-grid">
+
+                                <div class="empty-state">
+                                    <i data-lucide="notebook-pen"></i>
+                                    <h3>Your notebook is empty</h3>
+                                    <p>Create your first note and start collecting knowledge.</p>
+                                </div>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+
+                    <div id="note-editor-modal" class="modal hidden"></div>
+
+                </section>
+
+
+                <!-- =================================
+                     TASKS
+                ================================== -->
+
+                <section
+                    id="tasks-page"
+                    class="page-section"
+                    data-section="tasks">
+
+                    <div class="page-heading">
+
+                        <div>
+                            <span class="eyebrow">STAY ORGANIZED</span>
+                            <h2>Tasks & Assignments</h2>
+                            <p>Plan your work and complete tasks on time.</p>
+                        </div>
+
+                        <button
+                            type="button"
+                            class="primary-button"
+                            id="add-task-button">
+
+                            <i data-lucide="plus"></i>
+                            Add Task
+
+                        </button>
+
+                    </div>
+
+
+                    <div class="tasks-overview">
+
+                        <div class="summary-card">
+                            <span>Total Tasks</span>
+                            <strong id="tasks-total">0</strong>
+                        </div>
+
+                        <div class="summary-card">
+                            <span>Completed</span>
+                            <strong id="tasks-completed">0</strong>
+                        </div>
+
+                        <div class="summary-card">
+                            <span>Pending</span>
+                            <strong id="tasks-pending">0</strong>
+                        </div>
+
+                        <div class="summary-card">
+                            <span>Overdue</span>
+                            <strong id="tasks-overdue">0</strong>
+                        </div>
+
+                    </div>
+
+
+                    <div class="section-toolbar">
+
+                        <div class="search-field">
+                            <i data-lucide="search"></i>
+
+                            <input
+                                type="search"
+                                id="task-search"
+                                placeholder="Search tasks...">
+
+                        </div>
+
+                        <select id="task-filter">
+                            <option value="all">All Tasks</option>
+                            <option value="pending">Pending</option>
+                            <option value="completed">Completed</option>
+                            <option value="overdue">Overdue</option>
+                        </select>
+
+                        <select id="task-sort">
+                            <option value="deadline">Deadline</option>
+                            <option value="priority">Priority</option>
+                            <option value="created">Recently Added</option>
+                        </select>
+
+                    </div>
+
+
+                    <div class="tasks-board">
+
+                        <div class="task-column">
+
+                            <div class="task-column-header">
+                                <h3>To Do</h3>
+                                <span id="todo-task-count">0</span>
+                            </div>
+
+                            <div id="todo-task-list"></div>
+
+                        </div>
+
+
+                        <div class="task-column">
+
+                            <div class="task-column-header">
+                                <h3>In Progress</h3>
+                                <span id="progress-task-count">0</span>
+                            </div>
+
+                            <div id="progress-task-list"></div>
+
+                        </div>
+
+
+                        <div class="task-column">
+
+                            <div class="task-column-header">
+                                <h3>Completed</h3>
+                                <span id="completed-task-count">0</span>
+                            </div>
+
+                            <div id="completed-task-list"></div>
+
+                        </div>
+
+                    </div>
+
+
+                    <div id="task-modal" class="modal hidden"></div>
+
+                </section>
+
+
+                <!-- =================================
+                     CALENDAR
+                ================================== -->
+
+                <section
+                    id="calendar-page"
+                    class="page-section"
+                    data-section="calendar">
+
+                    <div class="page-heading">
+
+                        <div>
+                            <span class="eyebrow">PLAN AHEAD</span>
+                            <h2>Calendar & Planner</h2>
+                            <p>Manage your study schedule and important dates.</p>
+                        </div>
+
+                        <button
+                            type="button"
+                            class="primary-button"
+                            id="add-event-button">
+
+                            <i data-lucide="plus"></i>
+                            Add Event
+
+                        </button>
+
+                    </div>
+
+
+                    <div class="calendar-layout">
+
+                        <article class="dashboard-card calendar-main-card">
+
+                            <div class="calendar-header">
+
+                                <button
+                                    type="button"
+                                    class="icon-button"
+                                    id="calendar-prev"
+                                    aria-label="Previous month">
+
+                                    <i data-lucide="chevron-left"></i>
+
+                                </button>
+
+                                <h3 id="calendar-month-title">
+                                    Calendar
+                                </h3>
+
+                                <button
+                                    type="button"
+                                    class="icon-button"
+                                    id="calendar-next"
+                                    aria-label="Next month">
+
+                                    <i data-lucide="chevron-right"></i>
+
+                                </button>
+
+                            </div>
+
+
+                            <div class="calendar-weekdays">
+                                <span>Sun</span>
+                                <span>Mon</span>
+                                <span>Tue</span>
+                                <span>Wed</span>
+                                <span>Thu</span>
+                                <span>Fri</span>
+                                <span>Sat</span>
+                            </div>
+
+
+                            <div
+                                id="calendar-grid"
+                                class="calendar-grid">
+
+                            </div>
+
+                        </article>
+
+
+                        <aside class="calendar-side-panel">
+
+                            <article class="dashboard-card">
+
+                                <h3>Selected Date</h3>
+
+                                <div id="calendar-selected-date">
+                                    Select a date
+                                </div>
+
+                            </article>
+
+
+                            <article class="dashboard-card">
+
+                                <div class="card-header">
+                                    <h3>Upcoming Events</h3>
+                                </div>
+
+                                <div id="calendar-upcoming-events">
+                                </div>
+
+                            </article>
+
+                        </aside>
+
+                    </div>
+
+
+                    <div id="calendar-event-modal" class="modal hidden"></div>
+
+                </section>
+
+
+                <!-- =================================
+                     EXAMS
+                ================================== -->
+
+                <section
+                    id="exams-page"
+                    class="page-section"
+                    data-section="exams">
+
+                    <div class="page-heading">
+
+                        <div>
+                            <span class="eyebrow">EXAM PREPARATION</span>
+                            <h2>Exam Center</h2>
+                            <p>Prepare, schedule and track your examinations.</p>
+                        </div>
+
+                        <button
+                            type="button"
+                            class="primary-button"
+                            id="add-exam-button">
+
+                            <i data-lucide="plus"></i>
+                            Add Exam
+
+                        </button>
+
+                    </div>
+
+
+                    <div class="exam-summary">
+
+                        <div class="summary-card">
+                            <span>Upcoming Exams</span>
+                            <strong id="exam-upcoming-count">0</strong>
+                        </div>
+
+                        <div class="summary-card">
+                            <span>Completed Exams</span>
+                            <strong id="exam-completed-count">0</strong>
+                        </div>
+
+                        <div class="summary-card">
+                            <span>Average Score</span>
+                            <strong id="exam-average-score">0%</strong>
+                        </div>
+
+                    </div>
+
+
+                    <div class="exam-section">
+
+                        <h3>Upcoming Examinations</h3>
+
+                        <div id="upcoming-exams-list" class="exam-grid">
+                        </div>
+
+                    </div>
+
+
+                    <div class="exam-section">
+
+                        <h3>Exam History</h3>
+
+                        <div id="completed-exams-list" class="exam-grid">
+                        </div>
+
+                    </div>
+
+
+                    <div id="exam-modal" class="modal hidden"></div>
+
+                </section>
+
+
+                <!-- =================================
+                     REVISION
+                ================================== -->
+
+                <section
+                    id="revision-page"
+                    class="page-section"
+                    data-section="revision">
+
+                    <div class="page-heading">
+
+                        <div>
+                            <span class="eyebrow">SMART LEARNING</span>
+                            <h2>Revision Center</h2>
+                            <p>Build a consistent revision routine.</p>
+                        </div>
+
+                        <button
+                            type="button"
+                            class="primary-button"
+                            id="add-revision-button">
+
+                            <i data-lucide="plus"></i>
+                            Add Revision
+
+                        </button>
+
+                    </div>
+
+
+                    <div class="revision-overview">
+
+                        <div class="summary-card">
+                            <span>Due Today</span>
+                            <strong id="revision-due-count">0</strong>
+                        </div>
+
+                        <div class="summary-card">
+                            <span>Completed</span>
+                            <strong id="revision-completed-count">0</strong>
+                        </div>
+
+                        <div class="summary-card">
+                            <span>Topics to Review</span>
+                            <strong id="revision-topics-count">0</strong>
+                        </div>
+
+                    </div>
+
+
+                    <div class="revision-content">
+
+                        <article class="dashboard-card">
+
+                            <div class="card-header">
+                                <div>
+                                    <h3>Revision Schedule</h3>
+                                    <p>Your planned revision sessions</p>
+                                </div>
+                            </div>
+
+                            <div id="revision-schedule-list"></div>
+
+                        </article>
+
+
+                        <article class="dashboard-card">
+
+                            <div class="card-header">
+                                <div>
+                                    <h3>Weak Topics</h3>
+                                    <p>Topics that may need more attention</p>
+                                </div>
+                            </div>
+
+                            <div id="revision-weak-topics"></div>
+
+                        </article>
+
+                    </div>
+
+
+                    <div id="revision-modal" class="modal hidden"></div>
+
+                </section>
+
+
+                <!-- =================================
+                     FLASHCARDS
+                ================================== -->
+
+                <section
+                    id="flashcards-page"
+                    class="page-section"
+                    data-section="flashcards">
+
+                    <div class="page-heading">
+
+                        <div>
+                            <span class="eyebrow">ACTIVE RECALL</span>
+                            <h2>Flashcards</h2>
+                            <p>Practice what you learn and strengthen your memory.</p>
+                        </div>
+
+                        <button
+                            type="button"
+                            class="primary-button"
+                            id="create-flashcard-button">
+
+                            <i data-lucide="plus"></i>
+                            Create Flashcard
+
+                        </button>
+
+                    </div>
+
+
+                    <div class="flashcard-summary">
+
+                        <div class="summary-card">
+                            <span>Total Cards</span>
+                            <strong id="flashcard-total">0</strong>
+                        </div>
+
+                        <div class="summary-card">
+                            <span>Study Decks</span>
+                            <strong id="flashcard-decks">0</strong>
+                        </div>
+
+                        <div class="summary-card">
+                            <span>Reviewed Today</span>
+                            <strong id="flashcard-reviewed">0</strong>
+                        </div>
+
+                    </div>
+
+
+                    <div class="flashcard-workspace">
+
+                        <div class="flashcard-decks">
+
+                            <div class="card-header">
+                                <h3>My Decks</h3>
+                            </div>
+
+                            <div id="flashcard-deck-list"></div>
+
+                        </div>
+
+
+                        <div class="flashcard-study-area">
+
+                            <div class="flashcard-container"
+                                id="flashcard-container">
+
+                                <div class="flashcard-face">
+
+                                    <span class="flashcard-label">
+                                        QUESTION
+                                    </span>
+
+                                    <div id="flashcard-question">
+                                        Select a deck to begin.
+                                    </div>
+
+                                </div>
+
+                                <div class="flashcard-face flashcard-answer hidden"
+                                    id="flashcard-answer">
+
+                                    <span class="flashcard-label">
+                                        ANSWER
+                                    </span>
+
+                                    <div id="flashcard-answer-text"></div>
+
+                                </div>
+
+                            </div>
+
+
+                            <div class="flashcard-controls">
+
+                                <button
+                                    type="button"
+                                    class="secondary-button"
+                                    id="flashcard-previous">
+
+                                    Previous
+
+                                </button>
+
+                                <button
+                                    type="button"
+                                    class="primary-button"
+                                    id="flashcard-flip">
+
+                                    Show Answer
+
+                                </button>
+
+                                <button
+                                    type="button"
+                                    class="secondary-button"
+                                    id="flashcard-next">
+
+                                    Next
+
+                                </button>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+
+                    <div id="flashcard-modal" class="modal hidden"></div>
+
+                </section>
+
+
+                <!-- =================================
+                     DIGITAL LIBRARY
+                ================================== -->
+
+                <section
+                    id="library-page"
+                    class="page-section"
+                    data-section="library">
+
+                    <div class="page-heading">
+
+                        <div>
+                            <span class="eyebrow">RESOURCE CENTER</span>
+                            <h2>Digital Library</h2>
+                            <p>Keep your learning resources organized.</p>
+                        </div>
+
+                        <button
+                            type="button"
+                            class="primary-button"
+                            id="add-library-item">
+
+                            <i data-lucide="plus"></i>
+                            Add Resource
+
+                        </button>
+
+                    </div>
+
+
+                    <div class="library-summary">
+
+                        <div class="summary-card">
+                            <span>Total Resources</span>
+                            <strong id="library-total">0</strong>
+                        </div>
+
+                        <div class="summary-card">
+                            <span>Books</span>
+                            <strong id="library-books">0</strong>
+                        </div>
+
+                        <div class="summary-card">
+                            <span>Links</span>
+                            <strong id="library-links">0</strong>
+                        </div>
+
+                    </div>
+
+
+                    <div class="section-toolbar">
+
+                        <div class="search-field">
+                            <i data-lucide="search"></i>
+
+                            <input
+                                type="search"
+                                id="library-search"
+                                placeholder="Search resources...">
+
+                        </div>
+
+                        <select id="library-category-filter">
+                            <option value="all">All Resources</option>
+                            <option value="book">Books</option>
+                            <option value="pdf">PDF References</option>
+                            <option value="link">Web Links</option>
+                            <option value="video">Videos</option>
+                            <option value="other">Others</option>
+                        </select>
+
+                    </div>
+
+
+                    <div id="library-grid" class="library-grid">
+
+                        <div class="empty-state">
+                            <i data-lucide="library"></i>
+                            <h3>Your library is empty</h3>
+                            <p>Add resource links and references to organize your study materials.</p>
+                        </div>
+
+                    </div>
+
+
+                    <div id="library-modal" class="modal hidden"></div>
+
+                </section>
+
+
+                <!-- =================================
+                     STUDY ASSISTANT
+                ================================== -->
+
+                <section
+                    id="assistant-page"
+                    class="page-section"
+                    data-section="assistant">
+
+                    <div class="page-heading">
+
+                        <div>
+                            <span class="eyebrow">YOUR STUDY COMPANION</span>
+                            <h2>Study Assistant</h2>
+                            <p>Get helpful study suggestions from your workspace.</p>
+                        </div>
+
+                    </div>
+
+
+                    <div class="assistant-layout">
+
+                        <div class="assistant-chat-card">
+
+                            <div class="assistant-header">
+
+                                <div class="assistant-avatar">
+                                    <i data-lucide="sparkles"></i>
+                                </div>
+
+                                <div>
+                                    <h3>Focusly Assistant</h3>
+                                    <span>Local Study Helper</span>
+                                </div>
+
+                                <span class="assistant-status">
+                                    Ready
+                                </span>
+
+                            </div>
+
+
+                            <div
+                                id="assistant-messages"
+                                class="assistant-messages">
+
+                                <div class="assistant-message">
+
+                                    <div class="assistant-message-avatar">
+                                        <i data-lucide="sparkles"></i>
+                                    </div>
+
+                                    <div class="assistant-message-content">
+
+                                        <strong>Focusly Assistant</strong>
+
+                                        <p>
+                                            Hello! I can help you organize your
+                                            study routine, review your progress
+                                            and suggest ways to stay focused.
+                                        </p>
+
+                                    </div>
+
+                                </div>
+
+                            </div>
+
+
+                            <div class="assistant-suggestions">
+
+                                <button
+                                    type="button"
+                                    class="assistant-suggestion"
+                                    data-prompt="Help me plan my study day">
+
+                                    Plan my day
+
+                                </button>
+
+                                <button
+                                    type="button"
+                                    class="assistant-suggestion"
+                                    data-prompt="Show me my study progress">
+
+                                    Study progress
+
+                                </button>
+
+                                <button
+                                    type="button"
+                                    class="assistant-suggestion"
+                                    data-prompt="Give me focus tips">
+
+                                    Focus tips
+
+                                </button>
+
+                            </div>
+
+
+                            <form id="assistant-form"
+                                class="assistant-input-area">
+
+                                <input
+                                    type="text"
+                                    id="assistant-input"
+                                    placeholder="Ask about your study routine..."
+                                    autocomplete="off">
+
+                                <button
+                                    type="submit"
+                                    class="primary-button"
+                                    aria-label="Send message">
+
+                                    <i data-lucide="send"></i>
+
+                                </button>
+
+                            </form>
+
+                        </div>
+
+
+                        <aside class="assistant-side-panel">
+
+                            <article class="dashboard-card">
+
+                                <h3>Study Suggestions</h3>
+
+                                <div id="assistant-recommendations"></div>
+
+                            </article>
+
+
+                            <article class="dashboard-card">
+
+                                <h3>Your Study Overview</h3>
+
+                                <div id="assistant-study-overview"></div>
+
+                            </article>
+
+                        </aside>
+
+                    </div>
+
+                </section>
+
+
+                <!-- =================================
+                     HABIT TRACKER
+                ================================== -->
+
+                <section
+                    id="habits-page"
+                    class="page-section"
+                    data-section="habits">
+
+                    <div class="page-heading">
+
+                        <div>
+                            <span class="eyebrow">BUILD BETTER ROUTINES</span>
+                            <h2>Habit Tracker</h2>
+                            <p>Turn small daily actions into lasting habits.</p>
+                        </div>
+
+                        <button
+                            type="button"
+                            class="primary-button"
+                            id="add-habit-button">
+
+                            <i data-lucide="plus"></i>
+                            Add Habit
+
+                        </button>
+
+                    </div>
+
+
+                    <div class="habit-summary">
+
+                        <div class="summary-card">
+                            <span>Active Habits</span>
+                            <strong id="habits-active-count">0</strong>
+                        </div>
+
+                        <div class="summary-card">
+                            <span>Completed Today</span>
+                            <strong id="habits-completed-count">0</strong>
+                        </div>
+
+                        <div class="summary-card">
+                            <span>Best Streak</span>
+                            <strong id="habits-best-streak">0 Days</strong>
+                        </div>
+
+                    </div>
+
+
+                    <article class="dashboard-card">
+
+                        <div class="card-header">
+                            <div>
+                                <h3>Today's Habits</h3>
+                                <p>Complete your daily routine.</p>
+                            </div>
+                        </div>
+
+                        <div id="habits-list"></div>
+
+                    </article>
+
+
+                    <article class="dashboard-card">
+
+                        <div class="card-header">
+                            <h3>Habit History</h3>
+                        </div>
+
+                        <div id="habits-history"></div>
+
+                    </article>
+
+
+                    <div id="habit-modal" class="modal hidden"></div>
+
+                </section>
+
+
+                <!-- =================================
+                     STUDY JOURNAL
+                ================================== -->
+
+                <section
+                    id="journal-page"
+                    class="page-section"
+                    data-section="journal">
+
+                    <div class="page-heading">
+
+                        <div>
+                            <span class="eyebrow">REFLECT & GROW</span>
+                            <h2>Study Journal</h2>
+                            <p>Reflect on your learning journey and daily experiences.</p>
+                        </div>
+
+                        <button
+                            type="button"
+                            class="primary-button"
+                            id="add-journal-entry">
+
+                            <i data-lucide="plus"></i>
+                            New Entry
+
+                        </button>
+
+                    </div>
+
+
+                    <div class="journal-summary">
+
+                        <div class="summary-card">
+                            <span>Total Entries</span>
+                            <strong id="journal-total">0</strong>
+                        </div>
+
+                        <div class="summary-card">
+                            <span>This Month</span>
+                            <strong id="journal-month-total">0</strong>
+                        </div>
+
+                    </div>
+
+
+                    <div class="journal-layout">
+
+                        <div class="journal-editor-area">
+
+                            <article class="dashboard-card">
+
+                                <h3>Today's Reflection</h3>
+
+                                <form id="journal-form">
+
+                                    <label for="journal-title">
+                                        Entry Title
+                                    </label>
+
+                                    <input
+                                        type="text"
+                                        id="journal-title"
+                                        placeholder="Give your day a title...">
+
+                                    <label for="journal-mood">
+                                        How was your study day?
+                                    </label>
+
+                                    <select id="journal-mood">
+                                        <option value="great">Great</option>
+                                        <option value="good">Good</option>
+                                        <option value="normal">Normal</option>
+                                        <option value="challenging">Challenging</option>
+                                    </select>
+
+                                    <label for="journal-content">
+                                        Your Reflection
+                                    </label>
+
+                                    <textarea
+                                        id="journal-content"
+                                        rows="7"
+                                        placeholder="Write about what you learned today..."></textarea>
+
+                                    <button
+                                        type="submit"
+                                        class="primary-button">
+
+                                        Save Journal Entry
+
+                                    </button>
+
+                                </form>
+
+                            </article>
+
+                        </div>
+
+
+                        <div class="journal-history-area">
+
+                            <article class="dashboard-card">
+
+                                <div class="card-header">
+                                    <h3>Past Entries</h3>
+                                </div>
+
+                                <div id="journal-entry-list"></div>
+
+                            </article>
+
+                        </div>
+
+                    </div>
+
+                </section>
+
+
+                <!-- =================================
+                     ANALYTICS
+                ================================== -->
+
+                <section
+                    id="analytics-page"
+                    class="page-section"
+                    data-section="analytics">
+
+                    <div class="page-heading">
+
+                        <div>
+                            <span class="eyebrow">YOUR LEARNING INSIGHTS</span>
+                            <h2>Analytics Center</h2>
+                            <p>Understand your study habits and track your growth.</p>
+                        </div>
+
+                        <select id="analytics-period">
+                            <option value="7">Last 7 Days</option>
+                            <option value="30" selected>Last 30 Days</option>
+                            <option value="90">Last 90 Days</option>
+                        </select>
+
+                    </div>
+
+
+                    <div class="analytics-summary">
+
+                        <div class="stat-card">
+                            <div class="stat-icon purple">
+                                <i data-lucide="clock"></i>
+                            </div>
+
+                            <div>
+                                <span>Total Study Time</span>
+                                <h3 id="analytics-study-time">0h</h3>
+                            </div>
+                        </div>
+
+
+                        <div class="stat-card">
+                            <div class="stat-icon blue">
+                                <i data-lucide="calendar-check"></i>
+                            </div>
+
+                            <div>
+                                <span>Study Sessions</span>
+                                <h3 id="analytics-sessions">0</h3>
+                            </div>
+                        </div>
+
+
+                        <div class="stat-card">
+                            <div class="stat-icon green">
+                                <i data-lucide="target"></i>
+                            </div>
+
+                            <div>
+                                <span>Goal Completion</span>
+                                <h3 id="analytics-goal-rate">0%</h3>
+                            </div>
+                        </div>
+
+
+                        <div class="stat-card">
+                            <div class="stat-icon orange">
+                                <i data-lucide="trending-up"></i>
+                            </div>
+
+                            <div>
+                                <span>Daily Average</span>
+                                <h3 id="analytics-daily-average">0m</h3>
+                            </div>
+                        </div>
+
+                    </div>
+
+
+                    <div class="analytics-grid">
+
+                        <article class="dashboard-card">
+
+                            <div class="card-header">
+                                <h3>Study Time Trends</h3>
+                            </div>
+
+                            <div class="chart-container">
+                                <canvas id="analytics-study-chart"></canvas>
+                            </div>
+
+                        </article>
+
+
+                        <article class="dashboard-card">
+
+                            <div class="card-header">
+                                <h3>Subject Distribution</h3>
+                            </div>
+
+                            <div class="chart-container">
+                                <canvas id="analytics-subject-chart"></canvas>
+                            </div>
+
+                        </article>
+
+
+                        <article class="dashboard-card">
+
+                            <div class="card-header">
+                                <h3>Weekly Performance</h3>
+                            </div>
+
+                            <div class="chart-container">
+                                <canvas id="analytics-weekly-chart"></canvas>
+                            </div>
+
+                        </article>
+
+
+                        <article class="dashboard-card">
+
+                            <div class="card-header">
+                                <h3>Productivity Insights</h3>
+                            </div>
+
+                            <div id="analytics-insights"></div>
+
+                        </article>
+
+                    </div>
+
+                </section>
+
+
+                <!-- =================================
+                     ACHIEVEMENTS
+                ================================== -->
+
+                <section
+                    id="achievements-page"
+                    class="page-section"
+                    data-section="achievements">
+
+                    <div class="page-heading">
+
+                        <div>
+                            <span class="eyebrow">CELEBRATE YOUR PROGRESS</span>
+                            <h2>Achievements</h2>
+                            <p>Every milestone is a reason to keep moving forward.</p>
+                        </div>
+
+                    </div>
+
+
+                    <div class="achievement-summary">
+
+                        <div class="summary-card">
+                            <span>Unlocked</span>
+                            <strong id="achievements-unlocked">0</strong>
+                        </div>
+
+                        <div class="summary-card">
+                            <span>Total Badges</span>
+                            <strong id="achievements-total">0</strong>
+                        </div>
+
+                        <div class="summary-card">
+                            <span>Completion</span>
+                            <strong id="achievements-progress">0%</strong>
+                        </div>
+
+                    </div>
+
+
+                    <article class="dashboard-card">
+
+                        <div class="card-header">
+                            <div>
+                                <h3>Your Milestones</h3>
+                                <p>Keep reaching new goals.</p>
+                            </div>
+                        </div>
+
+                        <div id="achievements-grid"
+                            class="achievements-grid">
+
+                        </div>
+
+                    </article>
+
+                </section>
+
+
+                <!-- =================================
+                     NOTIFICATIONS
+                ================================== -->
+
+                <section
+                    id="notifications-page"
+                    class="page-section"
+                    data-section="notifications">
+
+                    <div class="page-heading">
+
+                        <div>
+                            <span class="eyebrow">STAY INFORMED</span>
+                            <h2>Notifications</h2>
+                            <p>Review reminders and updates from your workspace.</p>
+                        </div>
+
+                        <button
+                            type="button"
+                            class="secondary-button"
+                            id="clear-notifications">
+
+                            <i data-lucide="check-check"></i>
+                            Mark All Read
+
+                        </button>
+
+                    </div>
+
+
+                    <article class="dashboard-card">
+
+                        <div id="notification-list">
+
+                            <div class="empty-state">
+                                <i data-lucide="bell"></i>
+                                <h3>You're all caught up</h3>
+                                <p>New notifications will appear here.</p>
+                            </div>
+
+                        </div>
+
+                    </article>
+
+                </section>
+
+
+                <!-- =================================
+                     SETTINGS
+                ================================== -->
+
+                <section
+                    id="settings-page"
+                    class="page-section"
+                    data-section="settings">
+
+                    <div class="page-heading">
+
+                        <div>
+                            <span class="eyebrow">PERSONALIZE YOUR SPACE</span>
+                            <h2>Settings</h2>
+                            <p>Manage your profile, preferences and local data.</p>
+                        </div>
+
+                    </div>
+
+
+                    <div id="settings-container">
+
+                        <!-- PROFILE SETTINGS -->
+                        <article class="settings-card">
+
+                            <div class="settings-card-header">
+
+                                <div class="settings-icon">
+                                    <i data-lucide="user-round"></i>
+                                </div>
+
+                                <div>
+                                    <h3>Profile</h3>
+                                    <p>Manage your personal information.</p>
+                                </div>
+
+                            </div>
+
+
+                            <form id="settings-profile-form">
+
+                                <div class="form-grid">
+
+                                    <div class="form-group">
+                                        <label for="settings-name">
+                                            Full Name
+                                        </label>
+
+                                        <input
+                                            type="text"
+                                            id="settings-name"
+                                            placeholder="Your name">
+                                    </div>
+
+
+                                    <div class="form-group">
+                                        <label for="settings-email">
+                                            Email
+                                        </label>
+
+                                        <input
+                                            type="email"
+                                            id="settings-email"
+                                            placeholder="Your email">
+                                    </div>
+
+
+                                    <div class="form-group">
+                                        <label for="settings-school">
+                                            School / Institution
+                                        </label>
+
+                                        <input
+                                            type="text"
+                                            id="settings-school"
+                                            placeholder="Institution name">
+                                    </div>
+
+
+                                    <div class="form-group">
+                                        <label for="settings-class">
+                                            Class / Grade
+                                        </label>
+
+                                        <input
+                                            type="text"
+                                            id="settings-class"
+                                            placeholder="Your class">
+                                    </div>
+
+                                </div>
+
+                                <button
+                                    type="submit"
+                                    class="primary-button">
+
+                                    Save Profile
+
+                                </button>
+
+                            </form>
+
+                        </article>
+
+
+                        <!-- APPEARANCE SETTINGS -->
+                        <article class="settings-card">
+
+                            <div class="settings-card-header">
+
+                                <div class="settings-icon">
+                                    <i data-lucide="palette"></i>
+                                </div>
+
+                                <div>
+                                    <h3>Appearance</h3>
+                                    <p>Choose how Focusly looks.</p>
+                                </div>
+
+                            </div>
+
+
+                            <div class="settings-option">
+
+                                <div>
+                                    <strong>Theme</strong>
+                                    <p>Choose your preferred appearance.</p>
+                                </div>
+
+                                <select id="settings-theme">
+                                    <option value="light">Clean Light</option>
+                                    <option value="dark">Midnight Dark</option>
+                                </select>
+
+                            </div>
+
+                        </article>
+
+
+                        <!-- STUDY GOALS -->
+                        <article class="settings-card">
+
+                            <div class="settings-card-header">
+
+                                <div class="settings-icon">
+                                    <i data-lucide="target"></i>
+                                </div>
+
+                                <div>
+                                    <h3>Study Goals</h3>
+                                    <p>Set your daily learning targets.</p>
+                                </div>
+
+                            </div>
+
+
+                            <form id="settings-goals-form">
+
+                                <div class="form-grid">
+
+                                    <div class="form-group">
+                                        <label for="settings-daily-goal">
+                                            Daily Study Goal (Minutes)
+                                        </label>
+
+                                        <input
+                                            type="number"
+                                            id="settings-daily-goal"
+                                            min="1"
+                                            max="1440"
+                                            value="120">
+                                    </div>
+
+
+                                    <div class="form-group">
+                                        <label for="settings-weekly-goal">
+                                            Weekly Study Goal (Hours)
+                                        </label>
+
+                                        <input
+                                            type="number"
+                                            id="settings-weekly-goal"
+                                            min="1"
+                                            max="168"
+                                            value="14">
+                                    </div>
+
+                                </div>
+
+                                <button
+                                    type="submit"
+                                    class="primary-button">
+
+                                    Save Goals
+
+                                </button>
+
+                            </form>
+
+                        </article>
+
+
+                        <!-- TIMER PREFERENCES -->
+                        <article class="settings-card">
+
+                            <div class="settings-card-header">
+
+                                <div class="settings-icon">
+                                    <i data-lucide="timer"></i>
+                                </div>
+
+                                <div>
+                                    <h3>Timer Preferences</h3>
+                                    <p>Customize your focus sessions.</p>
+                                </div>
+
+                            </div>
+
+
+                            <div class="settings-option">
+
+                                <div>
+                                    <strong>Auto Start Breaks</strong>
+                                    <p>Start the next break automatically.</p>
+                                </div>
+
+                                <input
+                                    type="checkbox"
+                                    id="settings-auto-break"
+                                    class="settings-toggle">
+
+                            </div>
+
+
+                            <div class="settings-option">
+
+                                <div>
+                                    <strong>Auto Start Focus</strong>
+                                    <p>Start focus after a break.</p>
+                                </div>
+
+                                <input
+                                    type="checkbox"
+                                    id="settings-auto-focus"
+                                    class="settings-toggle">
+
+                            </div>
+
+
+                            <div class="settings-option">
+
+                                <div>
+                                    <strong>Timer Sound</strong>
+                                    <p>Play a sound when a session ends.</p>
+                                </div>
+
+                                <input
+                                    type="checkbox"
+                                    id="settings-timer-sound"
+                                    class="settings-toggle">
+
+                            </div>
+
+                        </article>
+
+
+                        <!-- GENERAL PREFERENCES -->
+                        <article class="settings-card">
+
+                            <div class="settings-card-header">
+
+                                <div class="settings-icon">
+                                    <i data-lucide="sliders-horizontal"></i>
+                                </div>
+
+                                <div>
+                                    <h3>Preferences</h3>
+                                    <p>Manage your workspace preferences.</p>
+                                </div>
+
+                            </div>
+
+
+                            <div class="settings-option">
+
+                                <div>
+                                    <strong>Show Study Tips</strong>
+                                    <p>Display helpful suggestions on your dashboard.</p>
+                                </div>
+
+                                <input
+                                    type="checkbox"
+                                    id="settings-study-tips"
+                                    class="settings-toggle">
+
+                            </div>
+
+
+                            <div class="settings-option">
+
+                                <div>
+                                    <strong>Compact Layout</strong>
+                                    <p>Use a more compact interface.</p>
+                                </div>
+
+                                <input
+                                    type="checkbox"
+                                    id="settings-compact-layout"
+                                    class="settings-toggle">
+
+                            </div>
+
+                        </article>
+
+
+                        <!-- STORAGE MANAGEMENT -->
+                        <article class="settings-card">
+
+                            <div class="settings-card-header">
+
+                                <div class="settings-icon">
+                                    <i data-lucide="database"></i>
+                                </div>
+
+                                <div>
+                                    <h3>Storage Management</h3>
+                                    <p>Your data is stored locally in this browser.</p>
+                                </div>
+
+                            </div>
+
+
+                            <div class="storage-overview">
+
+                                <div class="storage-info">
+
+                                    <strong id="settings-storage-used">
+                                        0 KB
+                                    </strong>
+
+                                    <span>
+                                        Estimated local storage usage
+                                    </span>
+
+                                </div>
+
+
+                                <div class="storage-progress">
+
+                                    <div
+                                        id="settings-storage-progress"
+                                        class="storage-progress-bar">
+                                    </div>
+
+                                </div>
+
+
+                                <div class="storage-details">
+
+                                    <span id="settings-storage-limit">
+                                        Estimated limit: 5 MB
+                                    </span>
+
+                                    <span id="settings-storage-keys">
+                                        0 stored keys
+                                    </span>
+
+                                </div>
+
+                            </div>
+
+                        </article>
+
+
+                        <!-- BACKUP & RESTORE -->
+                        <article class="settings-card">
+
+                            <div class="settings-card-header">
+
+                                <div class="settings-icon">
+                                    <i data-lucide="cloud-download"></i>
+                                </div>
+
+                                <div>
+                                    <h3>Backup & Restore</h3>
+                                    <p>Export your data or restore a previous backup.</p>
+                                </div>
+
+                            </div>
+
+
+                            <div class="backup-actions">
+
+                                <button
+                                    type="button"
+                                    class="primary-button"
+                                    id="settings-export-backup">
+
+                                    <i data-lucide="download"></i>
+                                    Export Backup
+
+                                </button>
+
+
+                                <label
+                                    class="secondary-button"
+                                    for="settings-import-backup">
+
+                                    <i data-lucide="upload"></i>
+                                    Import Backup
+
+                                </label>
+
+                                <input
+                                    type="file"
+                                    id="settings-import-backup"
+                                    accept=".json,application/json"
+                                    hidden>
+
+                            </div>
+
+                            <p class="settings-help-text">
+                                Keep a copy of your backup in a safe place.
+                                Restoring a backup may replace existing data.
+                            </p>
+
+                        </article>
+
+
+                        <!-- DANGER ZONE -->
+                        <article class="settings-card danger-zone">
+
+                            <div class="settings-card-header">
+
+                                <div class="settings-icon danger">
+                                    <i data-lucide="alert-triangle"></i>
+                                </div>
+
+                                <div>
+                                    <h3>Reset Workspace</h3>
+                                    <p>Reset your locally stored Focusly data.</p>
+                                </div>
+
+                            </div>
+
+
+                            <p class="settings-help-text">
+                                This action can permanently remove locally
+                                stored workspace information. Export a backup
+                                before proceeding.
+                            </p>
+
+
+                            <button
+                                type="button"
+                                class="danger-button"
+                                id="settings-reset-data">
+
+                                <i data-lucide="trash-2"></i>
+                                Reset All Data
+
+                            </button>
+
+                        </article>
+
+                    </div>
+
+                </section>
 
 
             </div>
 
 
+            <!-- =====================================
+                 MOBILE BOTTOM NAVIGATION
+            ====================================== -->
 
-            <!-- Mobile Bottom Navigation -->
-            <nav class="mobile-bottom-navigation"
-                 aria-label="Mobile navigation">
+            <nav class="mobile-bottom-nav">
 
                 <a href="#dashboard"
-                   class="mobile-nav-item active"
-                   data-page="dashboard">
+                    class="mobile-nav-item active"
+                    data-page="dashboard">
 
-                    <span>⌂</span>
-                    <small>Home</small>
+                    <i data-lucide="house"></i>
+                    <span>Home</span>
 
                 </a>
 
 
                 <a href="#subjects"
-                   class="mobile-nav-item"
-                   data-page="subjects">
+                    class="mobile-nav-item"
+                    data-page="subjects">
 
-                    <span>▤</span>
-                    <small>Subjects</small>
+                    <i data-lucide="book-open"></i>
+                    <span>Subjects</span>
 
                 </a>
 
 
                 <a href="#timer"
-                   class="mobile-nav-item mobile-timer-nav"
-                   data-page="timer">
+                    class="mobile-nav-item mobile-nav-main"
+                    data-page="timer">
 
-                    <span>◉</span>
-                    <small>Focus</small>
+                    <div class="mobile-nav-main-icon">
+                        <i data-lucide="timer"></i>
+                    </div>
+
+                    <span>Focus</span>
 
                 </a>
 
 
                 <a href="#tasks"
-                   class="mobile-nav-item"
-                   data-page="tasks">
+                    class="mobile-nav-item"
+                    data-page="tasks">
 
-                    <span>☑</span>
-                    <small>Tasks</small>
+                    <i data-lucide="list-checks"></i>
+                    <span>Tasks</span>
 
                 </a>
 
 
-                <button id="mobile-more-button"
-                        class="mobile-nav-item"
-                        type="button">
+                <button
+                    type="button"
+                    class="mobile-nav-item"
+                    id="mobile-more-button">
 
-                    <span>•••</span>
-                    <small>More</small>
+                    <i data-lucide="grid-2x2"></i>
+                    <span>More</span>
 
                 </button>
 
             </nav>
 
 
+            <!-- MOBILE MORE MENU -->
+            <div
+                id="mobile-more-menu"
+                class="mobile-more-menu hidden">
+
+                <div class="mobile-more-header">
+
+                    <h3>More Features</h3>
+
+                    <button
+                        type="button"
+                        class="icon-button"
+                        id="mobile-more-close"
+                        aria-label="Close more menu">
+
+                        <i data-lucide="x"></i>
+
+                    </button>
+
+                </div>
+
+
+                <div class="mobile-more-grid">
+
+                    <button data-page="notes">
+                        <i data-lucide="notebook-pen"></i>
+                        <span>Notes</span>
+                    </button>
+
+                    <button data-page="calendar">
+                        <i data-lucide="calendar-days"></i>
+                        <span>Calendar</span>
+                    </button>
+
+                    <button data-page="exams">
+                        <i data-lucide="graduation-cap"></i>
+                        <span>Exams</span>
+                    </button>
+
+                    <button data-page="revision">
+                        <i data-lucide="refresh-cw"></i>
+                        <span>Revision</span>
+                    </button>
+
+                    <button data-page="flashcards">
+                        <i data-lucide="layers"></i>
+                        <span>Flashcards</span>
+                    </button>
+
+                    <button data-page="library">
+                        <i data-lucide="library"></i>
+                        <span>Library</span>
+                    </button>
+
+                    <button data-page="assistant">
+                        <i data-lucide="sparkles"></i>
+                        <span>Assistant</span>
+                    </button>
+
+                    <button data-page="habits">
+                        <i data-lucide="target"></i>
+                        <span>Habits</span>
+                    </button>
+
+                    <button data-page="journal">
+                        <i data-lucide="book-heart"></i>
+                        <span>Journal</span>
+                    </button>
+
+                    <button data-page="analytics">
+                        <i data-lucide="chart-no-axes-combined"></i>
+                        <span>Analytics</span>
+                    </button>
+
+                    <button data-page="achievements">
+                        <i data-lucide="trophy"></i>
+                        <span>Achievements</span>
+                    </button>
+
+                    <button data-page="notifications">
+                        <i data-lucide="bell"></i>
+                        <span>Notifications</span>
+                    </button>
+
+                    <button data-page="settings">
+                        <i data-lucide="settings"></i>
+                        <span>Settings</span>
+                    </button>
+
+                </div>
+
+            </div>
+
         </main>
 
     </div>
 
 
+    <!-- =====================================
+         GLOBAL SEARCH MODAL
+    ====================================== -->
 
-    <!-- Global Modal -->
-    <div id="modal-container"
-         class="modal-container"
-         aria-hidden="true">
+    <div id="global-search-modal" class="modal hidden">
+
+        <div class="modal-backdrop" id="search-modal-backdrop"></div>
+
+        <div class="modal-content search-modal-content">
+
+            <div class="search-modal-header">
+
+                <i data-lucide="search"></i>
+
+                <input
+                    type="search"
+                    id="global-search-input"
+                    placeholder="Search Focusly...">
+
+                <button
+                    type="button"
+                    class="icon-button"
+                    id="close-search-modal"
+                    aria-label="Close search">
+
+                    <i data-lucide="x"></i>
+
+                </button>
+
+            </div>
+
+
+            <div id="global-search-results"
+                class="global-search-results">
+
+                <p class="search-hint">
+                    Search subjects, notes, tasks and more.
+                </p>
+
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <!-- =====================================
+         GLOBAL TOAST CONTAINER
+    ====================================== -->
+
+    <div
+        id="toast-container"
+        class="toast-container"
+        aria-live="polite">
+
+    </div>
+
+
+    <!-- =====================================
+         GLOBAL CONFIRMATION MODAL
+    ====================================== -->
+
+    <div id="global-confirm-modal" class="modal hidden">
 
         <div class="modal-backdrop"></div>
 
-        <div class="modal-content"
-             role="dialog"
-             aria-modal="true">
+        <div class="modal-content">
 
-            <button id="modal-close"
-                    class="modal-close"
-                    aria-label="Close modal">
+            <div class="confirm-modal-icon">
+                <i data-lucide="help-circle"></i>
+            </div>
 
-                ×
+            <h3 id="confirm-modal-title">
+                Are you sure?
+            </h3>
 
-            </button>
+            <p id="confirm-modal-message">
+                Please confirm this action.
+            </p>
 
-            <div id="modal-body"></div>
+            <div class="modal-actions">
 
-        </div>
+                <button
+                    type="button"
+                    class="secondary-button"
+                    id="confirm-modal-cancel">
 
-    </div>
+                    Cancel
 
+                </button>
 
+                <button
+                    type="button"
+                    class="danger-button"
+                    id="confirm-modal-confirm">
 
-    <!-- Toast Notifications -->
-    <div id="toast-container"
-         class="toast-container"
-         aria-live="polite"
-         aria-atomic="true">
+                    Confirm
 
-    </div>
+                </button>
 
-
-
-    <!-- Global Search -->
-    <div id="search-overlay"
-         class="search-overlay"
-         aria-hidden="true">
-
-        <div class="search-box">
-
-            <input type="search"
-                   id="global-search-input"
-                   placeholder="Search anything..."
-                   autocomplete="off">
-
-            <button id="search-close"
-                    aria-label="Close search">
-
-                ×
-
-            </button>
-
-            <div id="search-results"></div>
+            </div>
 
         </div>
 
     </div>
 
 
-
-    <!-- JavaScript Files -->
+    <!-- =====================================
+         JAVASCRIPT MODULES
+         Load storage before other modules.
+    ====================================== -->
 
     <script src="js/storage.js"></script>
 
-    <script src="js/dashboard.js"></script>
-    <script src="js/subjects.js"></script>
-    <script src="js/timer.js"></script>
-    <script src="js/notes.js"></script>
-    <script src="js/tasks.js"></script>
-    <script src="js/calendar.js"></script>
-    <script src="js/exams.js"></script>
-    <script src="js/revision.js"></script>
-    <script src="js/analytics.js"></script>
-    <script src="js/achievements.js"></script>
-    <script src="js/assistant.js"></script>
-    <script src="js/library.js"></script>
-    <script src="js/settings.js"></script>
-
     <script src="js/app.js"></script>
 
-</body>
+    <script src="js/dashboard.js"></script>
 
+    <script src="js/subjects.js"></script>
+
+    <script src="js/timer.js"></script>
+
+    <script src="js/notes.js"></script>
+
+    <script src="js/tasks.js"></script>
+
+    <script src="js/calendar.js"></script>
+
+    <script src="js/exams.js"></script>
+
+    <script src="js/revision.js"></script>
+
+    <script src="js/analytics.js"></script>
+
+    <script src="js/achievements.js"></script>
+
+    <script src="js/assistant.js"></script>
+
+    <script src="js/library.js"></script>
+
+    <script src="js/flashcards.js"></script>
+
+    <script src="js/habits.js"></script>
+
+    <script src="js/journal.js"></script>
+
+    <script src="js/settings.js"></script>
+
+
+    <!-- =====================================
+         ICON INITIALIZATION
+    ====================================== -->
+
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+
+            if (window.lucide) {
+                window.lucide.createIcons();
+            }
+
+        });
+    </script>
+
+</body>
 </html>
