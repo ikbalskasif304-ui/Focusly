@@ -294,6 +294,18 @@
 
 
                 <div class="nav-group">
+                    <span class="nav-group-title">STUDY INSIGHTS</span>
+                    <a href="#study-tracker" class="nav-link" data-page="study-tracker"><i data-lucide="chart-no-axes-column-increasing"></i><span>Study Tracker</span></a>
+                    <a href="#study-history" class="nav-link" data-page="study-history"><i data-lucide="history"></i><span>Study History</span></a>
+                    <a href="#goals" class="nav-link" data-page="goals"><i data-lucide="goal"></i><span>Goals & Targets</span></a>
+                    <a href="#study-schedule" class="nav-link" data-page="study-schedule"><i data-lucide="calendar-clock"></i><span>Study Schedule</span></a>
+                    <a href="#heatmap" class="nav-link" data-page="heatmap"><i data-lucide="grid-3x3"></i><span>Activity Heatmap</span></a>
+                    <a href="#reports" class="nav-link" data-page="reports"><i data-lucide="file-chart-column"></i><span>Study Reports</span></a>
+                    <a href="#motivation" class="nav-link" data-page="motivation"><i data-lucide="sunrise"></i><span>Daily Motivation</span></a>
+                    <a href="#distractions" class="nav-link" data-page="distractions"><i data-lucide="shield-check"></i><span>Distraction Log</span></a>
+                </div>
+
+                <div class="nav-group">
 
                     <span class="nav-group-title">
                         PREFERENCES
@@ -2954,6 +2966,54 @@
                 </section>
 
 
+                <!-- STUDY TRACKER -->
+                <section id="page-study-tracker" class="page-section" data-section="study-tracker">
+                  <div class="hub-hero hub-hero-blue"><div><span class="eyebrow">YOUR LEARNING MOMENTUM</span><h2>Study Tracker</h2><p>Record focused study sessions and see your progress build over time.</p></div><div class="hub-hero-icon"><i data-lucide="chart-no-axes-column-increasing"></i></div></div>
+                  <div class="hub-grid hub-grid-3" id="tracker-summary"></div>
+                  <div class="hub-panel"><div class="hub-panel-heading"><div><span class="eyebrow">QUICK ENTRY</span><h3>Log a study session</h3></div></div><form id="study-session-form" class="hub-form"><label>Subject<select id="tracker-subject" required></select></label><label>Study date<input id="tracker-date" type="date" required></label><label>Duration (minutes)<input id="tracker-duration" type="number" min="1" max="1440" step="1" placeholder=" e.g. 45" required></label><label>What did you study?<input id="tracker-topic" maxlength="120" placeholder="Chapter or topic (optional)"></label><label class="hub-form-wide">Session notes<textarea id="tracker-notes" rows="3" maxlength="500" placeholder="What did you complete?"></textarea></label><div class="hub-form-wide hub-form-actions"><button class="hub-primary-button" type="submit"><i data-lucide="plus"></i> Save study session</button><span class="hub-muted">Saved locally on this device.</span></div></form><div id="tracker-feedback" class="hub-feedback" aria-live="polite"></div></div>
+                  <div class="hub-panel"><div class="hub-panel-heading"><div><span class="eyebrow">RECENT ACTIVITY</span><h3>Latest sessions</h3></div><button class="hub-text-button" data-page="study-history">View full history →</button></div><div id="tracker-recent" class="hub-list"></div></div>
+                </section>
+
+                <!-- STUDY HISTORY -->
+                <section id="page-study-history" class="page-section" data-section="study-history">
+                  <div class="page-heading"><div><span class="eyebrow">YOUR CONSISTENCY, OVER TIME</span><h2>Study History</h2><p>Review every recorded focus session.</p></div><button class="hub-outline-button" id="history-export">Export CSV</button></div>
+                  <div class="hub-grid hub-grid-3" id="history-summary"></div>
+                  <div class="hub-panel"><div class="hub-panel-heading"><div><span class="eyebrow">SESSION LOG</span><h3>All study sessions</h3></div><label class="hub-filter">Filter by subject<select id="history-subject-filter"><option value="all">All subjects</option></select></label></div><div id="history-list" class="hub-list"></div></div>
+                </section>
+
+                <!-- GOALS -->
+                <section id="page-goals" class="page-section" data-section="goals">
+                  <div class="hub-hero hub-hero-purple"><div><span class="eyebrow">SMALL STEPS, BIG RESULTS</span><h2>Goals & Targets</h2><p>Set realistic daily and weekly study targets, then track your progress.</p></div><div class="hub-hero-icon"><i data-lucide="goal"></i></div></div>
+                  <div class="hub-grid hub-grid-2" id="goals-progress"></div>
+                  <div class="hub-panel"><div class="hub-panel-heading"><div><span class="eyebrow">PERSONAL TARGETS</span><h3>Manage your goals</h3></div></div><form id="goals-form" class="hub-form"><label>Daily study target (minutes)<input id="goal-daily" type="number" min="1" max="1440" required></label><label>Weekly study target (minutes)<input id="goal-weekly" type="number" min="1" max="10080" required></label><div class="hub-form-wide hub-form-actions"><button class="hub-primary-button" type="submit">Save targets</button><span class="hub-muted">Your existing settings are used as defaults.</span></div></form><div id="goals-feedback" class="hub-feedback" aria-live="polite"></div></div>
+                  <div class="hub-panel"><div class="hub-panel-heading"><div><span class="eyebrow">MILESTONES</span><h3>Personal goal list</h3></div></div><form id="custom-goal-form" class="hub-inline-form"><input id="custom-goal-title" maxlength="100" placeholder="e.g. Finish Algebra chapter 4" required><input id="custom-goal-date" type="date" aria-label="Target date"><button class="hub-primary-button" type="submit">Add goal</button></form><div id="custom-goal-list" class="hub-list"></div></div>
+                </section>
+
+                <!-- SCHEDULE -->
+                <section id="page-study-schedule" class="page-section" data-section="study-schedule">
+                  <div class="page-heading"><div><span class="eyebrow">PLAN WITH PURPOSE</span><h2>Study Schedule</h2><p>Create a simple weekly study plan. Your entries stay on this device.</p></div></div>
+                  <div class="hub-panel"><div class="hub-panel-heading"><div><span class="eyebrow">WEEKLY PLANNER</span><h3>Add a study block</h3></div></div><form id="schedule-form" class="hub-form"><label>Study topic<input id="schedule-title" maxlength="100" required placeholder="e.g. Physics — Motion"></label><label>Day<select id="schedule-day"><option>Monday</option><option>Tuesday</option><option>Wednesday</option><option>Thursday</option><option>Friday</option><option>Saturday</option><option>Sunday</option></select></label><label>Start time<input id="schedule-start" type="time" required></label><label>End time<input id="schedule-end" type="time" required></label><label>Subject<select id="schedule-subject"></select></label><div class="hub-form-wide hub-form-actions"><button class="hub-primary-button" type="submit">Add to schedule</button></div></form><div id="schedule-feedback" class="hub-feedback" aria-live="polite"></div></div><div class="hub-grid hub-grid-2" id="schedule-week"></div></section>
+
+                <!-- HEATMAP -->
+                <section id="page-heatmap" class="page-section" data-section="heatmap">
+                  <div class="page-heading"><div><span class="eyebrow">SHOW UP, ONE DAY AT A TIME</span><h2>Activity Heatmap</h2><p>A year of study activity, based on your saved sessions.</p></div></div>
+                  <div class="hub-grid hub-grid-3" id="heatmap-summary"></div><div class="hub-panel"><div class="hub-panel-heading"><div><span class="eyebrow">LAST 26 WEEKS</span><h3>Your consistency map</h3></div><div class="heatmap-legend"><span>Less</span><i class="heat-level-0"></i><i class="heat-level-1"></i><i class="heat-level-2"></i><i class="heat-level-3"></i><i class="heat-level-4"></i><span>More</span></div></div><div id="study-heatmap" class="study-heatmap" aria-label="Study activity heatmap"></div></div></section>
+
+                <!-- REPORTS -->
+                <section id="page-reports" class="page-section" data-section="reports">
+                  <div class="page-heading"><div><span class="eyebrow">CLEAR DATA, BETTER DECISIONS</span><h2>Study Reports</h2><p>Review your study totals and export a portable report.</p></div><button class="hub-primary-button" id="report-download">Download report</button></div>
+                  <div class="hub-grid hub-grid-3" id="report-summary"></div><div class="hub-panel"><div class="hub-panel-heading"><div><span class="eyebrow">SUBJECT BREAKDOWN</span><h3>Time invested by subject</h3></div></div><div id="report-subjects" class="hub-bars"></div></div><div class="hub-panel"><div class="hub-panel-heading"><div><span class="eyebrow">REPORT PERIOD</span><h3>Choose a period</h3></div><select id="report-period" class="hub-select"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last 12 months</option><option value="all">All time</option></select></div><p id="report-period-summary" class="hub-muted"></p></div></section>
+
+                <!-- MOTIVATION -->
+                <section id="page-motivation" class="page-section" data-section="motivation">
+                  <div class="hub-motivation-card"><span class="eyebrow">A NOTE FOR TODAY</span><div class="hub-motivation-mark">“</div><h2 id="daily-motivation-text">Progress is built one focused step at a time.</h2><p id="daily-motivation-date"></p><button class="hub-light-button" id="motivation-new">Show another thought</button></div><div class="hub-grid hub-grid-3" id="motivation-stats"></div><div class="hub-panel"><span class="eyebrow">A GENTLE REMINDER</span><h3>You do not need a perfect day.</h3><p class="hub-muted">Choose one meaningful task, give it your attention, and let consistency grow naturally.</p><button class="hub-primary-button" data-page="timer">Start a focus session</button></div></section>
+
+                <!-- DISTRACTIONS -->
+                <section id="page-distractions" class="page-section" data-section="distractions">
+                  <div class="hub-hero hub-hero-teal"><div><span class="eyebrow">PROTECT YOUR FOCUS</span><h2>Distraction Log</h2><p>Notice what interrupts your work and build a kinder, more focused routine.</p></div><div class="hub-hero-icon"><i data-lucide="shield-check"></i></div></div>
+                  <div class="hub-panel"><div class="hub-panel-heading"><div><span class="eyebrow">QUICK REFLECTION</span><h3>Log a distraction</h3></div></div><form id="distraction-form" class="hub-form"><label>What distracted you?<input id="distraction-title" maxlength="120" required placeholder="e.g. Social media notification"></label><label>Category<select id="distraction-category"><option>Digital</option><option>Environment</option><option>Personal</option><option>Other</option></select></label><label>How often today?<select id="distraction-frequency"><option value="1">Once</option><option value="2">Twice</option><option value="3">3 times</option><option value="4">4+ times</option></select></label><label>What could help next time?<input id="distraction-action" maxlength="160" placeholder="e.g. Keep phone in another room"></label><div class="hub-form-wide hub-form-actions"><button class="hub-primary-button" type="submit">Save reflection</button></div></form><div id="distraction-feedback" class="hub-feedback" aria-live="polite"></div></div><div class="hub-grid hub-grid-3" id="distraction-summary"></div><div class="hub-panel"><div class="hub-panel-heading"><div><span class="eyebrow">YOUR REFLECTIONS</span><h3>Recent distraction log</h3></div></div><div id="distraction-list" class="hub-list"></div></div></section>
+
+
             </div>
 
 
@@ -3264,6 +3324,9 @@
     <script src="js/journal.js"></script>
 
     <script src="js/settings.js"></script>
+
+    <script src="js/study_hub.js"></script>
+
 
 
     <!-- =====================================
