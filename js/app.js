@@ -1,0 +1,1704 @@
+/* =========================================================
+   FOCUSLY — MAIN APPLICATION CONTROLLER
+   File: js/app.js
+
+   Responsibilities:
+   - Application initialization
+   - Page navigation
+   - Sidebar controls
+   - Mobile navigation
+   - Theme management
+   - Global search
+   - Modal management
+   - Toast notifications
+   - Keyboard shortcuts
+   - Application events
+
+   Storage: LocalStorage through FocuslyStorage
+   ========================================================= */
+
+(function (window, document) {
+    "use strict";
+
+    /* =====================================================
+       1. APPLICATION CONFIGURATION
+       ===================================================== */
+
+    const APP_CONFIG = {
+        name: "Focusly",
+        version: "1.0.0",
+        defaultPage: "dashboard",
+        defaultTheme: "light",
+        transitionDuration: 180
+    };
+
+    const SELECTORS = {
+        sidebar: ".sidebar",
+        mainContent: ".main-content",
+        pageContainer: ".page-container",
+        pageHeader: ".page-header",
+        navigation: "[data-page]",
+        mobileMoreButton: "#mobile-more-button, .mobile-more-button",
+        bottomNavigation: ".mobile-bottom-nav",
+        searchOverlay: "#search-overlay, .search-overlay",
+        searchInput: "#global-search-input, #search-input, .search-input",
+        modal: "#global-modal, .global-modal",
+        toastContainer: "#toast-container, .toast-container"
+    };
+
+    const state = {
+        initialized: false,
+        currentPage: APP_CONFIG.defaultPage,
+        previousPage: null,
+        currentTheme: APP_CONFIG.defaultTheme,
+        sidebarOpen: false,
+        searchOpen: false,
+        modalOpen: false,
+        mobileMenuOpen: false
+    };
+
+    /* =====================================================
+       2. DOM HELPERS
+       ===================================================== */
+
+    function $(selector, parent = document) {
+        return parent.querySelector(selector);
+    }
+
+    function $$(selector, parent = document) {
+        return Array.from(
+            parent.querySelectorAll(selector)
+        );
+    }
+
+    function elementExists(element) {
+        return element instanceof HTMLElement;
+    }
+
+    function safeFocus(element) {
+        if (elementExists(element)) {
+            element.focus();
+        }
+    }
+
+    function createElement(tag, className, text) {
+        const element = document.createElement(tag);
+
+        if (className) {
+            element.className = className;
+        }
+
+        if (text !== undefined) {
+            element.textContent = text;
+        }
+
+        return element;
+    }
+
+    function emitEvent(name, detail = {}) {
+        document.dispatchEvent(
+            new CustomEvent("focusly:" + name, {
+                detail
+            })
+        );
+    }
+
+    /* =====================================================
+       3. STORAGE CONNECTION
+       ===================================================== */
+
+    function getStorage() {
+        return window.FocuslyStorage || null;
+    }
+
+    function getSavedSettings() {
+        const storage = getStorage();
+
+        if (!storage) {
+            return {};
+        }
+
+        try {
+            return storage.getSettings() || {};
+        } catch (error) {
+            console.warn(
+                "[Focusly] Could not read settings:",
+                error
+            );
+
+            return {};
+        }
+    }
+
+    function saveSetting(key, value) {
+        const storage = getStorage();
+
+        if (!storage) {
+            return false;
+        }
+
+        try {
+            storage.updateSettings({
+                [key]: value
+            });
+
+            return true;
+        } catch (error) {
+            console.error(
+                "[Focusly] Settings save failed:",
+                error
+            );
+
+            return false;
+        }
+    }
+
+    /* =====================================================
+       4. APPLICATION INITIALIZATION
+       ===================================================== */
+
+    function initializeApplication() {
+        if (state.initialized) {
+            return;
+        }
+
+        console.info(
+            "[Focusly] Initializing application..."
+        );
+
+        initializeStorage();
+        initializeTheme();
+        initializeNavigation();
+        initializeSidebar();
+        initializeMobileNavigation();
+        initializeSearch();
+        initializeModal();
+        initializeKeyboardShortcuts();
+        initializeGlobalEvents();
+        initializeCurrentPage();
+
+        state.initialized = true;
+
+        document.documentElement.classList.add(
+            "app-ready"
+        );
+
+        emitEvent("ready", {
+            version: APP_CONFIG.version
+        });
+
+        console.info(
+            "[Focusly] Application initialized."
+        );
+    }
+
+    function initializeStorage() {
+        const storage = getStorage();
+
+        if (!storage) {
+            console.warn(
+                "[Focusly] FocuslyStorage was not found. " +
+                "Check the script loading order."
+            );
+
+            return;
+        }
+
+        try {
+            storage.initialize();
+        } catch (error) {
+            console.error(
+                "[Focusly] Storage initialization failed:",
+                error
+            );
+
+            showToast(
+                "Storage could not be initialized.",
+                "error"
+            );
+        }
+    }
+
+    /* =====================================================
+       5. PAGE NAVIGATION
+       ===================================================== */
+
+    function getPageElement(pageName) {
+        if (!pageName) {
+            return null;
+        }
+
+        return (
+            $("#page-" + CSS.escape(pageName)) ||
+            $('[data-page-content="' + pageName + '"]') ||
+            $('.page[data-page="' + pageName + '"]') ||
+            $('.app-page[data-page="' + pageName + '"]')
+        );
+    }
+
+    function getAllPageElements() {
+        const elements = new Set();
+
+        $$(".page[id^='page-']").forEach(function (element) {
+            elements.add(element);
+        });
+
+        $$(".app-page").forEach(function (element) {
+            elements.add(element);
+        });
+
+        $$("[data-page-content]").forEach(function (element) {
+            elements.add(element);
+        });
+
+        return Array.from(elements);
+    }
+
+    function normalizePageName(pageName) {
+        return String(pageName || "")
+            .trim()
+            .replace(/^page-/, "")
+            .toLowerCase();
+    }
+
+    function navigateTo(pageName, options = {}) {
+        const targetPage = normalizePageName(pageName);
+
+        if (!targetPage) {
+            return false;
+        }
+
+        const targetElement = getPageElement(targetPage);
+
+        if (!targetElement) {
+            console.warn(
+                "[Focusly] Page not found:",
+                targetPage
+            );
+
+            showToast(
+                "This page is not available yet.",
+                "warning"
+            );
+
+            return false;
+        }
+
+        if (state.currentPage === targetPage) {
+            closeSidebar();
+            closeMobileMenu();
+
+            return true;
+        }
+
+        const previousPage = state.currentPage;
+
+        state.previousPage = previousPage;
+        state.currentPage = targetPage;
+
+        /* Hide all registered pages */
+
+        getAllPageElements().forEach(function (page) {
+            page.classList.remove(
+                "active",
+                "is-active",
+                "page-active"
+            );
+
+            page.setAttribute("aria-hidden", "true");
+
+            page.hidden = true;
+        });
+
+        /* Show selected page */
+
+        targetElement.hidden = false;
+
+        targetElement.classList.add(
+            "active",
+            "is-active"
+        );
+
+        targetElement.setAttribute(
+            "aria-hidden",
+            "false"
+        );
+
+        /* Update navigation states */
+
+        updateNavigationState(targetPage);
+
+        /* Update URL without page reload */
+
+        if (options.updateHistory !== false) {
+            try {
+                const url = new URL(window.location.href);
+
+                url.hash = targetPage;
+
+                window.history.replaceState(
+                    {
+                        page: targetPage
+                    },
+                    "",
+                    url
+                );
+            } catch (error) {
+                console.warn(
+                    "[Focusly] Could not update URL."
+                );
+            }
+        }
+
+        closeSidebar();
+        closeMobileMenu();
+        closeSearch();
+
+        window.scrollTo({
+            top: 0,
+            behavior: "instant"
+        });
+
+        emitEvent("page-changed", {
+            page: targetPage,
+            previousPage
+        });
+
+        return true;
+    }
+
+    function updateNavigationState(pageName) {
+        $$(SELECTORS.navigation).forEach(function (item) {
+            const itemPage = normalizePageName(
+                item.dataset.page
+            );
+
+            const isActive = itemPage === pageName;
+
+            item.classList.toggle(
+                "active",
+                isActive
+            );
+
+            item.classList.toggle(
+                "is-active",
+                isActive
+            );
+
+            if (isActive) {
+                item.setAttribute(
+                    "aria-current",
+                    "page"
+                );
+            } else {
+                item.removeAttribute(
+                    "aria-current"
+                );
+            }
+        });
+
+        $$(".mobile-nav-item").forEach(function (item) {
+            const itemPage = normalizePageName(
+                item.dataset.page
+            );
+
+            item.classList.toggle(
+                "active",
+                itemPage === pageName
+            );
+        });
+    }
+
+    function initializeNavigation() {
+        document.addEventListener(
+            "click",
+            function (event) {
+                const navigationItem = event.target.closest(
+                    SELECTORS.navigation
+                );
+
+                if (!navigationItem) {
+                    return;
+                }
+
+                const pageName =
+                    navigationItem.dataset.page;
+
+                if (!pageName) {
+                    return;
+                }
+
+                event.preventDefault();
+
+                navigateTo(pageName);
+            }
+        );
+
+        const initialHash = window.location.hash
+            .replace("#", "")
+            .trim();
+
+        if (
+            initialHash &&
+            getPageElement(initialHash)
+        ) {
+            state.currentPage = initialHash;
+        }
+    }
+
+    function initializeCurrentPage() {
+        const initialPage = getPageElement(
+            state.currentPage
+        );
+
+        if (initialPage) {
+            navigateTo(state.currentPage, {
+                updateHistory: false
+            });
+
+            return;
+        }
+
+        navigateTo(APP_CONFIG.defaultPage, {
+            updateHistory: false
+        });
+    }
+
+    /* =====================================================
+       6. SIDEBAR MANAGEMENT
+       ===================================================== */
+
+    function initializeSidebar() {
+        const sidebar = $(SELECTORS.sidebar);
+
+        if (!sidebar) {
+            return;
+        }
+
+        let overlay = $(".sidebar-overlay");
+
+        if (!overlay) {
+            overlay = createElement(
+                "div",
+                "sidebar-overlay"
+            );
+
+            overlay.setAttribute(
+                "aria-hidden",
+                "true"
+            );
+
+            document.body.appendChild(overlay);
+        }
+
+        overlay.addEventListener(
+            "click",
+            closeSidebar
+        );
+
+        $$("[data-sidebar-toggle], #sidebar-toggle, .sidebar-toggle")
+            .forEach(function (button) {
+                button.addEventListener(
+                    "click",
+                    toggleSidebar
+                );
+            });
+
+        $$("[data-sidebar-close]").forEach(
+            function (button) {
+                button.addEventListener(
+                    "click",
+                    closeSidebar
+                );
+            }
+        );
+    }
+
+    function openSidebar() {
+        const sidebar = $(SELECTORS.sidebar);
+        const overlay = $(".sidebar-overlay");
+
+        if (!sidebar) {
+            return;
+        }
+
+        sidebar.classList.add(
+            "open",
+            "active",
+            "sidebar-open"
+        );
+
+        if (overlay) {
+            overlay.classList.add("active");
+        }
+
+        document.body.classList.add(
+            "sidebar-is-open"
+        );
+
+        state.sidebarOpen = true;
+
+        emitEvent("sidebar-opened");
+    }
+
+    function closeSidebar() {
+        const sidebar = $(SELECTORS.sidebar);
+        const overlay = $(".sidebar-overlay");
+
+        if (sidebar) {
+            sidebar.classList.remove(
+                "open",
+                "active",
+                "sidebar-open"
+            );
+        }
+
+        if (overlay) {
+            overlay.classList.remove("active");
+        }
+
+        document.body.classList.remove(
+            "sidebar-is-open"
+        );
+
+        state.sidebarOpen = false;
+
+        emitEvent("sidebar-closed");
+    }
+
+    function toggleSidebar() {
+        if (state.sidebarOpen) {
+            closeSidebar();
+        } else {
+            openSidebar();
+        }
+    }
+
+    /* =====================================================
+       7. MOBILE NAVIGATION
+       ===================================================== */
+
+    function initializeMobileNavigation() {
+        const moreButton = $(
+            SELECTORS.mobileMoreButton
+        );
+
+        if (moreButton) {
+            moreButton.addEventListener(
+                "click",
+                toggleMobileMenu
+            );
+        }
+
+        const bottomNavigation = $(
+            SELECTORS.bottomNavigation
+        );
+
+        if (bottomNavigation) {
+            bottomNavigation.addEventListener(
+                "click",
+                function (event) {
+                    const item = event.target.closest(
+                        "[data-page]"
+                    );
+
+                    if (!item) {
+                        return;
+                    }
+
+                    const page = item.dataset.page;
+
+                    if (page) {
+                        navigateTo(page);
+                    }
+                }
+            );
+        }
+    }
+
+    function createMobileMoreMenu() {
+        let menu = $(".mobile-more-menu");
+
+        if (menu) {
+            return menu;
+        }
+
+        menu = createElement(
+            "div",
+            "mobile-more-menu"
+        );
+
+        menu.setAttribute(
+            "aria-label",
+            "More navigation"
+        );
+
+        menu.setAttribute(
+            "aria-hidden",
+            "true"
+        );
+
+        const navigationItems = $$(
+            ".sidebar [data-page]"
+        );
+
+        navigationItems.forEach(function (item) {
+            const page = item.dataset.page;
+
+            if (!page) {
+                return;
+            }
+
+            const link = createElement(
+                "button",
+                "mobile-more-menu-item"
+            );
+
+            link.type = "button";
+            link.dataset.page = page;
+
+            const label =
+                item.textContent.trim() || page;
+
+            link.textContent = label;
+
+            link.addEventListener(
+                "click",
+                function () {
+                    navigateTo(page);
+                }
+            );
+
+            menu.appendChild(link);
+        });
+
+        document.body.appendChild(menu);
+
+        return menu;
+    }
+
+    function openMobileMenu() {
+        const menu = createMobileMoreMenu();
+
+        menu.classList.add("active");
+
+        menu.setAttribute(
+            "aria-hidden",
+            "false"
+        );
+
+        state.mobileMenuOpen = true;
+    }
+
+    function closeMobileMenu() {
+        const menu = $(".mobile-more-menu");
+
+        if (menu) {
+            menu.classList.remove("active");
+
+            menu.setAttribute(
+                "aria-hidden",
+                "true"
+            );
+        }
+
+        state.mobileMenuOpen = false;
+    }
+
+    function toggleMobileMenu() {
+        if (state.mobileMenuOpen) {
+            closeMobileMenu();
+        } else {
+            openMobileMenu();
+        }
+    }
+
+    /* =====================================================
+       8. THEME MANAGEMENT
+       ===================================================== */
+
+    function initializeTheme() {
+        const settings = getSavedSettings();
+
+        const savedTheme =
+            settings.theme ||
+            document.documentElement.dataset.theme ||
+            APP_CONFIG.defaultTheme;
+
+        applyTheme(savedTheme, false);
+
+        $$("[data-theme-option]").forEach(
+            function (button) {
+                button.addEventListener(
+                    "click",
+                    function () {
+                        const theme =
+                            button.dataset.themeOption;
+
+                        setTheme(theme);
+                    }
+                );
+            }
+        );
+
+        $("#theme-toggle, .theme-toggle") &&
+            $("#theme-toggle, .theme-toggle").addEventListener(
+                "click",
+                toggleTheme
+            );
+    }
+
+    function applyTheme(theme, shouldSave = true) {
+        const allowedThemes = [
+            "light",
+            "dark"
+        ];
+
+        const selectedTheme =
+            allowedThemes.includes(theme)
+                ? theme
+                : APP_CONFIG.defaultTheme;
+
+        state.currentTheme = selectedTheme;
+
+        document.documentElement.dataset.theme =
+            selectedTheme;
+
+        document.body.dataset.theme =
+            selectedTheme;
+
+        document.documentElement.classList.toggle(
+            "dark-theme",
+            selectedTheme === "dark"
+        );
+
+        document.body.classList.toggle(
+            "dark-theme",
+            selectedTheme === "dark"
+        );
+
+        const themeColor = $(
+            'meta[name="theme-color"]'
+        );
+
+        if (themeColor) {
+            themeColor.content =
+                selectedTheme === "dark"
+                    ? "#111827"
+                    : "#ffffff";
+        }
+
+        $$("[data-theme-option]").forEach(
+            function (button) {
+                const active =
+                    button.dataset.themeOption ===
+                    selectedTheme;
+
+                button.classList.toggle(
+                    "active",
+                    active
+                );
+
+                button.setAttribute(
+                    "aria-pressed",
+                    String(active)
+                );
+            }
+        );
+
+        if (shouldSave) {
+            saveSetting("theme", selectedTheme);
+        }
+
+        emitEvent("theme-changed", {
+            theme: selectedTheme
+        });
+    }
+
+    function setTheme(theme) {
+        applyTheme(theme, true);
+    }
+
+    function toggleTheme() {
+        const nextTheme =
+            state.currentTheme === "dark"
+                ? "light"
+                : "dark";
+
+        setTheme(nextTheme);
+    }
+
+    /* =====================================================
+       9. GLOBAL SEARCH
+       ===================================================== */
+
+    function initializeSearch() {
+        const searchOverlay = $(
+            SELECTORS.searchOverlay
+        );
+
+        const searchInput = $(
+            SELECTORS.searchInput
+        );
+
+        $$("[data-search-open], #search-button, .search-trigger")
+            .forEach(function (button) {
+                button.addEventListener(
+                    "click",
+                    openSearch
+                );
+            });
+
+        $$("[data-search-close]").forEach(
+            function (button) {
+                button.addEventListener(
+                    "click",
+                    closeSearch
+                );
+            }
+        );
+
+        if (searchOverlay) {
+            searchOverlay.addEventListener(
+                "click",
+                function (event) {
+                    if (
+                        event.target === searchOverlay
+                    ) {
+                        closeSearch();
+                    }
+                }
+            );
+        }
+
+        if (searchInput) {
+            searchInput.addEventListener(
+                "input",
+                function () {
+                    performSearch(
+                        searchInput.value
+                    );
+                }
+            );
+
+            searchInput.addEventListener(
+                "keydown",
+                function (event) {
+                    if (event.key === "Enter") {
+                        handleSearchEnter(
+                            searchInput.value
+                        );
+                    }
+                }
+            );
+        }
+    }
+
+    function openSearch() {
+        const overlay = $(
+            SELECTORS.searchOverlay
+        );
+
+        if (!overlay) {
+            return;
+        }
+
+        overlay.classList.add("active");
+
+        overlay.setAttribute(
+            "aria-hidden",
+            "false"
+        );
+
+        document.body.classList.add(
+            "search-is-open"
+        );
+
+        state.searchOpen = true;
+
+        safeFocus($(SELECTORS.searchInput));
+
+        emitEvent("search-opened");
+    }
+
+    function closeSearch() {
+        const overlay = $(
+            SELECTORS.searchOverlay
+        );
+
+        if (overlay) {
+            overlay.classList.remove("active");
+
+            overlay.setAttribute(
+                "aria-hidden",
+                "true"
+            );
+        }
+
+        document.body.classList.remove(
+            "search-is-open"
+        );
+
+        state.searchOpen = false;
+
+        emitEvent("search-closed");
+    }
+
+    function performSearch(query) {
+        const normalizedQuery = String(
+            query || ""
+        )
+            .trim()
+            .toLowerCase();
+
+        const resultsContainer = $(
+            "#search-results, .search-results"
+        );
+
+        if (!resultsContainer) {
+            return [];
+        }
+
+        resultsContainer.innerHTML = "";
+
+        if (!normalizedQuery) {
+            return [];
+        }
+
+        const searchableElements = $$(
+            "[data-searchable]"
+        );
+
+        const results = searchableElements.filter(
+            function (element) {
+                const text = (
+                    element.dataset.searchable +
+                    " " +
+                    element.textContent
+                ).toLowerCase();
+
+                return text.includes(normalizedQuery);
+            }
+        );
+
+        results.slice(0, 10).forEach(
+            function (element) {
+                const result = createElement(
+                    "button",
+                    "search-result-item"
+                );
+
+                result.type = "button";
+
+                result.textContent =
+                    element.dataset.searchable ||
+                    element.textContent.trim();
+
+                result.addEventListener(
+                    "click",
+                    function () {
+                        const pageElement =
+                            element.closest(
+                                "[id^='page-']"
+                            );
+
+                        if (pageElement) {
+                            navigateTo(
+                                pageElement.id.replace(
+                                    "page-",
+                                    ""
+                                )
+                            );
+                        }
+
+                        closeSearch();
+
+                        element.scrollIntoView({
+                            behavior: "smooth",
+                            block: "center"
+                        });
+                    }
+                );
+
+                resultsContainer.appendChild(result);
+            }
+        );
+
+        if (results.length === 0) {
+            const empty = createElement(
+                "div",
+                "search-empty",
+                "No results found."
+            );
+
+            resultsContainer.appendChild(empty);
+        }
+
+        return results;
+    }
+
+    function handleSearchEnter(query) {
+        const results = performSearch(query);
+
+        if (results.length > 0) {
+            results[0].click();
+        }
+    }
+
+    /* =====================================================
+       10. MODAL MANAGEMENT
+       ===================================================== */
+
+    function initializeModal() {
+        $$("[data-modal-open]").forEach(
+            function (button) {
+                button.addEventListener(
+                    "click",
+                    function () {
+                        openModal(
+                            button.dataset.modalOpen
+                        );
+                    }
+                );
+            }
+        );
+
+        $$("[data-modal-close]").forEach(
+            function (button) {
+                button.addEventListener(
+                    "click",
+                    closeModal
+                );
+            }
+        );
+
+        const modal = $(
+            SELECTORS.modal
+        );
+
+        if (modal) {
+            modal.addEventListener(
+                "click",
+                function (event) {
+                    if (event.target === modal) {
+                        closeModal();
+                    }
+                }
+            );
+        }
+    }
+
+    function openModal(modalId) {
+        let modal = modalId
+            ? $("#" + CSS.escape(modalId))
+            : $(SELECTORS.modal);
+
+        if (!modal) {
+            return false;
+        }
+
+        modal.classList.add("active", "open");
+
+        modal.setAttribute(
+            "aria-hidden",
+            "false"
+        );
+
+        document.body.classList.add(
+            "modal-is-open"
+        );
+
+        state.modalOpen = true;
+
+        emitEvent("modal-opened", {
+            modalId: modal.id || null
+        });
+
+        return true;
+    }
+
+    function closeModal() {
+        const modal = $(SELECTORS.modal);
+
+        if (modal) {
+            modal.classList.remove(
+                "active",
+                "open"
+            );
+
+            modal.setAttribute(
+                "aria-hidden",
+                "true"
+            );
+        }
+
+        $$(".modal.active, .modal.open").forEach(
+            function (element) {
+                element.classList.remove(
+                    "active",
+                    "open"
+                );
+
+                element.setAttribute(
+                    "aria-hidden",
+                    "true"
+                );
+            }
+        );
+
+        document.body.classList.remove(
+            "modal-is-open"
+        );
+
+        state.modalOpen = false;
+
+        emitEvent("modal-closed");
+    }
+
+    /* =====================================================
+       11. TOAST NOTIFICATIONS
+       ===================================================== */
+
+    function getToastContainer() {
+        let container = $(
+            SELECTORS.toastContainer
+        );
+
+        if (!container) {
+            container = createElement(
+                "div",
+                "toast-container"
+            );
+
+            container.id = "toast-container";
+
+            container.setAttribute(
+                "aria-live",
+                "polite"
+            );
+
+            container.setAttribute(
+                "aria-atomic",
+                "true"
+            );
+
+            document.body.appendChild(container);
+        }
+
+        return container;
+    }
+
+    function showToast(
+        message,
+        type = "success",
+        duration = 3000
+    ) {
+        const container = getToastContainer();
+
+        const allowedTypes = [
+            "success",
+            "error",
+            "warning",
+            "info"
+        ];
+
+        const toastType = allowedTypes.includes(type)
+            ? type
+            : "info";
+
+        const toast = createElement(
+            "div",
+            "toast toast-" + toastType
+        );
+
+        toast.setAttribute(
+            "role",
+            "status"
+        );
+
+        const content = createElement(
+            "span",
+            "toast-message",
+            String(message)
+        );
+
+        const closeButton = createElement(
+            "button",
+            "toast-close",
+            "×"
+        );
+
+        closeButton.type = "button";
+
+        closeButton.setAttribute(
+            "aria-label",
+            "Dismiss notification"
+        );
+
+        closeButton.addEventListener(
+            "click",
+            function () {
+                removeToast(toast);
+            }
+        );
+
+        toast.appendChild(content);
+        toast.appendChild(closeButton);
+
+        container.appendChild(toast);
+
+        requestAnimationFrame(function () {
+            toast.classList.add("show");
+        });
+
+        const timeout = Math.max(
+            1000,
+            Number(duration) || 3000
+        );
+
+        const timer = window.setTimeout(
+            function () {
+                removeToast(toast);
+            },
+            timeout
+        );
+
+        toast.dataset.timeout = String(timer);
+
+        return toast;
+    }
+
+    function removeToast(toast) {
+        if (!elementExists(toast)) {
+            return;
+        }
+
+        const timer = Number(
+            toast.dataset.timeout
+        );
+
+        if (timer) {
+            clearTimeout(timer);
+        }
+
+        toast.classList.remove("show");
+
+        window.setTimeout(
+            function () {
+                toast.remove();
+            },
+            250
+        );
+    }
+
+    /* =====================================================
+       12. CONFIRMATION DIALOG
+       ===================================================== */
+
+    function confirmAction(options = {}) {
+        return new Promise(function (resolve) {
+            const title =
+                options.title || "Are you sure?";
+
+            const message =
+                options.message ||
+                "Do you want to continue?";
+
+            const confirmText =
+                options.confirmText || "Confirm";
+
+            const cancelText =
+                options.cancelText || "Cancel";
+
+            const overlay = createElement(
+                "div",
+                "confirmation-overlay"
+            );
+
+            const dialog = createElement(
+                "div",
+                "confirmation-dialog"
+            );
+
+            const heading = createElement(
+                "h3",
+                "confirmation-title",
+                title
+            );
+
+            const description = createElement(
+                "p",
+                "confirmation-message",
+                message
+            );
+
+            const actions = createElement(
+                "div",
+                "confirmation-actions"
+            );
+
+            const cancelButton = createElement(
+                "button",
+                "btn btn-secondary",
+                cancelText
+            );
+
+            const confirmButton = createElement(
+                "button",
+                "btn btn-primary",
+                confirmText
+            );
+
+            cancelButton.type = "button";
+            confirmButton.type = "button";
+
+            actions.appendChild(cancelButton);
+            actions.appendChild(confirmButton);
+
+            dialog.appendChild(heading);
+            dialog.appendChild(description);
+            dialog.appendChild(actions);
+
+            overlay.appendChild(dialog);
+
+            document.body.appendChild(overlay);
+
+            function finish(result) {
+                overlay.remove();
+
+                document.removeEventListener(
+                    "keydown",
+                    onKeyDown
+                );
+
+                resolve(result);
+            }
+
+            function onKeyDown(event) {
+                if (event.key === "Escape") {
+                    finish(false);
+                }
+            }
+
+            cancelButton.addEventListener(
+                "click",
+                function () {
+                    finish(false);
+                }
+            );
+
+            confirmButton.addEventListener(
+                "click",
+                function () {
+                    finish(true);
+                }
+            );
+
+            overlay.addEventListener(
+                "click",
+                function (event) {
+                    if (event.target === overlay) {
+                        finish(false);
+                    }
+                }
+            );
+
+            document.addEventListener(
+                "keydown",
+                onKeyDown
+            );
+
+            safeFocus(confirmButton);
+        });
+    }
+
+    /* =====================================================
+       13. KEYBOARD SHORTCUTS
+       ===================================================== */
+
+    function initializeKeyboardShortcuts() {
+        document.addEventListener(
+            "keydown",
+            function (event) {
+                const target = event.target;
+
+                const isTyping =
+                    target instanceof HTMLInputElement ||
+                    target instanceof HTMLTextAreaElement ||
+                    target?.isContentEditable;
+
+                /* Escape */
+
+                if (event.key === "Escape") {
+                    closeSearch();
+                    closeModal();
+                    closeSidebar();
+                    closeMobileMenu();
+
+                    return;
+                }
+
+                /* Ctrl / Cmd + K = Search */
+
+                if (
+                    (event.ctrlKey || event.metaKey) &&
+                    event.key.toLowerCase() === "k"
+                ) {
+                    event.preventDefault();
+
+                    openSearch();
+
+                    return;
+                }
+
+                /* Ctrl / Cmd + Shift + D = Theme */
+
+                if (
+                    (event.ctrlKey || event.metaKey) &&
+                    event.shiftKey &&
+                    event.key.toLowerCase() === "d"
+                ) {
+                    event.preventDefault();
+
+                    toggleTheme();
+
+                    return;
+                }
+
+                if (isTyping) {
+                    return;
+                }
+
+                /* Navigation shortcuts */
+
+                const shortcuts = {
+                    "1": "dashboard",
+                    "2": "subjects",
+                    "3": "timer",
+                    "4": "tasks"
+                };
+
+                if (shortcuts[event.key]) {
+                    navigateTo(shortcuts[event.key]);
+                }
+            }
+        );
+    }
+
+    /* =====================================================
+       14. GLOBAL EVENTS
+       ===================================================== */
+
+    function initializeGlobalEvents() {
+        window.addEventListener(
+            "online",
+            function () {
+                showToast(
+                    "You are back online.",
+                    "success"
+                );
+            }
+        );
+
+        window.addEventListener(
+            "offline",
+            function () {
+                showToast(
+                    "You are currently offline.",
+                    "warning"
+                );
+            }
+        );
+
+        window.addEventListener(
+            "storage",
+            function (event) {
+                if (
+                    event.key ===
+                    "focusly_database"
+                ) {
+                    emitEvent(
+                        "external-storage-change",
+                        {
+                            key: event.key
+                        }
+                    );
+                }
+            }
+        );
+
+        document.addEventListener(
+            "click",
+            function (event) {
+                const actionButton = event.target.closest(
+                    "[data-action]"
+                );
+
+                if (!actionButton) {
+                    return;
+                }
+
+                const action =
+                    actionButton.dataset.action;
+
+                handleGlobalAction(action, actionButton);
+            }
+        );
+
+        document.addEventListener(
+            "focusly:storage-updated",
+            function (event) {
+                emitEvent("data-updated", {
+                    ...event.detail
+                });
+            }
+        );
+    }
+
+    function handleGlobalAction(action, element) {
+        switch (action) {
+            case "go-dashboard":
+                navigateTo("dashboard");
+                break;
+
+            case "go-subjects":
+                navigateTo("subjects");
+                break;
+
+            case "go-timer":
+                navigateTo("timer");
+                break;
+
+            case "go-tasks":
+                navigateTo("tasks");
+                break;
+
+            case "open-search":
+                openSearch();
+                break;
+
+            case "toggle-theme":
+                toggleTheme();
+                break;
+
+            case "toggle-sidebar":
+                toggleSidebar();
+                break;
+
+            case "close-modal":
+                closeModal();
+                break;
+
+            default:
+                emitEvent("action-requested", {
+                    action,
+                    element
+                });
+        }
+    }
+
+    /* =====================================================
+       15. PAGE TITLE MANAGEMENT
+       ===================================================== */
+
+    function setPageTitle(title) {
+        if (!title) {
+            return;
+        }
+
+        document.title =
+            title + " | " + APP_CONFIG.name;
+
+        const titleElement = $(
+            "#current-page-title, .current-page-title"
+        );
+
+        if (titleElement) {
+            titleElement.textContent = title;
+        }
+    }
+
+    /* =====================================================
+       16. APP VISIBILITY EVENTS
+       ===================================================== */
+
+    document.addEventListener(
+        "visibilitychange",
+        function () {
+            emitEvent(
+                document.hidden
+                    ? "app-hidden"
+                    : "app-visible"
+            );
+        }
+    );
+
+    /* =====================================================
+       17. PUBLIC APPLICATION API
+       ===================================================== */
+
+    const FocuslyApp = {
+        version: APP_CONFIG.version,
+
+        initialize: initializeApplication,
+
+        navigateTo,
+
+        getCurrentPage: function () {
+            return state.currentPage;
+        },
+
+        getPreviousPage: function () {
+            return state.previousPage;
+        },
+
+        openSidebar,
+        closeSidebar,
+        toggleSidebar,
+
+        openMobileMenu,
+        closeMobileMenu,
+
+        setTheme,
+        toggleTheme,
+
+        openSearch,
+        closeSearch,
+        performSearch,
+
+        openModal,
+        closeModal,
+
+        showToast,
+        confirmAction,
+
+        setPageTitle,
+
+        getState: function () {
+            return {
+                ...state
+            };
+        },
+
+        emitEvent
+    };
+
+    window.FocuslyApp = FocuslyApp;
+
+    /* =====================================================
+       18. START APPLICATION
+       ===================================================== */
+
+    if (document.readyState === "loading") {
+        document.addEventListener(
+            "DOMContentLoaded",
+            initializeApplication,
+            {
+                once: true
+            }
+        );
+    } else {
+        initializeApplication();
+    }
+
+})(window, document);
