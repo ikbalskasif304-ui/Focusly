@@ -157,23 +157,6 @@
        4. APPLICATION INITIALIZATION
        ===================================================== */
 
-    function hideApplicationLoader() {
-        const loader = $("#app-loader");
-
-        if (!loader) {
-            return;
-        }
-
-        loader.classList.add("hidden");
-        loader.setAttribute("aria-hidden", "true");
-
-        window.setTimeout(function () {
-            if (loader.parentNode) {
-                loader.remove();
-            }
-        }, 450);
-    }
-
     function initializeApplication() {
         if (state.initialized) {
             return;
@@ -183,31 +166,41 @@
             "[Focusly] Initializing application..."
         );
 
-        initializeStorage();
-        initializeTheme();
-        initializeNavigation();
-        initializeSidebar();
-        initializeMobileNavigation();
-        initializeSearch();
-        initializeModal();
-        initializeKeyboardShortcuts();
-        initializeGlobalEvents();
-        initializeCurrentPage();
-        hideApplicationLoader();
+        const initializers = [
+            ["storage", initializeStorage],
+            ["theme", initializeTheme],
+            ["navigation", initializeNavigation],
+            ["sidebar", initializeSidebar],
+            ["mobile navigation", initializeMobileNavigation],
+            ["search", initializeSearch],
+            ["modal", initializeModal],
+            ["keyboard shortcuts", initializeKeyboardShortcuts],
+            ["global events", initializeGlobalEvents],
+            ["current page", initializeCurrentPage]
+        ];
+
+        initializers.forEach(function ([label, initializer]) {
+            try {
+                initializer();
+            } catch (error) {
+                console.error(
+                    "[Focusly] Could not initialize " + label + ":",
+                    error
+                );
+            }
+        });
 
         state.initialized = true;
-
-        document.documentElement.classList.add(
-            "app-ready"
-        );
+        document.documentElement.classList.add("app-ready");
 
         emitEvent("ready", {
             version: APP_CONFIG.version
         });
 
-        console.info(
-            "[Focusly] Application initialized."
-        );
+        // The loader must never remain above the application indefinitely.
+        window.setTimeout(hideApplicationLoader, 180);
+
+        console.info("[Focusly] Application initialized.");
     }
 
     function initializeStorage() {
@@ -242,20 +235,21 @@
        ===================================================== */
 
     function getPageElement(pageName) {
-        if (!pageName) {
+        const normalized = normalizePageName(pageName);
+
+        if (!normalized) {
             return null;
         }
 
-        const escapedName = (window.CSS && typeof window.CSS.escape === "function")
-            ? window.CSS.escape(pageName)
-            : pageName.replace(/[^a-zA-Z0-9_-]/g, "\\$&");
-
+        // The HTML uses page-<name> IDs. The alternate lookup keeps
+        // compatibility with any older saved/custom markup.
         return (
-            $("#" + escapedName + "-page") ||
-            $('[data-section="' + pageName + '"]') ||
-            $('[data-page-content="' + pageName + '"]') ||
-            $('.page[data-page="' + pageName + '"]') ||
-            $('.app-page[data-page="' + pageName + '"]')
+            document.getElementById("page-" + normalized) ||
+            document.getElementById(normalized + "-page") ||
+            $('[data-section="' + normalized + '"]') ||
+            $('[data-page-content="' + normalized + '"]') ||
+            $('.page[data-page="' + normalized + '"]') ||
+            $('.app-page[data-page="' + normalized + '"]')
         );
     }
 
@@ -266,17 +260,15 @@
             elements.add(element);
         });
 
-        $$("[id$='-page']").forEach(function (element) {
-            if (element.matches("section, .page, .app-page, .page-section")) {
-                elements.add(element);
-            }
-        });
-
-        $$(".app-page").forEach(function (element) {
+        $$("[data-section]").forEach(function (element) {
             elements.add(element);
         });
 
         $$("[data-page-content]").forEach(function (element) {
+            elements.add(element);
+        });
+
+        $$(".page[id^='page-'], .app-page").forEach(function (element) {
             elements.add(element);
         });
 
@@ -286,7 +278,9 @@
     function normalizePageName(pageName) {
         return String(pageName || "")
             .trim()
+            .replace(/^#/, "")
             .replace(/^page-/, "")
+            .replace(/-page$/, "")
             .toLowerCase();
     }
 
@@ -300,75 +294,44 @@
         const targetElement = getPageElement(targetPage);
 
         if (!targetElement) {
-            console.warn(
-                "[Focusly] Page not found:",
-                targetPage
-            );
-
-            showToast(
-                "This page is not available yet.",
-                "warning"
-            );
-
+            console.warn("[Focusly] Page not found:", targetPage);
+            showToast("This page is not available yet.", "warning");
             return false;
         }
 
         const previousPage = state.currentPage;
+        const pageChanged = previousPage !== targetPage;
 
-        state.previousPage = previousPage;
-        state.currentPage = targetPage;
+        if (pageChanged) {
+            state.previousPage = previousPage;
+            state.currentPage = targetPage;
+        }
 
-        /* Hide all registered pages */
-
+        // Always normalize visibility, even when the requested page is
+        // already the current page (important during first-load startup).
         getAllPageElements().forEach(function (page) {
-            page.classList.remove(
-                "active",
-                "is-active",
-                "page-active"
-            );
-
-            page.setAttribute("aria-hidden", "true");
-
-            page.hidden = true;
+            const isTarget = page === targetElement;
+            page.classList.toggle("active", isTarget);
+            page.classList.toggle("is-active", isTarget);
+            page.classList.toggle("page-active", isTarget);
+            page.hidden = !isTarget;
+            page.setAttribute("aria-hidden", String(!isTarget));
         });
-
-        /* Show selected page */
-
-        targetElement.hidden = false;
-
-        targetElement.classList.add(
-            "active",
-            "is-active"
-        );
-
-        targetElement.setAttribute(
-            "aria-hidden",
-            "false"
-        );
-
-        /* Update navigation states */
 
         updateNavigationState(targetPage);
 
-        /* Update URL without page reload */
-
         if (options.updateHistory !== false) {
-            try {
-                const url = new URL(window.location.href);
-
-                url.hash = targetPage;
-
-                window.history.replaceState(
-                    {
-                        page: targetPage
-                    },
-                    "",
-                    url
-                );
-            } catch (error) {
-                console.warn(
-                    "[Focusly] Could not update URL."
-                );
+            const nextHash = "#" + targetPage;
+            if (window.location.hash !== nextHash) {
+                try {
+                    if (options.replaceHistory) {
+                        window.history.replaceState({ page: targetPage }, "", nextHash);
+                    } else {
+                        window.history.pushState({ page: targetPage }, "", nextHash);
+                    }
+                } catch (error) {
+                    window.location.hash = targetPage;
+                }
             }
         }
 
@@ -378,112 +341,103 @@
 
         window.scrollTo({
             top: 0,
-            behavior: "instant"
+            behavior: "auto"
         });
 
-        emitEvent("page-changed", {
-            page: targetPage,
-            previousPage
-        });
+        if (pageChanged) {
+            emitEvent("page-changed", {
+                page: targetPage,
+                previousPage
+            });
+        }
 
         return true;
     }
 
     function updateNavigationState(pageName) {
         $$(SELECTORS.navigation).forEach(function (item) {
-            const itemPage = normalizePageName(
-                item.dataset.page
-            );
-
+            const itemPage = normalizePageName(item.dataset.page);
             const isActive = itemPage === pageName;
 
-            item.classList.toggle(
-                "active",
-                isActive
-            );
-
-            item.classList.toggle(
-                "is-active",
-                isActive
-            );
+            item.classList.toggle("active", isActive);
+            item.classList.toggle("is-active", isActive);
 
             if (isActive) {
-                item.setAttribute(
-                    "aria-current",
-                    "page"
-                );
+                item.setAttribute("aria-current", "page");
             } else {
-                item.removeAttribute(
-                    "aria-current"
-                );
+                item.removeAttribute("aria-current");
             }
         });
 
         $$(".mobile-nav-item").forEach(function (item) {
-            const itemPage = normalizePageName(
-                item.dataset.page
-            );
-
             item.classList.toggle(
                 "active",
-                itemPage === pageName
+                normalizePageName(item.dataset.page) === pageName
             );
         });
     }
 
     function initializeNavigation() {
-        document.addEventListener(
-            "click",
-            function (event) {
-                const navigationItem = event.target.closest(
-                    SELECTORS.navigation
-                );
+        document.addEventListener("click", function (event) {
+            const navigationItem = event.target.closest(SELECTORS.navigation);
 
-                if (!navigationItem) {
-                    return;
-                }
-
-                const pageName =
-                    navigationItem.dataset.page;
-
-                if (!pageName) {
-                    return;
-                }
-
-                event.preventDefault();
-
-                navigateTo(pageName);
+            if (!navigationItem) {
+                return;
             }
-        );
 
-        const initialHash = window.location.hash
-            .replace("#", "")
-            .trim();
+            const pageName = navigationItem.dataset.page;
+            if (!pageName || !getPageElement(pageName)) {
+                return;
+            }
 
-        if (
-            initialHash &&
-            getPageElement(initialHash)
-        ) {
-            state.currentPage = initialHash;
-        }
+            event.preventDefault();
+            navigateTo(pageName);
+        });
+
+        window.addEventListener("popstate", function () {
+            const pageFromUrl = normalizePageName(window.location.hash);
+            navigateTo(
+                getPageElement(pageFromUrl) ? pageFromUrl : APP_CONFIG.defaultPage,
+                { updateHistory: false }
+            );
+        });
+
+        window.addEventListener("hashchange", function () {
+            const pageFromUrl = normalizePageName(window.location.hash);
+            if (pageFromUrl && getPageElement(pageFromUrl)) {
+                navigateTo(pageFromUrl, { updateHistory: false });
+            }
+        });
     }
 
     function initializeCurrentPage() {
-        const initialPage = getPageElement(
-            state.currentPage
-        );
+        const requestedPage = normalizePageName(window.location.hash);
+        const initialPage = getPageElement(requestedPage) ? requestedPage : APP_CONFIG.defaultPage;
 
-        if (initialPage) {
-            navigateTo(state.currentPage, {
-                updateHistory: false
-            });
+        // Force the first render; state.currentPage starts as "dashboard",
+        // so the previous same-page shortcut used to skip page activation.
+        state.currentPage = null;
+        navigateTo(initialPage, {
+            updateHistory: true,
+            replaceHistory: true
+        });
+    }
 
+    function hideApplicationLoader() {
+        const loader = document.getElementById("app-loader");
+
+        if (!loader) {
             return;
         }
 
-        navigateTo(APP_CONFIG.defaultPage, {
-            updateHistory: false
-        });
+        loader.classList.add("hidden");
+        loader.setAttribute("aria-hidden", "true");
+
+        window.setTimeout(function () {
+            if (loader.parentNode) {
+                loader.remove();
+            }
+        }, 500);
     }
 
     /* =====================================================
@@ -1019,18 +973,14 @@
                 result.addEventListener(
                     "click",
                     function () {
-                        const pageElement =
-                            element.closest(
-                                "[id^='page-']"
-                            );
+                        const pageElement = element.closest(
+                            ".page-section, [data-section], [id^='page-']"
+                        );
 
                         if (pageElement) {
-                            navigateTo(
-                                pageElement.id.replace(
-                                    "page-",
-                                    ""
-                                )
-                            );
+                            const pageName = pageElement.dataset.section ||
+                                pageElement.id.replace(/^page-/, "");
+                            navigateTo(pageName);
                         }
 
                         closeSearch();
@@ -1710,6 +1660,16 @@
     /* =====================================================
        18. START APPLICATION
        ===================================================== */
+
+    // Emergency fallback: never leave the loading overlay blocking the UI.
+    const loaderFallbackTimer = window.setTimeout(function () {
+        hideApplicationLoader();
+    }, 7000);
+
+    window.addEventListener("load", function () {
+        window.clearTimeout(loaderFallbackTimer);
+        window.setTimeout(hideApplicationLoader, 250);
+    }, { once: true });
 
     if (document.readyState === "loading") {
         document.addEventListener(
