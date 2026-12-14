@@ -635,4 +635,547 @@
                     border-radius: 18px;
                     background: linear-gradient(125deg, #5146e5, #796be9);
                     color: #fff;
-                    position: relative
+                    position: relative;
+                }
+
+                .ach-hero-content {
+                    position: relative;
+                    z-index: 1;
+                }
+
+                .ach-hero .ach-eyebrow {
+                    color: #ddd9ff;
+                }
+
+                .ach-hero h3 {
+                    margin: 0 0 9px;
+                    font-size: clamp(19px, 3vw, 26px);
+                }
+
+                .ach-hero p {
+                    margin: 0;
+                    color: #e8e5ff;
+                    font-size: 12px;
+                    line-height: 1.5;
+                }
+
+                .ach-hero-stats {
+                    display: flex;
+                    flex-wrap: wrap;
+                    gap: 28px;
+                    margin-top: 23px;
+                }
+
+                .ach-hero-stats div {
+                    display: flex;
+                    flex-direction: column;
+                    gap: 4px;
+                }
+
+                .ach-hero-stats strong {
+                    font-size: 23px;
+                }
+
+                .ach-hero-stats span {
+                    color: #e1deff;
+                    font-size: 10px;
+                }
+
+                .ach-trophy {
+                    flex-shrink: 0;
+                    display: grid;
+                    place-items: center;
+                    width: 125px;
+                    height: 125px;
+                    border: 1px solid rgba(255,255,255,.2);
+                    border-radius: 50%;
+                    background: rgba(255,255,255,.12);
+                    font-size: 65px;
+                }
+
+                .ach-progress-panel {
+                    padding: 18px;
+                    margin-bottom: 26px;
+                    border: 1px solid var(--border-color, #e7e9f1);
+                    border-radius: 14px;
+                    background: var(--card-bg, var(--surface, #fff));
+                }
+
+                .ach-progress-heading {
+                    display: flex;
+                    justify-content: space-between;
+                    align-items: center;
+                    gap: 12px;
+                    margin-bottom: 13px;
+                }
+
+                .ach-progress-heading div {
+                    display: flex;
+                    flex-direction: column;
+                    gap: 5px;
+                }
+
+                .ach-progress-heading strong {
+                    font-size: 13px;
+                }
+
+                .ach-progress-heading span {
+                    color: var(--text-muted, #8490a3);
+                    font-size: 10px;
+                }
+
+                #ach-progress-percent {
+                    color: #6558df;
+                    font-size: 19px;
+                }
+
+                .ach-progress-track {
+                    height: 9px;
+                    overflow: hidden;
+                    border-radius: 20px;
+                    background: var(--bg-secondary, #eceef5);
+                }
+
+                #ach-progress-fill {
+                    width: 0;
+                    height: 100%;
+                    border-radius: inherit;
+                    background: linear-gradient(90deg, #5146e5, #27b7a5);
+                    transition: width .4s ease;
+                }
+
+                .ach-section-heading {
+                    margin-bottom: 15px;
+                }
+
+                .ach-section-heading h3 {
+                    margin: 0;
+                    font-size: 17px;
+                }
+
+                .ach-filters {
+                    display: flex;
+                    flex-wrap: wrap;
+                    gap: 8px;
+                    margin-bottom: 17px;
+                }
+
+                .ach-filters button {
+                    padding: 8px 12px;
+                    border: 1px solid var(--border-color, #e7e9f1);
+                    border-radius: 20px;
+                    background: var(--card-bg, var(--surface, #fff));
+                    color: var(--text-muted, #8490a3);
+                    font-size: 10px;
+                    cursor: pointer;
+                }
+
+                .ach-filters button.active {
+                    color: #fff;
+                    border-color: #5146e5;
+                    background: #5146e5;
+                }
+
+                .ach-badge-grid {
+                    display: grid;
+                    grid-template-columns: repeat(4, minmax(0, 1fr));
+                    gap: 13px;
+                }
+
+                .ach-badge-card {
+                    min-width: 0;
+                    padding: 18px 12px;
+                    border: 1px solid var(--border-color, #e7e9f1);
+                    border-radius: 14px;
+                    background: var(--card-bg, var(--surface, #fff));
+                    text-align: center;
+                    transition: transform .2s ease, box-shadow .2s ease;
+                }
+
+                .ach-badge-card:hover {
+                    transform: translateY(-3px);
+                    box-shadow: 0 8px 22px rgba(40, 45, 80, .08);
+                }
+
+                .ach-badge-card.locked {
+                    opacity: .68;
+                }
+
+                .ach-badge-icon {
+                    display: grid;
+                    place-items: center;
+                    width: 65px;
+                    height: 65px;
+                    margin: 0 auto 12px;
+                    border-radius: 50%;
+                    background: var(--bg-secondary, #f0f1f7);
+                    font-size: 30px;
+                }
+
+                .ach-badge-card.unlocked .ach-badge-icon {
+                    background: #f0edff;
+                }
+
+                .ach-badge-card h4 {
+                    margin: 0 0 7px;
+                    font-size: 12px;
+                    overflow-wrap: anywhere;
+                }
+
+                .ach-badge-card p {
+                    min-height: 34px;
+                    margin: 0 0 11px;
+                    color: var(--text-muted, #8490a3);
+                    font-size: 10px;
+                    line-height: 1.5;
+                }
+
+                .ach-badge-status {
+                    display: inline-block;
+                    padding: 6px 9px;
+                    border-radius: 20px;
+                    background: var(--bg-secondary, #f0f1f7);
+                    color: var(--text-muted, #8490a3);
+                    font-size: 9px;
+                    font-weight: 700;
+                }
+
+                .ach-badge-card.unlocked .ach-badge-status {
+                    background: #e6f7f0;
+                    color: #16875c;
+                }
+
+                .ach-badge-points {
+                    display: block;
+                    margin-top: 10px;
+                    color: #6558df;
+                    font-size: 10px;
+                    font-weight: 700;
+                }
+
+                .ach-recent-heading {
+                    margin-top: 30px;
+                }
+
+                .ach-recent-list {
+                    display: grid;
+                    gap: 9px;
+                }
+
+                .ach-recent-item {
+                    display: flex;
+                    align-items: center;
+                    gap: 12px;
+                    padding: 12px;
+                    border: 1px solid var(--border-color, #e7e9f1);
+                    border-radius: 12px;
+                    background: var(--card-bg, var(--surface, #fff));
+                }
+
+                .ach-recent-icon {
+                    display: grid;
+                    place-items: center;
+                    width: 43px;
+                    height: 43px;
+                    flex-shrink: 0;
+                    border-radius: 12px;
+                    background: var(--bg-secondary, #f0f1f7);
+                    font-size: 21px;
+                }
+
+                .ach-recent-item strong {
+                    display: block;
+                    margin-bottom: 4px;
+                    font-size: 12px;
+                }
+
+                .ach-recent-item span {
+                    color: var(--text-muted, #8490a3);
+                    font-size: 10px;
+                }
+
+                .ach-footer {
+                    padding: 20px 10px;
+                    color: var(--text-muted, #8490a3);
+                    font-size: 10px;
+                    text-align: center;
+                }
+
+                .ach-empty {
+                    padding: 25px;
+                    border: 1px dashed var(--border-color, #e7e9f1);
+                    border-radius: 12px;
+                    color: var(--text-muted, #8490a3);
+                    text-align: center;
+                    font-size: 12px;
+                }
+
+                @media (max-width: 900px) {
+                    .ach-badge-grid {
+                        grid-template-columns: repeat(3, minmax(0, 1fr));
+                    }
+                }
+
+                @media (max-width: 600px) {
+                    .ach-hero {
+                        padding: 19px;
+                    }
+
+                    .ach-trophy {
+                        width: 80px;
+                        height: 80px;
+                        font-size: 42px;
+                    }
+
+                    .ach-hero-stats {
+                        gap: 17px;
+                    }
+
+                    .ach-hero-stats strong {
+                        font-size: 19px;
+                    }
+
+                    .ach-badge-grid {
+                        grid-template-columns: repeat(2, minmax(0, 1fr));
+                        gap: 9px;
+                    }
+
+                    .ach-badge-card {
+                        padding: 15px 9px;
+                    }
+                }
+
+                @media (max-width: 360px) {
+                    .ach-trophy {
+                        display: none;
+                    }
+
+                    .ach-hero-stats {
+                        gap: 14px;
+                    }
+                }
+
+                @media (prefers-reduced-motion: reduce) {
+                    .ach-badge-card,
+                    #ach-progress-fill {
+                        transition: none;
+                    }
+                }
+            `;
+
+            document.head.appendChild(style);
+        },
+
+        bindEvents() {
+            const container = document.getElementById(
+                "achievements-container"
+            );
+
+            if (!container || container.dataset.eventsBound === "true") {
+                return;
+            }
+
+            container.dataset.eventsBound = "true";
+
+            container.addEventListener("click", event => {
+                const button = event.target.closest("[data-filter]");
+
+                if (!button) return;
+
+                container.querySelectorAll("[data-filter]")
+                    .forEach(item => {
+                        item.classList.toggle("active", item === button);
+                    });
+
+                this.renderBadges(button.dataset.filter);
+            });
+        },
+
+        renderStats() {
+            document.getElementById("ach-unlocked").textContent =
+                this.getUnlockedCount();
+
+            document.getElementById("ach-total").textContent =
+                this.definitions.length;
+
+            document.getElementById("ach-points").textContent =
+                this.getTotalPoints();
+
+            const percentage = this.getCompletionPercentage();
+
+            document.getElementById("ach-progress-percent").textContent =
+                `${percentage}%`;
+
+            document.getElementById("ach-progress-fill").style.width =
+                `${percentage}%`;
+        },
+
+        renderBadges(filter = "all") {
+            const container = document.getElementById("ach-badge-grid");
+
+            let items = this.definitions;
+
+            if (filter === "unlocked") {
+                items = items.filter(item => this.isUnlocked(item.id));
+            } else if (filter === "locked") {
+                items = items.filter(item => !this.isUnlocked(item.id));
+            } else if (filter !== "all") {
+                items = items.filter(item => item.category === filter);
+            }
+
+            if (!items.length) {
+                container.innerHTML = `
+                    <div class="ach-empty">
+                        No achievements found in this category.
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = items.map(item => {
+                const unlocked = this.isUnlocked(item.id);
+                const progress = Math.min(
+                    this.getProgress(item),
+                    item.target
+                );
+
+                const progressText = item.type === "studyTime"
+                    ? `${this.formatTime(progress)} / ${this.formatTime(item.target)}`
+                    : `${progress} / ${item.target}`;
+
+                return `
+                    <article class="ach-badge-card ${unlocked ? "unlocked" : "locked"}">
+
+                        <div class="ach-badge-icon">
+                            ${unlocked ? item.icon : "🔒"}
+                        </div>
+
+                        <h4>${this.escapeHTML(item.title)}</h4>
+
+                        <p>${this.escapeHTML(item.description)}</p>
+
+                        <span class="ach-badge-status">
+                            ${unlocked ? "✓ Unlocked" : "Locked"}
+                        </span>
+
+                        <span class="ach-badge-points">
+                            ${unlocked ? "Earned" : progressText}
+                            · ${item.points} Points
+                        </span>
+
+                    </article>
+                `;
+            }).join("");
+        },
+
+        formatTime(seconds) {
+            const hours = Math.floor(seconds / 3600);
+            const minutes = Math.floor((seconds % 3600) / 60);
+
+            if (hours) return `${hours}h ${minutes}m`;
+
+            return `${minutes}m`;
+        },
+
+        renderRecent() {
+            const container = document.getElementById("ach-recent-list");
+
+            const recent = this.achievements
+                .filter(item => item.unlocked)
+                .sort((a, b) => {
+                    return new Date(b.unlockedAt) - new Date(a.unlockedAt);
+                })
+                .slice(0, 5);
+
+            if (!recent.length) {
+                container.innerHTML = `
+                    <div class="ach-empty">
+                        Your unlocked achievements will appear here.
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = recent.map(record => {
+                const definition = this.definitions.find(
+                    item => item.id === record.id
+                );
+
+                if (!definition) return "";
+
+                const date = new Date(record.unlockedAt);
+
+                const dateText = Number.isNaN(date.getTime())
+                    ? "Recently unlocked"
+                    : date.toLocaleDateString(undefined, {
+                        day: "numeric",
+                        month: "short",
+                        year: "numeric"
+                    });
+
+                return `
+                    <div class="ach-recent-item">
+                        <div class="ach-recent-icon">
+                            ${definition.icon}
+                        </div>
+
+                        <div>
+                            <strong>${this.escapeHTML(definition.title)}</strong>
+                            <span>Unlocked on ${dateText}</span>
+                        </div>
+                    </div>
+                `;
+            }).join("");
+        },
+
+        render() {
+            this.renderStats();
+            this.renderBadges();
+            this.renderRecent();
+        },
+
+        refresh() {
+            this.loadData();
+            this.checkAchievements();
+            this.render();
+        }
+    };
+
+    window.FocuslyAchievements = FocuslyAchievements;
+
+    function initializeAchievements() {
+        if (FocuslyAchievements.init()) return;
+
+        let attempts = 0;
+
+        const retry = setInterval(() => {
+            attempts++;
+
+            if (
+                FocuslyAchievements.init() ||
+                attempts >= 10
+            ) {
+                clearInterval(retry);
+            }
+        }, 300);
+    }
+
+    if (document.readyState === "loading") {
+        document.addEventListener(
+            "DOMContentLoaded",
+            initializeAchievements
+        );
+    } else {
+        initializeAchievements();
+    }
+
+    document.addEventListener("focusly:page-changed", event => {
+        if (
+            event.detail &&
+            event.detail.page === "achievements"
+        ) {
+            FocuslyAchievements.refresh();
+        }
+    });
+
+})();
