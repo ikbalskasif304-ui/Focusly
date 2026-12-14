@@ -51,6 +51,8 @@
         notifications: "notifications",
         library: "library",
         goals: "goals",
+        studySchedule: "study_schedule",
+        distractions: "distractions",
         analytics: "analytics",
         metadata: "metadata"
     };
@@ -106,6 +108,8 @@
         notifications: [],
         library: [],
         goals: [],
+        studySchedule: [],
+        distractions: [],
 
         analytics: {
             totalStudyMinutes: 0,
