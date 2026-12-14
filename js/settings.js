@@ -1,7 +1,8 @@
 /* =========================================================
    FOCUSLY - SETTINGS CENTER
    File: js/settings.js
-   Storage: LocalStorage through FocuslyStorage
+   Version: 2.0
+   Storage: FocuslyStorage / LocalStorage
 ========================================================= */
 
 (function () {
@@ -35,58 +36,123 @@
     const $ = (selector, root = document) =>
         root.querySelector(selector);
 
-    const escapeHTML = value =>
-        String(value ?? "").replace(/[&<>"']/g, char => ({
+    const $$ = (selector, root = document) =>
+        [...root.querySelectorAll(selector)];
+
+    const state = {
+        settings: { ...DEFAULT_SETTINGS },
+        profile: { ...DEFAULT_PROFILE },
+        activeTab: "profile",
+        initialized: false
+    };
+
+    /* =====================================================
+       UTILITIES
+    ===================================================== */
+
+    function escapeHTML(value) {
+        return String(value ?? "").replace(/[&<>"']/g, char => ({
             "&": "&amp;",
             "<": "&lt;",
             ">": "&gt;",
             '"': "&quot;",
             "'": "&#039;"
         })[char]);
-
-    const state = {
-        settings: { ...DEFAULT_SETTINGS },
-        profile: { ...DEFAULT_PROFILE },
-        initialized: false
-    };
+    }
 
     function notify(message, type = "success") {
         if (
             window.FocuslyApp &&
-            typeof FocuslyApp.showToast === "function"
+            typeof window.FocuslyApp.showToast === "function"
         ) {
-            FocuslyApp.showToast(message, type);
+            window.FocuslyApp.showToast(message, type);
         } else {
-            console.log(message);
+            console.log(`[Focusly Settings] ${message}`);
         }
     }
 
-    /* -----------------------------------------------------
-       STORAGE HELPERS
-    ----------------------------------------------------- */
+    function confirmAction(message) {
+        if (
+            window.FocuslyApp &&
+            typeof window.FocuslyApp.confirmAction === "function"
+        ) {
+            return window.FocuslyApp.confirmAction(message);
+        }
+
+        return Promise.resolve(window.confirm(message));
+    }
+
+    function getStorage() {
+        if (!window.FocuslyStorage) {
+            throw new Error("FocuslyStorage is unavailable.");
+        }
+
+        return window.FocuslyStorage;
+    }
+
+    function formatBytes(bytes) {
+        const value = Number(bytes) || 0;
+
+        if (value < 1024) {
+            return `${value} Bytes`;
+        }
+
+        if (value < 1024 * 1024) {
+            return `${(value / 1024).toFixed(2)} KB`;
+        }
+
+        return `${(value / (1024 * 1024)).toFixed(2)} MB`;
+    }
+
+    function formatMinutes(minutes) {
+        const value = Number(minutes) || 0;
+
+        const hours = Math.floor(value / 60);
+        const remaining = value % 60;
+
+        if (hours && remaining) {
+            return `${hours}h ${remaining}m`;
+        }
+
+        if (hours) {
+            return `${hours} hour${hours > 1 ? "s" : ""}`;
+        }
+
+        return `${remaining} minutes`;
+    }
+
+    /* =====================================================
+       STORAGE
+    ===================================================== */
 
     function readSettings() {
         try {
-            const saved = FocuslyStorage.getSettings
-                ? FocuslyStorage.getSettings()
-                : FocuslyStorage.get(SETTINGS_KEY);
+            const storage = getStorage();
+
+            const saved = typeof storage.getSettings === "function"
+                ? storage.getSettings()
+                : storage.get(SETTINGS_KEY);
 
             state.settings = {
                 ...DEFAULT_SETTINGS,
                 ...(saved && typeof saved === "object" ? saved : {})
             };
+
         } catch (error) {
             console.error("Settings loading error:", error);
+
             state.settings = { ...DEFAULT_SETTINGS };
         }
     }
 
     function writeSettings() {
         try {
-            if (typeof FocuslyStorage.updateSettings === "function") {
-                FocuslyStorage.updateSettings(state.settings);
+            const storage = getStorage();
+
+            if (typeof storage.updateSettings === "function") {
+                storage.updateSettings(state.settings);
             } else {
-                FocuslyStorage.set(SETTINGS_KEY, state.settings);
+                storage.set(SETTINGS_KEY, state.settings);
             }
 
             window.dispatchEvent(
@@ -96,35 +162,44 @@
             );
 
             return true;
+
         } catch (error) {
             console.error("Settings saving error:", error);
+
             notify("Unable to save settings.", "error");
+
             return false;
         }
     }
 
     function readProfile() {
         try {
-            const saved = typeof FocuslyStorage.getProfile === "function"
-                ? FocuslyStorage.getProfile()
-                : FocuslyStorage.get("profile");
+            const storage = getStorage();
+
+            const saved = typeof storage.getProfile === "function"
+                ? storage.getProfile()
+                : storage.get("profile");
 
             state.profile = {
                 ...DEFAULT_PROFILE,
                 ...(saved && typeof saved === "object" ? saved : {})
             };
+
         } catch (error) {
             console.error("Profile loading error:", error);
+
             state.profile = { ...DEFAULT_PROFILE };
         }
     }
 
     function writeProfile() {
         try {
-            if (typeof FocuslyStorage.updateProfile === "function") {
-                FocuslyStorage.updateProfile(state.profile);
+            const storage = getStorage();
+
+            if (typeof storage.updateProfile === "function") {
+                storage.updateProfile(state.profile);
             } else {
-                FocuslyStorage.set("profile", state.profile);
+                storage.set("profile", state.profile);
             }
 
             window.dispatchEvent(
@@ -134,20 +209,24 @@
             );
 
             return true;
+
         } catch (error) {
             console.error("Profile saving error:", error);
+
             notify("Unable to save profile.", "error");
+
             return false;
         }
     }
 
-    /* -----------------------------------------------------
+    /* =====================================================
        THEME
-    ----------------------------------------------------- */
+    ===================================================== */
 
-    function applyTheme(theme) {
-        const selectedTheme =
-            theme === "dark" ? "dark" : "light";
+    function applyTheme(theme, save = true) {
+        const selectedTheme = theme === "dark"
+            ? "dark"
+            : "light";
 
         state.settings.theme = selectedTheme;
 
@@ -161,42 +240,48 @@
             selectedTheme === "dark"
         );
 
-        document.body.classList.toggle(
-            "dark-theme",
-            selectedTheme === "dark"
-        );
+        if (document.body) {
+            document.body.classList.toggle(
+                "dark-theme",
+                selectedTheme === "dark"
+            );
+        }
 
-        writeSettings();
+        if (save) {
+            writeSettings();
+        }
+
+        renderThemeControls();
 
         window.dispatchEvent(
             new CustomEvent("focusly:theme-changed", {
                 detail: { theme: selectedTheme }
             })
         );
-
-        renderThemeControls();
     }
 
     function renderThemeControls() {
         const light = $("#st-theme-light");
         const dark = $("#st-theme-dark");
 
-        if (!light || !dark) return;
+        if (light) {
+            light.classList.toggle(
+                "active",
+                state.settings.theme === "light"
+            );
+        }
 
-        light.classList.toggle(
-            "active",
-            state.settings.theme === "light"
-        );
-
-        dark.classList.toggle(
-            "active",
-            state.settings.theme === "dark"
-        );
+        if (dark) {
+            dark.classList.toggle(
+                "active",
+                state.settings.theme === "dark"
+            );
+        }
     }
 
-    /* -----------------------------------------------------
+    /* =====================================================
        INTERFACE
-    ----------------------------------------------------- */
+    ===================================================== */
 
     function createInterface() {
         const page = $("#page-settings");
@@ -217,6 +302,7 @@
                 <style>
                     .st-app {
                         --st-primary: #5146E5;
+                        --st-secondary: #27B7A5;
                         --st-card: var(--bg-card, #FFFFFF);
                         --st-bg: var(--bg-primary, #F5F6FA);
                         --st-text: var(--text-primary, #20243A);
@@ -278,6 +364,10 @@
                         margin-bottom: 3px;
                     }
 
+                    .st-nav:hover {
+                        background: var(--st-bg);
+                    }
+
                     .st-nav.active {
                         color: var(--st-primary);
                         background: rgba(81,70,229,.11);
@@ -306,6 +396,7 @@
                             opacity: 0;
                             transform: translateY(5px);
                         }
+
                         to {
                             opacity: 1;
                             transform: translateY(0);
@@ -339,12 +430,13 @@
                     .st-select,
                     .st-textarea {
                         width: 100%;
+                        padding: 12px;
                         border: 1px solid var(--border-color, #DDD);
                         border-radius: 10px;
-                        padding: 11px 12px;
                         background: var(--st-card);
                         color: var(--st-text);
                         font: inherit;
+                        font-size: 12px;
                         outline: none;
                     }
 
@@ -352,10 +444,11 @@
                     .st-select:focus,
                     .st-textarea:focus {
                         border-color: var(--st-primary);
+                        box-shadow: 0 0 0 3px rgba(81,70,229,.1);
                     }
 
                     .st-textarea {
-                        min-height: 85px;
+                        min-height: 90px;
                         resize: vertical;
                     }
 
@@ -365,118 +458,18 @@
                         gap: 14px;
                     }
 
-                    .st-setting-row {
-                        display: flex;
-                        justify-content: space-between;
-                        align-items: center;
-                        gap: 15px;
-                        padding: 14px 0;
-                        border-bottom: 1px solid var(--border-color, #EEE);
-                    }
-
-                    .st-setting-row:last-child {
-                        border-bottom: 0;
-                    }
-
-                    .st-setting-row strong {
-                        display: block;
-                        font-size: 12px;
-                        margin-bottom: 4px;
-                    }
-
-                    .st-setting-row small {
-                        color: var(--st-muted);
-                        font-size: 10px;
-                        line-height: 1.5;
-                    }
-
-                    .st-switch {
-                        width: 43px;
-                        height: 24px;
-                        position: relative;
-                        flex-shrink: 0;
-                    }
-
-                    .st-switch input {
-                        opacity: 0;
-                        width: 0;
-                        height: 0;
-                    }
-
-                    .st-slider {
-                        position: absolute;
-                        inset: 0;
-                        border-radius: 30px;
-                        background: #B8BDCA;
-                        cursor: pointer;
-                        transition: .2s;
-                    }
-
-                    .st-slider::before {
-                        content: "";
-                        position: absolute;
-                        height: 18px;
-                        width: 18px;
-                        left: 3px;
-                        top: 3px;
-                        border-radius: 50%;
-                        background: white;
-                        transition: .2s;
-                    }
-
-                    .st-switch input:checked + .st-slider {
-                        background: var(--st-primary);
-                    }
-
-                    .st-switch input:checked + .st-slider::before {
-                        transform: translateX(19px);
-                    }
-
-                    .st-theme-options {
-                        display: flex;
-                        gap: 12px;
-                        flex-wrap: wrap;
-                    }
-
-                    .st-theme-card {
-                        flex: 1;
-                        min-width: 125px;
-                        border: 2px solid var(--border-color, #DDD);
-                        border-radius: 13px;
-                        padding: 14px;
-                        background: var(--st-card);
-                        color: var(--st-text);
-                        cursor: pointer;
-                        text-align: left;
-                    }
-
-                    .st-theme-card.active {
-                        border-color: var(--st-primary);
-                        background: rgba(81,70,229,.07);
-                    }
-
-                    .st-theme-preview {
-                        height: 48px;
-                        border-radius: 8px;
-                        margin-bottom: 10px;
-                        border: 1px solid #DDD;
-                    }
-
-                    .st-theme-light {
-                        background: linear-gradient(90deg,#FFFFFF 60%,#E9EAF2 60%);
-                    }
-
-                    .st-theme-dark {
-                        background: linear-gradient(90deg,#202332 60%,#34384A 60%);
-                    }
-
                     .st-btn {
                         border: 0;
                         border-radius: 10px;
-                        padding: 11px 15px;
-                        font-size: 11px;
+                        padding: 11px 16px;
+                        font-size: 12px;
                         font-weight: 700;
                         cursor: pointer;
+                        transition: .2s;
+                    }
+
+                    .st-btn:hover {
+                        transform: translateY(-1px);
                     }
 
                     .st-primary {
@@ -490,7 +483,7 @@
                     }
 
                     .st-danger {
-                        background: #FCE9E9;
+                        background: #FDE8E8;
                         color: #B42318;
                     }
 
@@ -498,57 +491,183 @@
                         display: flex;
                         flex-wrap: wrap;
                         gap: 9px;
-                        margin-top: 15px;
+                        margin-top: 18px;
                     }
 
-                    .st-storage-bar {
-                        height: 10px;
+                    .st-theme-grid {
+                        display: grid;
+                        grid-template-columns: repeat(2, 1fr);
+                        gap: 12px;
+                        margin: 15px 0 22px;
+                    }
+
+                    .st-theme-card {
+                        border: 2px solid var(--border-color, #DDD);
+                        border-radius: 13px;
+                        background: var(--st-card);
+                        padding: 14px;
+                        text-align: left;
+                        color: var(--st-text);
+                        cursor: pointer;
+                    }
+
+                    .st-theme-card.active {
+                        border-color: var(--st-primary);
+                        background: rgba(81,70,229,.06);
+                    }
+
+                    .st-theme-preview {
+                        height: 65px;
+                        border-radius: 8px;
+                        margin-bottom: 10px;
+                        padding: 9px;
+                    }
+
+                    .st-theme-preview.light {
+                        background: #F2F3F8;
+                    }
+
+                    .st-theme-preview.dark {
+                        background: #1C2030;
+                    }
+
+                    .st-theme-preview span {
+                        display: block;
+                        width: 55%;
+                        height: 7px;
+                        border-radius: 5px;
+                        background: #5146E5;
+                        margin-bottom: 7px;
+                    }
+
+                    .st-theme-preview i {
+                        display: block;
+                        width: 80%;
+                        height: 24px;
+                        border-radius: 5px;
+                        background: #FFFFFF;
+                    }
+
+                    .st-theme-preview.dark i {
+                        background: #30364A;
+                    }
+
+                    .st-setting-row {
+                        display: flex;
+                        justify-content: space-between;
+                        align-items: center;
+                        gap: 15px;
+                        padding: 15px 0;
+                        border-bottom: 1px solid var(--border-color, #EEE);
+                    }
+
+                    .st-setting-row strong {
+                        display: block;
+                        font-size: 12px;
+                    }
+
+                    .st-setting-row small {
+                        display: block;
+                        color: var(--st-muted);
+                        font-size: 10px;
+                        margin-top: 4px;
+                        line-height: 1.5;
+                    }
+
+                    .st-switch {
+                        width: 42px;
+                        height: 23px;
+                        appearance: none;
+                        background: #D0D4DE;
                         border-radius: 20px;
-                        background: var(--st-bg);
-                        overflow: hidden;
-                        margin: 13px 0 8px;
+                        position: relative;
+                        cursor: pointer;
+                        flex-shrink: 0;
                     }
 
-                    .st-storage-fill {
+                    .st-switch::before {
+                        content: "";
+                        position: absolute;
+                        width: 17px;
+                        height: 17px;
+                        border-radius: 50%;
+                        background: white;
+                        top: 3px;
+                        left: 3px;
+                        transition: .2s;
+                    }
+
+                    .st-switch:checked {
+                        background: var(--st-primary);
+                    }
+
+                    .st-switch:checked::before {
+                        transform: translateX(19px);
+                    }
+
+                    .st-progress {
+                        height: 10px;
+                        background: var(--st-bg);
+                        border-radius: 20px;
+                        overflow: hidden;
+                        margin: 12px 0;
+                    }
+
+                    .st-progress-fill {
                         height: 100%;
                         width: 0;
-                        background: var(--st-primary);
-                        border-radius: inherit;
+                        background: linear-gradient(
+                            90deg,
+                            var(--st-primary),
+                            var(--st-secondary)
+                        );
+                        border-radius: 20px;
                         transition: width .3s;
                     }
 
                     .st-info-card {
+                        padding: 17px;
+                        border-radius: 13px;
                         background: var(--st-bg);
-                        padding: 15px;
-                        border-radius: 12px;
-                        margin: 12px 0;
+                        margin-top: 15px;
                     }
 
                     .st-info-card p {
                         color: var(--st-muted);
                         font-size: 11px;
                         line-height: 1.7;
-                        margin: 5px 0 0;
+                        margin-bottom: 0;
                     }
 
                     .st-danger-zone {
-                        border: 1px solid #F1B7B7;
+                        border: 1px solid #F2B8B5;
                         background: rgba(220,53,69,.04);
                         border-radius: 13px;
-                        padding: 16px;
-                        margin-top: 18px;
+                        padding: 17px;
+                        margin-top: 25px;
                     }
 
                     .st-danger-zone h4 {
                         color: #B42318;
                         margin: 0 0 7px;
-                        font-size: 13px;
                     }
 
                     .st-danger-zone p {
+                        font-size: 11px;
+                        line-height: 1.7;
+                        color: var(--st-muted);
+                    }
+
+                    .st-goal-preview {
+                        font-size: 12px;
+                        color: var(--st-primary);
+                        font-weight: 700;
+                        margin-top: 8px;
+                    }
+
+                    .st-version {
                         color: var(--st-muted);
                         font-size: 11px;
-                        line-height: 1.6;
                     }
 
                     @media(max-width:750px) {
@@ -565,18 +684,34 @@
 
                         .st-nav {
                             width: auto;
-                            white-space: nowrap;
+                            min-width: max-content;
                             margin: 0;
+                        }
+
+                        .st-section {
+                            padding: 16px;
                         }
                     }
 
-                    @media(max-width:500px) {
+                    @media(max-width:480px) {
                         .st-grid {
                             grid-template-columns: 1fr;
                         }
 
-                        .st-section {
-                            padding: 15px;
+                        .st-header h2 {
+                            font-size: 22px;
+                        }
+
+                        .st-theme-grid {
+                            grid-template-columns: 1fr 1fr;
+                        }
+
+                        .st-theme-card {
+                            padding: 9px;
+                        }
+
+                        .st-setting-row {
+                            align-items: flex-start;
                         }
                     }
 
@@ -597,44 +732,37 @@
 
                 <div class="st-layout">
 
-                    <nav class="st-sidebar">
+                    <aside class="st-sidebar">
 
-                        <button class="st-nav active"
-                            data-tab="profile">
+                        <button class="st-nav active" data-tab="profile">
                             👤 Profile
                         </button>
 
-                        <button class="st-nav"
-                            data-tab="appearance">
+                        <button class="st-nav" data-tab="appearance">
                             🎨 Appearance
                         </button>
 
-                        <button class="st-nav"
-                            data-tab="study">
-                            📚 Study Goals
+                        <button class="st-nav" data-tab="study">
+                            🎯 Study Goals
                         </button>
 
-                        <button class="st-nav"
-                            data-tab="timer">
+                        <button class="st-nav" data-tab="timer">
                             ⏱️ Timer
                         </button>
 
-                        <button class="st-nav"
-                            data-tab="preferences">
+                        <button class="st-nav" data-tab="preferences">
                             🔔 Preferences
                         </button>
 
-                        <button class="st-nav"
-                            data-tab="data">
+                        <button class="st-nav" data-tab="data">
                             💾 Data & Backup
                         </button>
 
-                        <button class="st-nav"
-                            data-tab="about">
+                        <button class="st-nav" data-tab="about">
                             ℹ️ About
                         </button>
 
-                    </nav>
+                    </aside>
 
                     <div class="st-content">
 
@@ -647,96 +775,70 @@
 
                             <p class="st-description">
                                 Manage your personal study profile.
+                                This information stays in this browser.
                             </p>
 
                             <form id="st-profile-form">
 
                                 <div class="st-field">
-                                    <label for="st-name">
-                                        Display Name
-                                    </label>
+                                    <label for="st-name">Full Name</label>
 
                                     <input class="st-input"
                                         id="st-name"
-                                        maxlength="60"
+                                        maxlength="80"
                                         required>
                                 </div>
 
                                 <div class="st-grid">
 
                                     <div class="st-field">
-                                        <label for="st-email">
-                                            Email
-                                        </label>
+                                        <label for="st-email">Email</label>
 
                                         <input class="st-input"
-                                            type="email"
                                             id="st-email"
-                                            maxlength="120">
+                                            type="email"
+                                            maxlength="150">
                                     </div>
 
                                     <div class="st-field">
-                                        <label for="st-institution">
-                                            School / Institution
-                                        </label>
+                                        <label for="st-institution">School / Institution</label>
 
                                         <input class="st-input"
                                             id="st-institution"
-                                            maxlength="100">
+                                            maxlength="150">
                                     </div>
 
                                 </div>
 
                                 <div class="st-field">
-                                    <label for="st-level">
-                                        Study Level
-                                    </label>
+                                    <label for="st-level">Study Level</label>
 
-                                    <select class="st-select"
-                                        id="st-level">
-
-                                        <option value="">
-                                            Select your level
-                                        </option>
-
-                                        <option value="School">
-                                            School
-                                        </option>
-
-                                        <option value="Higher Secondary">
-                                            Higher Secondary
-                                        </option>
-
-                                        <option value="College">
-                                            College
-                                        </option>
-
-                                        <option value="University">
-                                            University
-                                        </option>
-
-                                        <option value="Other">
-                                            Other
-                                        </option>
-
+                                    <select class="st-select" id="st-level">
+                                        <option value="">Select your level</option>
+                                        <option value="Middle School">Middle School</option>
+                                        <option value="High School">High School</option>
+                                        <option value="Higher Secondary">Higher Secondary</option>
+                                        <option value="College">College</option>
+                                        <option value="University">University</option>
+                                        <option value="Other">Other</option>
                                     </select>
                                 </div>
 
                                 <div class="st-field">
-                                    <label for="st-bio">
-                                        About Me
-                                    </label>
+                                    <label for="st-bio">About Me</label>
 
                                     <textarea class="st-textarea"
                                         id="st-bio"
-                                        maxlength="400"
+                                        maxlength="500"
                                         placeholder="Write a short introduction..."></textarea>
                                 </div>
 
-                                <button class="st-btn st-primary"
-                                    type="submit">
-                                    Save Profile
-                                </button>
+                                <div class="st-actions">
+                                    <button class="st-btn st-primary"
+                                        type="submit">
+                                        Save Profile
+                                    </button>
+                                </div>
 
                             </form>
 
@@ -750,43 +852,44 @@
                             <h3>Appearance</h3>
 
                             <p class="st-description">
-                                Choose how Focusly looks on your device.
+                                Choose the visual theme of your workspace.
                             </p>
 
-                            <div class="st-field">
-                                <label>Choose Theme</label>
+                            <div class="st-theme-grid">
 
-                                <div class="st-theme-options">
+                                <button type="button"
+                                    class="st-theme-card"
+                                    id="st-theme-light"
+                                    data-theme-choice="light">
 
-                                    <button type="button"
-                                        class="st-theme-card"
-                                        id="st-theme-light"
-                                        data-theme-choice="light">
+                                    <div class="st-theme-preview light">
+                                        <span></span>
+                                        <i></i>
+                                    </div>
 
-                                        <div class="st-theme-preview st-theme-light"></div>
+                                    <strong>☀️ Light Mode</strong>
+                                </button>
 
-                                        <strong>☀️ Light Mode</strong>
-                                    </button>
+                                <button type="button"
+                                    class="st-theme-card"
+                                    id="st-theme-dark"
+                                    data-theme-choice="dark">
 
-                                    <button type="button"
-                                        class="st-theme-card"
-                                        id="st-theme-dark"
-                                        data-theme-choice="dark">
+                                    <div class="st-theme-preview dark">
+                                        <span></span>
+                                        <i></i>
+                                    </div>
 
-                                        <div class="st-theme-preview st-theme-dark"></div>
+                                    <strong>🌙 Dark Mode</strong>
+                                </button>
 
-                                        <strong>🌙 Dark Mode</strong>
-                                    </button>
-
-                                </div>
                             </div>
 
                             <div class="st-info-card">
                                 <strong>Theme Preference</strong>
-
                                 <p>
                                     Your selected theme is saved locally
-                                    and will be used when you reopen Focusly.
+                                    and applied when Focusly opens again.
                                 </p>
                             </div>
 
@@ -797,42 +900,47 @@
                         <section class="st-section"
                             data-section="study">
 
-                            <h3>Study Goals</h3>
+                            <h3>Daily Study Goal</h3>
 
                             <p class="st-description">
-                                Set your personal daily learning target.
+                                Set a realistic daily study target.
                             </p>
 
-                            <form id="st-study-form">
+                            <form id="st-goal-form">
 
                                 <div class="st-field">
                                     <label for="st-daily-goal">
-                                        Daily Study Goal (Minutes)
+                                        Daily Goal (Minutes)
                                     </label>
 
                                     <input class="st-input"
-                                        type="number"
                                         id="st-daily-goal"
+                                        type="number"
                                         min="1"
                                         max="1440"
                                         required>
+
+                                    <div class="st-goal-preview"
+                                        id="st-goal-preview">
+                                        3 Hours Daily
+                                    </div>
                                 </div>
 
                                 <div class="st-info-card">
-                                    <strong id="st-goal-preview">
-                                        3 Hours Daily
-                                    </strong>
-
+                                    <strong>Study Goal Tip</strong>
                                     <p>
-                                        Your daily target is used by
-                                        Focusly to show study progress.
+                                        Set a manageable goal and try to
+                                        follow it consistently. You can
+                                        change it whenever your schedule changes.
                                     </p>
                                 </div>
 
-                                <button class="st-btn st-primary"
-                                    type="submit">
-                                    Save Study Goal
-                                </button>
+                                <div class="st-actions">
+                                    <button class="st-btn st-primary"
+                                        type="submit">
+                                        Save Study Goal
+                                    </button>
+                                </div>
 
                             </form>
 
@@ -843,10 +951,10 @@
                         <section class="st-section"
                             data-section="timer">
 
-                            <h3>Focus Timer</h3>
+                            <h3>Focus Timer Settings</h3>
 
                             <p class="st-description">
-                                Customize your Pomodoro study sessions.
+                                Customize your focus and break durations.
                             </p>
 
                             <form id="st-timer-form">
@@ -859,10 +967,11 @@
                                         </label>
 
                                         <input class="st-input"
-                                            type="number"
                                             id="st-focus"
+                                            type="number"
                                             min="1"
-                                            max="180">
+                                            max="180"
+                                            required>
                                     </div>
 
                                     <div class="st-field">
@@ -871,10 +980,11 @@
                                         </label>
 
                                         <input class="st-input"
-                                            type="number"
                                             id="st-short-break"
+                                            type="number"
                                             min="1"
-                                            max="60">
+                                            max="60"
+                                            required>
                                     </div>
 
                                     <div class="st-field">
@@ -883,40 +993,41 @@
                                         </label>
 
                                         <input class="st-input"
-                                            type="number"
                                             id="st-long-break"
+                                            type="number"
                                             min="1"
-                                            max="90">
+                                            max="90"
+                                            required>
                                     </div>
 
                                     <div class="st-field">
                                         <label for="st-long-after">
-                                            Long Break After Sessions
+                                            Sessions Before Long Break
                                         </label>
 
                                         <input class="st-input"
-                                            type="number"
                                             id="st-long-after"
+                                            type="number"
                                             min="1"
-                                            max="12">
+                                            max="12"
+                                            required>
                                     </div>
 
                                 </div>
 
                                 <div class="st-info-card">
-                                    <strong>Pomodoro Tip</strong>
-
-                                    <p>
-                                        Work in focused sessions and
-                                        take regular breaks to maintain
-                                        a balanced study routine.
+                                    <strong>Current Timer Plan</strong>
+                                    <p id="st-timer-summary">
+                                        25 minutes focus · 5 minutes short break
                                     </p>
                                 </div>
 
-                                <button class="st-btn st-primary"
-                                    type="submit">
-                                    Save Timer Settings
-                                </button>
+                                <div class="st-actions">
+                                    <button class="st-btn st-primary"
+                                        type="submit">
+                                        Save Timer Settings
+                                    </button>
+                                </div>
 
                             </form>
 
@@ -927,10 +1038,10 @@
                         <section class="st-section"
                             data-section="preferences">
 
-                            <h3>App Preferences</h3>
+                            <h3>Application Preferences</h3>
 
                             <p class="st-description">
-                                Control optional features and interface behavior.
+                                Control how Focusly behaves.
                             </p>
 
                             <div class="st-setting-row">
@@ -939,96 +1050,76 @@
                                     <small>Enable supported interface sounds.</small>
                                 </div>
 
-                                <label class="st-switch">
-                                    <input type="checkbox"
-                                        id="st-sound">
-
-                                    <span class="st-slider"></span>
-                                </label>
+                                <input class="st-switch"
+                                    type="checkbox"
+                                    id="st-sound">
                             </div>
 
                             <div class="st-setting-row">
                                 <div>
                                     <strong>Animations</strong>
-                                    <small>Enable interface transitions and effects.</small>
+                                    <small>Enable interface animations.</small>
                                 </div>
 
-                                <label class="st-switch">
-                                    <input type="checkbox"
-                                        id="st-animations">
-
-                                    <span class="st-slider"></span>
-                                </label>
+                                <input class="st-switch"
+                                    type="checkbox"
+                                    id="st-animations">
                             </div>
 
                             <div class="st-setting-row">
                                 <div>
-                                    <strong>Auto Save Preference</strong>
-                                    <small>Allow supported editors to save automatically.</small>
+                                    <strong>Auto Save</strong>
+                                    <small>Enable automatic saving where supported.</small>
                                 </div>
 
-                                <label class="st-switch">
-                                    <input type="checkbox"
-                                        id="st-autosave">
-
-                                    <span class="st-slider"></span>
-                                </label>
+                                <input class="st-switch"
+                                    type="checkbox"
+                                    id="st-autosave">
                             </div>
 
                             <div class="st-setting-row">
                                 <div>
                                     <strong>Motivational Messages</strong>
-                                    <small>Show encouragement in supported sections.</small>
+                                    <small>Show motivational messages in supported sections.</small>
                                 </div>
 
-                                <label class="st-switch">
-                                    <input type="checkbox"
-                                        id="st-motivation">
+                                <input class="st-switch"
+                                    type="checkbox"
+                                    id="st-motivation">
+                            </div>
 
-                                    <span class="st-slider"></span>
+                            <div class="st-field" style="margin-top:20px">
+                                <label for="st-week-start">
+                                    First Day of the Week
                                 </label>
+
+                                <select class="st-select" id="st-week-start">
+                                    <option value="monday">Monday</option>
+                                    <option value="sunday">Sunday</option>
+                                </select>
                             </div>
 
-                            <div class="st-grid" style="margin-top:18px">
+                            <div class="st-field">
+                                <label for="st-time-format">
+                                    Time Format
+                                </label>
 
-                                <div class="st-field">
-                                    <label for="st-week-start">
-                                        Week Starts On
-                                    </label>
-
-                                    <select class="st-select"
-                                        id="st-week-start">
-
-                                        <option value="monday">Monday</option>
-                                        <option value="sunday">Sunday</option>
-
-                                    </select>
-                                </div>
-
-                                <div class="st-field">
-                                    <label for="st-time-format">
-                                        Time Format
-                                    </label>
-
-                                    <select class="st-select"
-                                        id="st-time-format">
-
-                                        <option value="12h">12 Hour</option>
-                                        <option value="24h">24 Hour</option>
-
-                                    </select>
-                                </div>
-
+                                <select class="st-select" id="st-time-format">
+                                    <option value="12h">12-hour format</option>
+                                    <option value="24h">24-hour format</option>
+                                </select>
                             </div>
 
-                            <button class="st-btn st-primary"
-                                id="st-save-preferences">
-                                Save Preferences
-                            </button>
+                            <div class="st-actions">
+                                <button class="st-btn st-primary"
+                                    id="st-save-preferences">
+                                    Save Preferences
+                                </button>
+                            </div>
 
                         </section>
 
-                        <!-- DATA -->
+                        <!-- DATA & BACKUP -->
 
                         <section class="st-section"
                             data-section="data">
@@ -1036,49 +1127,73 @@
                             <h3>Data & Backup</h3>
 
                             <p class="st-description">
-                                Manage your locally stored Focusly information.
+                                Your Focusly information is stored in this
+                                browser using LocalStorage.
                             </p>
 
                             <div class="st-info-card">
 
-                                <strong>Local Storage Usage</strong>
-
-                                <div class="st-storage-bar">
-                                    <div class="st-storage-fill"
-                                        id="st-storage-fill"></div>
-                                </div>
+                                <strong>Browser Storage Usage</strong>
 
                                 <p id="st-storage-text">
-                                    Calculating storage usage...
+                                    Checking storage...
                                 </p>
 
-                            </div>
+                                <div class="st-progress">
+                                    <div class="st-progress-fill"
+                                        id="st-storage-fill">
+                                    </div>
+                                </div>
 
-                            <div class="st-field">
-                                <strong>Export Your Data</strong>
-
-                                <p class="st-description">
-                                    Download a JSON backup of your Focusly data.
+                                <p id="st-storage-detail">
+                                    Storage information is approximate.
                                 </p>
 
-                                <button class="st-btn st-primary"
-                                    id="st-export">
-                                    ↓ Export Backup
+                                <button class="st-btn st-secondary"
+                                    id="st-refresh-storage">
+                                    Refresh Storage Information
                                 </button>
+
                             </div>
 
-                            <div class="st-field">
-                                <strong>Restore Your Data</strong>
+                            <div class="st-info-card">
 
-                                <p class="st-description">
-                                    Import a previously exported Focusly JSON backup.
-                                    Restoring may replace existing app data.
+                                <strong>Export Backup</strong>
+
+                                <p>
+                                    Download a JSON backup of your Focusly
+                                    database. Keep it somewhere safe.
                                 </p>
 
-                                <input type="file"
-                                    id="st-import-file"
-                                    accept=".json,application/json"
-                                    class="st-input">
+                                <div class="st-actions">
+                                    <button class="st-btn st-primary"
+                                        id="st-export">
+                                        Download Backup
+                                    </button>
+                                </div>
+
+                            </div>
+
+                            <div class="st-info-card">
+
+                                <strong>Restore Backup</strong>
+
+                                <p>
+                                    Restore a previously downloaded
+                                    Focusly JSON backup. Restoring replaces
+                                    your current database.
+                                </p>
+
+                                <div class="st-field">
+                                    <label for="st-import-file">
+                                        Select Backup File
+                                    </label>
+
+                                    <input type="file"
+                                        id="st-import-file"
+                                        accept=".json,application/json"
+                                        class="st-input">
+                                </div>
 
                                 <div class="st-actions">
                                     <button class="st-btn st-secondary"
@@ -1086,6 +1201,7 @@
                                         Restore Backup
                                     </button>
                                 </div>
+
                             </div>
 
                             <div class="st-danger-zone">
@@ -1093,10 +1209,10 @@
                                 <h4>Reset Focusly Data</h4>
 
                                 <p>
-                                    This action may permanently remove your
-                                    locally stored profile, notes, tasks,
-                                    subjects, and other app data.
+                                    This action permanently resets the
+                                    locally stored Focusly database.
                                     Export a backup before proceeding.
+                                    This action cannot be undone.
                                 </p>
 
                                 <button class="st-btn st-danger"
@@ -1135,7 +1251,7 @@
 
                             <div class="st-setting-row">
                                 <strong>Version</strong>
-                                <span>1.0.0</span>
+                                <span>2.0</span>
                             </div>
 
                             <div class="st-setting-row">
@@ -1152,10 +1268,11 @@
                                 <strong>Privacy Information</strong>
 
                                 <p>
-                                    Focusly stores its application data
-                                    locally in your browser. Data is not
-                                    automatically synchronized between
-                                    different devices.
+                                    Focusly stores application data locally
+                                    in your browser. Data is not automatically
+                                    synchronized between different devices.
+                                    Clearing browser data may remove your
+                                    locally saved information.
                                 </p>
                             </div>
 
@@ -1169,60 +1286,97 @@
         return true;
     }
 
-    /* -----------------------------------------------------
+    /* =====================================================
        RENDER PROFILE
-    ----------------------------------------------------- */
+    ===================================================== */
 
     function renderProfile() {
-        $("#st-name").value = state.profile.name || "";
-        $("#st-email").value = state.profile.email || "";
-        $("#st-institution").value =
-            state.profile.institution || "";
+        const fields = {
+            "#st-name": state.profile.name,
+            "#st-email": state.profile.email,
+            "#st-institution": state.profile.institution,
+            "#st-level": state.profile.studyLevel,
+            "#st-bio": state.profile.bio
+        };
 
-        $("#st-level").value =
-            state.profile.studyLevel || "";
+        Object.entries(fields).forEach(([selector, value]) => {
+            const element = $(selector);
 
-        $("#st-bio").value =
-            state.profile.bio || "";
+            if (element) {
+                element.value = value || "";
+            }
+        });
     }
 
-    /* -----------------------------------------------------
+    /* =====================================================
        RENDER SETTINGS
-    ----------------------------------------------------- */
+    ===================================================== */
 
     function renderSettings() {
-        const s = state.settings;
+        const settings = state.settings;
 
-        $("#st-daily-goal").value = s.dailyStudyGoal;
-        $("#st-focus").value = s.focusDuration;
-        $("#st-short-break").value = s.shortBreakDuration;
-        $("#st-long-break").value = s.longBreakDuration;
-        $("#st-long-after").value = s.sessionsBeforeLongBreak;
+        const values = {
+            "#st-daily-goal": settings.dailyStudyGoal,
+            "#st-focus": settings.focusDuration,
+            "#st-short-break": settings.shortBreakDuration,
+            "#st-long-break": settings.longBreakDuration,
+            "#st-long-after": settings.sessionsBeforeLongBreak,
+            "#st-week-start": settings.weekStartsOn,
+            "#st-time-format": settings.timeFormat
+        };
 
-        $("#st-sound").checked = Boolean(s.soundEnabled);
-        $("#st-animations").checked = Boolean(s.animationsEnabled);
-        $("#st-autosave").checked = Boolean(s.autoSaveEnabled);
-        $("#st-motivation").checked = Boolean(s.showMotivation);
+        Object.entries(values).forEach(([selector, value]) => {
+            const element = $(selector);
 
-        $("#st-week-start").value = s.weekStartsOn;
-        $("#st-time-format").value = s.timeFormat;
+            if (element) {
+                element.value = value;
+            }
+        });
 
-        renderThemeControls();
+        const switches = {
+            "#st-sound": settings.soundEnabled,
+            "#st-animations": settings.animationsEnabled,
+            "#st-autosave": settings.autoSaveEnabled,
+            "#st-motivation": settings.showMotivation
+        };
+
+        Object.entries(switches).forEach(([selector, value]) => {
+            const element = $(selector);
+
+            if (element) {
+                element.checked = Boolean(value);
+            }
+        });
+
         updateGoalPreview();
+        updateTimerSummary();
+        renderThemeControls();
+
+        document.documentElement.classList.toggle(
+            "reduce-animations",
+            !settings.animationsEnabled
+        );
     }
 
-    /* -----------------------------------------------------
+    /* =====================================================
        PROFILE SAVE
-    ----------------------------------------------------- */
+    ===================================================== */
 
     function saveProfile(event) {
         event.preventDefault();
 
-        const name = $("#st-name").value.trim();
-        const email = $("#st-email").value.trim();
+        const name = $("#st-name")?.value.trim() || "";
+        const email = $("#st-email")?.value.trim() || "";
 
         if (!name) {
             notify("Please enter your name.", "error");
+            return;
+        }
+
+        const emailInput = $("#st-email");
+
+        if (email && emailInput && !emailInput.checkValidity()) {
+            notify("Please enter a valid email address.", "error");
             return;
         }
 
@@ -1230,9 +1384,9 @@
             ...state.profile,
             name,
             email,
-            institution: $("#st-institution").value.trim(),
-            studyLevel: $("#st-level").value,
-            bio: $("#st-bio").value.trim()
+            institution: $("#st-institution")?.value.trim() || "",
+            studyLevel: $("#st-level")?.value || "",
+            bio: $("#st-bio")?.value.trim() || ""
         };
 
         if (writeProfile()) {
@@ -1240,40 +1394,33 @@
         }
     }
 
-    /* -----------------------------------------------------
-       STUDY GOAL SAVE
-    ----------------------------------------------------- */
+    /* =====================================================
+       STUDY GOAL
+    ===================================================== */
 
     function updateGoalPreview() {
         const input = $("#st-daily-goal");
+        const preview = $("#st-goal-preview");
 
-        if (!input) return;
+        if (!input || !preview) return;
 
         const minutes = Number(input.value) || 0;
 
-        const hours = Math.floor(minutes / 60);
-        const remaining = minutes % 60;
-
-        let text = "";
-
-        if (hours > 0) {
-            text += `${hours} Hour${hours > 1 ? "s" : ""}`;
-        }
-
-        if (remaining > 0) {
-            text += `${text ? " " : ""}${remaining} Minutes`;
-        }
-
-        $("#st-goal-preview").textContent =
-            text ? `${text} Daily` : "Set a daily goal";
+        preview.textContent = minutes > 0
+            ? `${formatMinutes(minutes)} Daily`
+            : "Set a daily goal";
     }
 
     function saveStudyGoal(event) {
         event.preventDefault();
 
-        const value = Number($("#st-daily-goal").value);
+        const value = Number($("#st-daily-goal")?.value);
 
-        if (!Number.isInteger(value) || value < 1 || value > 1440) {
+        if (
+            !Number.isInteger(value) ||
+            value < 1 ||
+            value > 1440
+        ) {
             notify("Enter a valid daily goal.", "error");
             return;
         }
@@ -1285,17 +1432,28 @@
         }
     }
 
-    /* -----------------------------------------------------
-       TIMER SETTINGS SAVE
-    ----------------------------------------------------- */
+    /* =====================================================
+       TIMER SETTINGS
+    ===================================================== */
+
+    function updateTimerSummary() {
+        const summary = $("#st-timer-summary");
+
+        if (!summary) return;
+
+        summary.textContent =
+            `${state.settings.focusDuration} minutes focus · ` +
+            `${state.settings.shortBreakDuration} minutes short break · ` +
+            `${state.settings.longBreakDuration} minutes long break`;
+    }
 
     function saveTimerSettings(event) {
         event.preventDefault();
 
-        const focus = Number($("#st-focus").value);
-        const shortBreak = Number($("#st-short-break").value);
-        const longBreak = Number($("#st-long-break").value);
-        const sessions = Number($("#st-long-after").value);
+        const focus = Number($("#st-focus")?.value);
+        const shortBreak = Number($("#st-short-break")?.value);
+        const longBreak = Number($("#st-long-break")?.value);
+        const sessions = Number($("#st-long-after")?.value);
 
         if (
             !Number.isInteger(focus) ||
@@ -1317,30 +1475,33 @@
         state.settings.sessionsBeforeLongBreak = sessions;
 
         if (writeSettings()) {
+            updateTimerSummary();
             notify("Timer settings saved.");
         }
     }
 
-    /* -----------------------------------------------------
-       PREFERENCES SAVE
-    ----------------------------------------------------- */
+    /* =====================================================
+       PREFERENCES
+    ===================================================== */
 
     function savePreferences() {
-        state.settings.soundEnabled = $("#st-sound").checked;
+        state.settings.soundEnabled =
+            $("#st-sound")?.checked ?? true;
+
         state.settings.animationsEnabled =
-            $("#st-animations").checked;
+            $("#st-animations")?.checked ?? true;
 
         state.settings.autoSaveEnabled =
-            $("#st-autosave").checked;
+            $("#st-autosave")?.checked ?? true;
 
         state.settings.showMotivation =
-            $("#st-motivation").checked;
+            $("#st-motivation")?.checked ?? true;
 
         state.settings.weekStartsOn =
-            $("#st-week-start").value;
+            $("#st-week-start")?.value || "monday";
 
         state.settings.timeFormat =
-            $("#st-time-format").value;
+            $("#st-time-format")?.value || "12h";
 
         if (writeSettings()) {
             document.documentElement.classList.toggle(
@@ -1352,11 +1513,25 @@
         }
     }
 
-    /* -----------------------------------------------------
-       NAVIGATION
-    ----------------------------------------------------- */
+    /* =====================================================
+       TAB NAVIGATION
+    ===================================================== */
 
     function switchTab(tab) {
+        const validTabs = [
+            "profile",
+            "appearance",
+            "study",
+            "timer",
+            "preferences",
+            "data",
+            "about"
+        ];
+
+        if (!validTabs.includes(tab)) return;
+
+        state.activeTab = tab;
+
         $$(".st-nav").forEach(button => {
             button.classList.toggle(
                 "active",
@@ -1370,22 +1545,348 @@
                 section.dataset.section === tab
             );
         });
+
+        if (tab === "data") {
+            updateStorageInfo();
+        }
     }
 
-    /* -----------------------------------------------------
+    /* =====================================================
        STORAGE INFORMATION
-    ----------------------------------------------------- */
+    ===================================================== */
 
     function updateStorageInfo() {
         const text = $("#st-storage-text");
         const fill = $("#st-storage-fill");
+        const detail = $("#st-storage-detail");
 
-        if (!text || !fill) return;
+        if (!text || !fill || !detail) return;
 
         try {
-            let usage = 0;
+            const storage = getStorage();
+
+            if (typeof storage.getStorageUsage !== "function") {
+                throw new Error("Storage usage API is unavailable.");
+            }
+
+            const usage = storage.getStorageUsage();
+
+            const usedBytes = Number(usage.usedBytes) || 0;
+
+            const limitMB = Number(usage.estimatedLimitMB) || 5;
+            const limitBytes = limitMB * 1024 * 1024;
+
+            const percentage = Math.min(
+                100,
+                Math.round(usedBytes / limitBytes * 100)
+            );
+
+            text.textContent =
+                `${formatBytes(usedBytes)} used`;
+
+            fill.style.width = `${percentage}%`;
+
+            detail.textContent =
+                `${percentage}% of the estimated ${limitMB} MB browser storage limit. ` +
+                `${usage.totalKeys || 0} LocalStorage keys detected.`;
+
+            if (usage.warning) {
+                detail.textContent +=
+                    " Storage usage is high. Consider exporting a backup.";
+            }
+
+        } catch (error) {
+            console.error("Storage information error:", error);
+
+            text.textContent = "Storage information unavailable.";
+            detail.textContent = error.message;
+            fill.style.width = "0%";
+        }
+    }
+
+    /* =====================================================
+       BACKUP EXPORT
+    ===================================================== */
+
+    function exportBackup() {
+        try {
+            const storage = getStorage();
+
+            if (typeof storage.exportBackup !== "function") {
+                throw new Error("Backup export is unavailable.");
+            }
+
+            const result = storage.exportBackup();
+
+            if (result === false) {
+                throw new Error("Backup export failed.");
+            }
+
+            notify("Backup download started.");
+
+        } catch (error) {
+            console.error("Backup export error:", error);
+            notify(error.message || "Unable to export backup.", "error");
+        }
+    }
+
+    /* =====================================================
+       BACKUP RESTORE
+    ===================================================== */
+
+    async function importBackup() {
+        const input = $("#st-import-file");
+        const file = input?.files?.[0];
+
+        if (!file) {
+            notify("Please select a backup file first.", "error");
+            return;
+        }
+
+        if (!file.name.toLowerCase().endsWith(".json")) {
+            notify("Please select a JSON backup file.", "error");
+            return;
+        }
+
+        const confirmed = await confirmAction(
+            "Restoring this backup will replace your current Focusly database. Continue?"
+        );
+
+        if (!confirmed) return;
+
+        try {
+            const storage = getStorage();
 
             if (
-                typeof FocuslyStorage.getStorageUsage === "function"
+                typeof storage.importBackupFile !== "function" ||
+                typeof storage.restoreBackup !== "function"
             ) {
-                const result = FocuslyStorage.getStorageUsage();
+                throw new Error("Backup restore is unavailable.");
+            }
+
+            const backup = await storage.importBackupFile(file);
+
+            storage.restoreBackup(backup);
+
+            notify("Backup restored successfully. Reloading Focusly.");
+
+            setTimeout(() => {
+                window.location.reload();
+            }, 1000);
+
+        } catch (error) {
+            console.error("Backup restore error:", error);
+
+            notify(
+                error.message || "Unable to restore backup.",
+                "error"
+            );
+        }
+    }
+
+    /* =====================================================
+       DATABASE RESET
+    ===================================================== */
+
+    async function resetDatabase() {
+        const confirmed = await confirmAction(
+            "This will permanently reset all Focusly data stored in this browser. Have you exported a backup? Continue?"
+        );
+
+        if (!confirmed) return;
+
+        const secondConfirmation = await confirmAction(
+            "Final confirmation: reset your Focusly database now?"
+        );
+
+        if (!secondConfirmation) return;
+
+        try {
+            const storage = getStorage();
+
+            if (typeof storage.resetDatabase !== "function") {
+                throw new Error("Database reset is unavailable.");
+            }
+
+            storage.resetDatabase({
+                confirm: true
+            });
+
+            notify("Focusly data has been reset. Reloading.");
+
+            setTimeout(() => {
+                window.location.reload();
+            }, 1000);
+
+        } catch (error) {
+            console.error("Database reset error:", error);
+
+            notify(
+                error.message || "Unable to reset database.",
+                "error"
+            );
+        }
+    }
+
+    /* =====================================================
+       EVENT BINDING
+    ===================================================== */
+
+    function bindEvents() {
+        const page = $("#page-settings");
+
+        if (!page || page.dataset.settingsBound === "true") {
+            return;
+        }
+
+        page.dataset.settingsBound = "true";
+
+        page.addEventListener("click", event => {
+            const nav = event.target.closest(".st-nav");
+
+            if (nav && page.contains(nav)) {
+                switchTab(nav.dataset.tab);
+                return;
+            }
+
+            const themeButton = event.target.closest(
+                "[data-theme-choice]"
+            );
+
+            if (themeButton && page.contains(themeButton)) {
+                applyTheme(themeButton.dataset.themeChoice);
+                return;
+            }
+
+            const target = event.target.closest("[id]");
+
+            if (!target || !page.contains(target)) return;
+
+            switch (target.id) {
+                case "st-save-preferences":
+                    event.preventDefault();
+                    savePreferences();
+                    break;
+
+                case "st-export":
+                    exportBackup();
+                    break;
+
+                case "st-import":
+                    event.preventDefault();
+                    importBackup();
+                    break;
+
+                case "st-reset":
+                    resetDatabase();
+                    break;
+
+                case "st-refresh-storage":
+                    updateStorageInfo();
+                    notify("Storage information refreshed.");
+                    break;
+            }
+        });
+
+        page.addEventListener("submit", event => {
+            switch (event.target.id) {
+                case "st-profile-form":
+                    saveProfile(event);
+                    break;
+
+                case "st-goal-form":
+                    saveStudyGoal(event);
+                    break;
+
+                case "st-timer-form":
+                    saveTimerSettings(event);
+                    break;
+            }
+        });
+
+        page.addEventListener("input", event => {
+            if (event.target.id === "st-daily-goal") {
+                updateGoalPreview();
+            }
+        });
+
+        page.addEventListener("change", event => {
+            if (event.target.id === "st-import-file") {
+                const file = event.target.files?.[0];
+
+                if (file) {
+                    notify(`Selected: ${file.name}`);
+                }
+            }
+        });
+    }
+
+    /* =====================================================
+       INITIALIZATION
+    ===================================================== */
+
+    function init() {
+        if (state.initialized) return true;
+
+        if (!window.FocuslyStorage) {
+            console.warn(
+                "[Focusly Settings] FocuslyStorage is not ready."
+            );
+
+            return false;
+        }
+
+        if (!$("#page-settings")) {
+            return false;
+        }
+
+        if (!createInterface()) return false;
+
+        readSettings();
+        readProfile();
+
+        applyTheme(state.settings.theme, false);
+
+        renderProfile();
+        renderSettings();
+
+        bindEvents();
+
+        switchTab(state.activeTab);
+
+        state.initialized = true;
+
+        return true;
+    }
+
+    function refresh() {
+        readSettings();
+        readProfile();
+
+        renderProfile();
+        renderSettings();
+
+        switchTab(state.activeTab);
+    }
+
+    /* =====================================================
+       PUBLIC API
+    ===================================================== */
+
+    window.FocuslySettings = {
+        init,
+        refresh,
+        getSettings: () => ({ ...state.settings }),
+        getProfile: () => ({ ...state.profile }),
+        applyTheme,
+        switchTab,
+        updateStorageInfo
+    };
+
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", init);
+    } else {
+        init();
+    }
+
+})();
