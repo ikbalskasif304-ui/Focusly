@@ -3,39 +3,35 @@
    File: js/dashboard.js
 
    Features:
-   - Dashboard statistics
    - Daily study progress
-   - Weekly activity
+   - Study statistics
+   - Weekly activity chart
    - Subject overview
-   - Upcoming tasks
-   - Study session summary
-   - Dynamic dashboard rendering
-
-   Storage: FocuslyStorage
+   - Today's tasks
+   - Upcoming events
+   - Study streak
+   - Automatic dashboard refresh
    ========================================================= */
 
 (function (window, document) {
     "use strict";
 
-    /* =====================================================
-       1. CONFIGURATION
-       ===================================================== */
-
     const CONFIG = {
         refreshInterval: 60000,
-        weekStartsOnMonday: true,
-        upcomingTasksLimit: 5,
-        subjectsLimit: 6
+        subjectsLimit: 6,
+        tasksLimit: 5,
+        eventsLimit: 5
     };
 
     const state = {
         initialized: false,
         refreshTimer: null,
+        chart: null,
         lastUpdated: null
     };
 
     /* =====================================================
-       2. HELPERS
+       1. HELPERS
        ===================================================== */
 
     function $(selector, parent = document) {
@@ -60,7 +56,7 @@
         return window.FocuslyStorage || null;
     }
 
-    function getCollection(name) {
+    function getCollection(key) {
         const storage = getStorage();
 
         if (!storage) {
@@ -68,13 +64,13 @@
         }
 
         try {
-            const data = storage.get(name);
+            const value = storage.get(key);
 
-            return Array.isArray(data) ? data : [];
+            return Array.isArray(value) ? value : [];
         } catch (error) {
             console.error(
-                "[Dashboard] Could not read:",
-                name,
+                "[Dashboard] Storage read failed:",
+                key,
                 error
             );
 
@@ -110,12 +106,24 @@
         }
     }
 
+    function getProfile() {
+        const storage = getStorage();
+
+        if (!storage) {
+            return {};
+        }
+
+        try {
+            return storage.getProfile() || {};
+        } catch (error) {
+            return {};
+        }
+    }
+
     function safeNumber(value) {
         const number = Number(value);
 
-        return Number.isFinite(number)
-            ? number
-            : 0;
+        return Number.isFinite(number) ? number : 0;
     }
 
     function formatNumber(value) {
@@ -124,24 +132,18 @@
         );
     }
 
-    function formatMinutes(minutes) {
-        const total = Math.max(
+    function formatMinutes(value) {
+        const minutes = Math.max(
             0,
-            Math.floor(safeNumber(minutes))
+            Math.floor(safeNumber(value))
         );
 
-        const hours = Math.floor(total / 60);
-        const remainingMinutes = total % 60;
+        const hours = Math.floor(minutes / 60);
+        const remaining = minutes % 60;
 
-        if (hours === 0) {
-            return remainingMinutes + "m";
-        }
-
-        if (remainingMinutes === 0) {
-            return hours + "h";
-        }
-
-        return hours + "h " + remainingMinutes + "m";
+        return hours > 0
+            ? `${hours}h ${remaining}m`
+            : `${remaining}m`;
     }
 
     function getDateKey(date) {
@@ -170,52 +172,31 @@
             : date;
     }
 
-    function getTodayKey() {
-        return getDateKey(new Date());
+    function startOfDay(date) {
+        const result = new Date(date);
+
+        result.setHours(0, 0, 0, 0);
+
+        return result;
     }
 
-    function getWeekDates() {
-        const today = new Date();
-
-        today.setHours(0, 0, 0, 0);
-
-        const day = today.getDay();
-
-        const difference = CONFIG.weekStartsOnMonday
-            ? (day === 0 ? -6 : 1 - day)
-            : -day;
-
-        const monday = new Date(today);
-
-        monday.setDate(
-            today.getDate() + difference
+    function isSameDay(first, second) {
+        return (
+            getDateKey(first) ===
+            getDateKey(second)
         );
+    }
 
-        const dates = [];
+    function updateText(selector, value) {
+        const element = $(selector);
 
-        for (let index = 0; index < 7; index++) {
-            const date = new Date(monday);
-
-            date.setDate(
-                monday.getDate() + index
-            );
-
-            dates.push(date);
+        if (element) {
+            element.textContent = String(value);
         }
-
-        return dates;
-    }
-
-    function dispatchDashboardEvent(name, detail = {}) {
-        document.dispatchEvent(
-            new CustomEvent("focusly:dashboard-" + name, {
-                detail
-            })
-        );
     }
 
     /* =====================================================
-       3. SUBJECT DATA
+       2. STUDY DATA
        ===================================================== */
 
     function getSubjects() {
@@ -230,26 +211,6 @@
             );
         });
     }
-
-    function getSubjectName(subjectId) {
-        if (!subjectId) {
-            return "General Study";
-        }
-
-        const subject = getSubjects().find(
-            function (item) {
-                return item.id === subjectId;
-            }
-        );
-
-        return subject
-            ? subject.name || subject.title || "Untitled Subject"
-            : "General Study";
-    }
-
-    /* =====================================================
-       4. STUDY SESSION DATA
-       ===================================================== */
 
     function getStudySessions() {
         return getCollection("studySessions");
@@ -276,18 +237,13 @@
     }
 
     function getTodaySessions() {
-        const todayKey = getTodayKey();
+        const today = new Date();
 
-        return getStudySessions().filter(
-            function (session) {
-                const date = getSessionDate(session);
+        return getStudySessions().filter(function (session) {
+            const date = getSessionDate(session);
 
-                return (
-                    date &&
-                    getDateKey(date) === todayKey
-                );
-            }
-        );
+            return date && isSameDay(date, today);
+        });
     }
 
     function getTodayStudyMinutes() {
@@ -308,12 +264,35 @@
         );
     }
 
-    function getWeeklyStudyData() {
-        const dates = getWeekDates();
+    /* =====================================================
+       3. WEEKLY STUDY DATA
+       ===================================================== */
+
+    function getWeeklyData() {
+        const today = startOfDay(new Date());
+
+        const day = today.getDay();
+
+        const difference = day === 0
+            ? -6
+            : 1 - day;
+
+        const monday = new Date(today);
+
+        monday.setDate(
+            today.getDate() + difference
+        );
+
         const sessions = getStudySessions();
 
-        return dates.map(function (date) {
-            const dateKey = getDateKey(date);
+        const result = [];
+
+        for (let index = 0; index < 7; index++) {
+            const date = new Date(monday);
+
+            date.setDate(
+                monday.getDate() + index
+            );
 
             const minutes = sessions.reduce(
                 function (total, session) {
@@ -322,7 +301,7 @@
 
                     if (
                         sessionDate &&
-                        getDateKey(sessionDate) === dateKey
+                        isSameDay(sessionDate, date)
                     ) {
                         return (
                             total +
@@ -335,9 +314,9 @@
                 0
             );
 
-            return {
+            result.push({
                 date,
-                dateKey,
+                dateKey: getDateKey(date),
                 day: date.toLocaleDateString(
                     "en-US",
                     {
@@ -345,12 +324,14 @@
                     }
                 ),
                 minutes
-            };
-        });
+            });
+        }
+
+        return result;
     }
 
     /* =====================================================
-       5. TASK DATA
+       4. TASK DATA
        ===================================================== */
 
     function getTasks() {
@@ -366,28 +347,38 @@
     }
 
     function getPendingTasks() {
-        return getTasks().filter(
-            function (task) {
-                return !isTaskCompleted(task);
-            }
+        return getTasks().filter(function (task) {
+            return !isTaskCompleted(task);
+        });
+    }
+
+    function getCompletedTasks() {
+        return getTasks().filter(isTaskCompleted);
+    }
+
+    function getTaskDate(task) {
+        return parseDate(
+            task.dueDate ||
+            task.deadline ||
+            task.date
         );
     }
 
     function getUpcomingTasks() {
-        const today = new Date();
-
-        today.setHours(0, 0, 0, 0);
+        const today = startOfDay(new Date());
 
         return getPendingTasks()
             .map(function (task) {
                 return {
                     ...task,
-                    parsedDueDate: parseDate(
-                        task.dueDate ||
-                        task.deadline ||
-                        task.date
-                    )
+                    parsedDueDate: getTaskDate(task)
                 };
+            })
+            .filter(function (task) {
+                return (
+                    !task.parsedDueDate ||
+                    startOfDay(task.parsedDueDate) >= today
+                );
             })
             .sort(function (a, b) {
                 if (!a.parsedDueDate) {
@@ -403,37 +394,144 @@
                     b.parsedDueDate
                 );
             })
-            .slice(0, CONFIG.upcomingTasksLimit);
+            .slice(0, CONFIG.tasksLimit);
     }
 
-    function getCompletedTasksCount() {
-        return getTasks().filter(
-            isTaskCompleted
-        ).length;
+    function getTaskDueLabel(task) {
+        if (!task.parsedDueDate) {
+            return "No deadline";
+        }
+
+        const today = startOfDay(new Date());
+
+        const dueDate = startOfDay(
+            task.parsedDueDate
+        );
+
+        const difference = Math.round(
+            (dueDate - today) / 86400000
+        );
+
+        if (difference < 0) {
+            return "Overdue";
+        }
+
+        if (difference === 0) {
+            return "Due today";
+        }
+
+        if (difference === 1) {
+            return "Due tomorrow";
+        }
+
+        return "Due " +
+            dueDate.toLocaleDateString(
+                "en-US",
+                {
+                    month: "short",
+                    day: "numeric"
+                }
+            );
     }
 
     /* =====================================================
-       6. DASHBOARD STATISTICS
+       5. UPCOMING EVENTS
+       ===================================================== */
+
+    function getUpcomingEvents() {
+        const today = startOfDay(new Date());
+
+        return getCollection("calendarEvents")
+            .map(function (event) {
+                return {
+                    ...event,
+                    parsedDate: parseDate(
+                        event.date ||
+                        event.startDate ||
+                        event.start ||
+                        event.dueDate
+                    )
+                };
+            })
+            .filter(function (event) {
+                return (
+                    event.parsedDate &&
+                    startOfDay(event.parsedDate) >= today
+                );
+            })
+            .sort(function (a, b) {
+                return a.parsedDate - b.parsedDate;
+            })
+            .slice(0, CONFIG.eventsLimit);
+    }
+
+    /* =====================================================
+       6. STUDY STREAK
+       ===================================================== */
+
+    function calculateStreak() {
+        const analytics = getAnalytics();
+
+        if (
+            Number.isFinite(
+                Number(analytics.currentStreak)
+            ) &&
+            Number(analytics.currentStreak) > 0
+        ) {
+            return Number(analytics.currentStreak);
+        }
+
+        const studiedDays = new Set();
+
+        getStudySessions().forEach(function (session) {
+            const date = getSessionDate(session);
+
+            if (date) {
+                studiedDays.add(getDateKey(date));
+            }
+        });
+
+        let streak = 0;
+
+        const current = startOfDay(new Date());
+
+        if (!studiedDays.has(getDateKey(current))) {
+            current.setDate(
+                current.getDate() - 1
+            );
+        }
+
+        while (
+            studiedDays.has(getDateKey(current))
+        ) {
+            streak++;
+
+            current.setDate(
+                current.getDate() - 1
+            );
+        }
+
+        return streak;
+    }
+
+    /* =====================================================
+       7. DASHBOARD STATISTICS
        ===================================================== */
 
     function calculateStatistics() {
-        const sessions = getStudySessions();
+        const settings = getSettings();
+
         const subjects = getActiveSubjects();
+
         const tasks = getTasks();
+
+        const sessions = getStudySessions();
 
         const todayMinutes =
             getTodayStudyMinutes();
 
         const totalMinutes =
             getTotalStudyMinutes();
-
-        const completedTasks =
-            getCompletedTasksCount();
-
-        const pendingTasks =
-            getPendingTasks().length;
-
-        const settings = getSettings();
 
         const dailyGoal = Math.max(
             1,
@@ -450,267 +548,234 @@
         );
 
         return {
-            totalStudyMinutes: totalMinutes,
             todayStudyMinutes: todayMinutes,
+
+            totalStudyMinutes: totalMinutes,
+
             totalSessions: sessions.length,
+
             totalSubjects: subjects.length,
+
             totalTasks: tasks.length,
-            completedTasks,
-            pendingTasks,
+
+            completedTasks:
+                getCompletedTasks().length,
+
+            pendingTasks:
+                getPendingTasks().length,
+
             dailyGoal,
-            goalPercentage
+
+            goalPercentage,
+
+            streak: calculateStreak()
         };
     }
 
     /* =====================================================
-       7. STAT CARD RENDERING
+       8. DAILY PROGRESS
        ===================================================== */
 
-    function updateText(selectors, value) {
-        const element = $(selectors);
+    function updateDailyProgress(stats) {
+        updateText(
+            "#dashboard-progress",
+            stats.goalPercentage + "%"
+        );
 
-        if (element) {
-            element.textContent = String(value);
+        const circle = $(
+            ".hero-progress-circle"
+        );
+
+        if (circle) {
+            circle.style.setProperty(
+                "--progress",
+                stats.goalPercentage + "%"
+            );
+
+            circle.setAttribute(
+                "role",
+                "progressbar"
+            );
+
+            circle.setAttribute(
+                "aria-valuenow",
+                String(stats.goalPercentage)
+            );
+
+            circle.setAttribute(
+                "aria-valuemin",
+                "0"
+            );
+
+            circle.setAttribute(
+                "aria-valuemax",
+                "100"
+            );
         }
     }
+
+    /* =====================================================
+       9. STATISTICS DISPLAY
+       ===================================================== */
 
     function updateStatistics() {
         const stats = calculateStatistics();
 
-        const analytics = getAnalytics();
-
         updateText(
-            "#total-study-time, [data-stat='total-study-time']",
-            formatMinutes(stats.totalStudyMinutes)
-        );
-
-        updateText(
-            "#today-study-time, [data-stat='today-study-time']",
+            "#dashboard-study-time",
             formatMinutes(stats.todayStudyMinutes)
         );
 
         updateText(
-            "#total-sessions, [data-stat='total-sessions']",
-            formatNumber(stats.totalSessions)
-        );
-
-        updateText(
-            "#total-subjects, [data-stat='total-subjects']",
+            "#dashboard-subject-count",
             formatNumber(stats.totalSubjects)
         );
 
         updateText(
-            "#pending-tasks, [data-stat='pending-tasks']",
-            formatNumber(stats.pendingTasks)
-        );
-
-        updateText(
-            "#completed-tasks, [data-stat='completed-tasks']",
+            "#dashboard-task-count",
             formatNumber(stats.completedTasks)
         );
 
         updateText(
-            "#weekly-study-time, [data-stat='weekly-study-time']",
-            formatMinutes(
-                getWeeklyStudyData().reduce(
-                    (total, day) => total + day.minutes,
-                    0
-                )
-            )
+            "#dashboard-streak",
+            stats.streak + " Days"
         );
 
-        updateText(
-            "#current-streak, [data-stat='current-streak']",
-            formatNumber(analytics.currentStreak || 0)
-        );
-
-        updateText(
-            "#daily-goal-percentage",
-            stats.goalPercentage + "%"
-        );
-
-        updateText(
-            "#daily-goal-text",
-            formatMinutes(stats.todayStudyMinutes) +
-            " of " +
-            formatMinutes(stats.dailyGoal)
-        );
-
-        updateProgressRing(stats.goalPercentage);
-
-        dispatchDashboardEvent(
-            "statistics-updated",
-            stats
-        );
+        updateDailyProgress(stats);
 
         return stats;
     }
 
     /* =====================================================
-       8. DAILY GOAL PROGRESS RING
-       ===================================================== */
-
-    function updateProgressRing(percentage) {
-        const progress = Math.min(
-            100,
-            Math.max(0, safeNumber(percentage))
-        );
-
-        const rings = [
-            "#weekly-progress-ring",
-            "#daily-progress-ring",
-            ".weekly-progress-ring",
-            ".daily-progress-ring",
-            "[data-progress-ring]"
-        ];
-
-        rings.forEach(function (selector) {
-            const ring = $(selector);
-
-            if (!ring) {
-                return;
-            }
-
-            ring.style.setProperty(
-                "--progress",
-                progress + "%"
-            );
-
-            ring.style.setProperty(
-                "--progress-value",
-                progress
-            );
-
-            ring.setAttribute(
-                "aria-valuenow",
-                String(progress)
-            );
-
-            ring.setAttribute(
-                "aria-valuemin",
-                "0"
-            );
-
-            ring.setAttribute(
-                "aria-valuemax",
-                "100"
-            );
-
-            const circle = $(
-                "circle.progress-ring-progress, circle:last-child",
-                ring
-            );
-
-            if (circle) {
-                const radius = safeNumber(
-                    circle.getAttribute("r")
-                );
-
-                if (radius > 0) {
-                    const circumference =
-                        2 * Math.PI * radius;
-
-                    circle.style.strokeDasharray =
-                        String(circumference);
-
-                    circle.style.strokeDashoffset =
-                        String(
-                            circumference *
-                            (1 - progress / 100)
-                        );
-                }
-            }
-        });
-    }
-
-    /* =====================================================
-       9. WEEKLY ACTIVITY CHART
+       10. WEEKLY CHART
        ===================================================== */
 
     function renderWeeklyChart() {
-        const chartContainer = $(
-            "#activity-chart, .activity-chart, [data-weekly-chart]"
+        const canvas = $(
+            "#dashboard-study-chart"
         );
 
-        if (!chartContainer) {
+        if (!canvas) {
             return;
         }
 
-        const weeklyData = getWeeklyStudyData();
+        const weeklyData = getWeeklyData();
 
-        const maxMinutes = Math.max(
-            60,
-            ...weeklyData.map(
-                day => day.minutes
-            )
+        const labels = weeklyData.map(
+            item => item.day
         );
 
-        chartContainer.innerHTML = "";
-
-        const chart = createElement(
-            "div",
-            "focusly-weekly-chart"
+        const values = weeklyData.map(
+            item => item.minutes
         );
 
-        weeklyData.forEach(function (day) {
-            const percentage = Math.min(
-                100,
-                (day.minutes / maxMinutes) * 100
+        if (
+            typeof window.Chart !== "function"
+        ) {
+            console.warn(
+                "[Dashboard] Chart.js is unavailable."
             );
 
-            const column = createElement(
-                "div",
-                "weekly-chart-column"
-            );
+            return;
+        }
 
-            const value = createElement(
-                "span",
-                "weekly-chart-value",
-                formatMinutes(day.minutes)
-            );
+        if (state.chart) {
+            state.chart.destroy();
 
-            const barWrapper = createElement(
-                "div",
-                "weekly-chart-bar-wrapper"
-            );
+            state.chart = null;
+        }
 
-            const bar = createElement(
-                "div",
-                "weekly-chart-bar"
-            );
+        state.chart = new window.Chart(
+            canvas.getContext("2d"),
+            {
+                type: "bar",
 
-            const label = createElement(
-                "span",
-                "weekly-chart-label",
-                day.day
-            );
+                data: {
+                    labels,
 
-            bar.style.height =
-                Math.max(percentage, 2) + "%";
+                    datasets: [
+                        {
+                            label: "Study Minutes",
 
-            bar.title =
-                day.day + ": " +
-                formatMinutes(day.minutes);
+                            data: values,
 
-            barWrapper.appendChild(bar);
+                            backgroundColor: [
+                                "#8B7CF6",
+                                "#6D8FF5",
+                                "#48A9E8",
+                                "#36B8B0",
+                                "#55BE91",
+                                "#F0B45C",
+                                "#F184A5"
+                            ],
 
-            column.appendChild(value);
-            column.appendChild(barWrapper);
-            column.appendChild(label);
+                            borderRadius: 8,
 
-            chart.appendChild(column);
-        });
+                            borderSkipped: false,
 
-        chartContainer.appendChild(chart);
+                            maxBarThickness: 34
+                        }
+                    ]
+                },
+
+                options: {
+                    responsive: true,
+
+                    maintainAspectRatio: false,
+
+                    animation: {
+                        duration: 700
+                    },
+
+                    plugins: {
+                        legend: {
+                            display: false
+                        },
+
+                        tooltip: {
+                            callbacks: {
+                                label: function (context) {
+                                    return (
+                                        formatMinutes(
+                                            context.raw
+                                        )
+                                    );
+                                }
+                            }
+                        }
+                    },
+
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+
+                            ticks: {
+                                precision: 0
+                            },
+
+                            grid: {
+                                color: "rgba(120, 130, 150, 0.12)"
+                            }
+                        },
+
+                        x: {
+                            grid: {
+                                display: false
+                            }
+                        }
+                    }
+                }
+            }
+        );
     }
 
     /* =====================================================
-       10. SUBJECT OVERVIEW
+       11. SUBJECT OVERVIEW
        ===================================================== */
 
     function renderSubjects() {
         const container = $(
-            "#dashboard-subjects, .dashboard-subjects, [data-dashboard-subjects]"
+            "#dashboard-subjects-list"
         );
 
         if (!container) {
@@ -727,7 +792,14 @@
         if (subjects.length === 0) {
             const empty = createElement(
                 "div",
-                "dashboard-empty-state"
+                "empty-state compact"
+            );
+
+            const icon = createElement("i");
+
+            icon.setAttribute(
+                "data-lucide",
+                "book-open"
             );
 
             const message = createElement(
@@ -738,27 +810,23 @@
 
             const button = createElement(
                 "button",
-                "btn btn-primary",
+                "text-button",
                 "Add Your First Subject"
             );
 
             button.type = "button";
 
-            button.addEventListener(
-                "click",
-                function () {
-                    if (window.FocuslyApp) {
-                        window.FocuslyApp.navigateTo(
-                            "subjects"
-                        );
-                    }
-                }
+            button.dataset.page = "subjects";
+
+            empty.append(
+                icon,
+                message,
+                button
             );
 
-            empty.appendChild(message);
-            empty.appendChild(button);
-
             container.appendChild(empty);
+
+            refreshIcons();
 
             return;
         }
@@ -780,7 +848,8 @@
             const description = createElement(
                 "p",
                 "dashboard-subject-description",
-                subject.description || "Study subject"
+                subject.description ||
+                "Study subject"
             );
 
             const progress = Math.min(
@@ -810,12 +879,16 @@
             progressBar.style.width =
                 progress + "%";
 
-            progressWrapper.appendChild(progressBar);
+            progressWrapper.appendChild(
+                progressBar
+            );
 
-            card.appendChild(title);
-            card.appendChild(description);
-            card.appendChild(progressWrapper);
-            card.appendChild(progressText);
+            card.append(
+                title,
+                description,
+                progressWrapper,
+                progressText
+            );
 
             card.dataset.subjectId =
                 subject.id || "";
@@ -823,11 +896,7 @@
             card.addEventListener(
                 "click",
                 function () {
-                    if (window.FocuslyApp) {
-                        window.FocuslyApp.navigateTo(
-                            "subjects"
-                        );
-                    }
+                    navigateTo("subjects");
                 }
             );
 
@@ -836,53 +905,12 @@
     }
 
     /* =====================================================
-       11. UPCOMING TASKS
+       12. TODAY'S TASKS
        ===================================================== */
 
-    function getTaskDueLabel(task) {
-        if (!task.parsedDueDate) {
-            return "No deadline";
-        }
-
-        const today = new Date();
-
-        today.setHours(0, 0, 0, 0);
-
-        const dueDate = new Date(
-            task.parsedDueDate
-        );
-
-        dueDate.setHours(0, 0, 0, 0);
-
-        const difference = Math.round(
-            (dueDate - today) / 86400000
-        );
-
-        if (difference < 0) {
-            return "Overdue";
-        }
-
-        if (difference === 0) {
-            return "Due today";
-        }
-
-        if (difference === 1) {
-            return "Due tomorrow";
-        }
-
-        return "Due " +
-            dueDate.toLocaleDateString(
-                "en-US",
-                {
-                    month: "short",
-                    day: "numeric"
-                }
-            );
-    }
-
-    function renderUpcomingTasks() {
+    function renderTasks() {
         const container = $(
-            "#dashboard-tasks, .dashboard-tasks, [data-dashboard-tasks]"
+            "#dashboard-tasks-list"
         );
 
         if (!container) {
@@ -896,11 +924,30 @@
         if (tasks.length === 0) {
             const empty = createElement(
                 "div",
-                "dashboard-empty-state",
+                "empty-state compact"
+            );
+
+            const icon = createElement("i");
+
+            icon.setAttribute(
+                "data-lucide",
+                "check-check"
+            );
+
+            const message = createElement(
+                "p",
+                "",
                 "You're all caught up!"
             );
 
+            empty.append(
+                icon,
+                message
+            );
+
             container.appendChild(empty);
+
+            refreshIcons();
 
             return;
         }
@@ -936,88 +983,210 @@
                 task.priority || "Normal"
             );
 
-            content.appendChild(title);
-            content.appendChild(due);
+            content.append(
+                title,
+                due
+            );
 
-            card.appendChild(content);
-            card.appendChild(priority);
+            card.append(
+                content,
+                priority
+            );
 
-            card.dataset.taskId = task.id || "";
+            card.dataset.taskId =
+                task.id || "";
 
             container.appendChild(card);
         });
     }
 
     /* =====================================================
-       12. WELCOME MESSAGE
+       13. UPCOMING EVENTS DISPLAY
+       ===================================================== */
+
+    function renderUpcomingEvents() {
+        const container = $(
+            "#dashboard-upcoming-list"
+        );
+
+        if (!container) {
+            return;
+        }
+
+        const events = getUpcomingEvents();
+
+        container.innerHTML = "";
+
+        if (events.length === 0) {
+            const empty = createElement(
+                "div",
+                "empty-state compact"
+            );
+
+            const icon = createElement("i");
+
+            icon.setAttribute(
+                "data-lucide",
+                "calendar-days"
+            );
+
+            const message = createElement(
+                "p",
+                "",
+                "Nothing scheduled yet."
+            );
+
+            empty.append(
+                icon,
+                message
+            );
+
+            container.appendChild(empty);
+
+            refreshIcons();
+
+            return;
+        }
+
+        events.forEach(function (event) {
+            const card = createElement(
+                "div",
+                "dashboard-event-card"
+            );
+
+            const title = createElement(
+                "h4",
+                "dashboard-event-title",
+                event.title ||
+                event.name ||
+                "Untitled Event"
+            );
+
+            const date = createElement(
+                "span",
+                "dashboard-event-date",
+                event.parsedDate.toLocaleDateString(
+                    "en-US",
+                    {
+                        month: "short",
+                        day: "numeric",
+                        year: "numeric"
+                    }
+                )
+            );
+
+            card.append(
+                title,
+                date
+            );
+
+            container.appendChild(card);
+        });
+    }
+
+    /* =====================================================
+       14. WELCOME MESSAGE AND DATE
        ===================================================== */
 
     function updateWelcomeMessage() {
-        const storage = getStorage();
-
-        if (!storage) {
-            return;
-        }
-
-        let profile = {};
-
-        try {
-            profile = storage.getProfile() || {};
-        } catch (error) {
-            return;
-        }
+        const profile = getProfile();
 
         const name = String(
             profile.name || ""
         ).trim();
 
-        const greetingElement = $(
-            "#dashboard-greeting, [data-dashboard-greeting]"
+        const nameElement = $(
+            "#dashboard-user-name"
         );
 
-        if (!greetingElement) {
-            return;
+        if (nameElement) {
+            nameElement.textContent =
+                name || "Student";
         }
 
-        const hour = new Date().getHours();
+        const dateElement = $(
+            "#dashboard-current-date"
+        );
 
-        let greeting = "Good evening";
-
-        if (hour < 12) {
-            greeting = "Good morning";
-        } else if (hour < 17) {
-            greeting = "Good afternoon";
+        if (dateElement) {
+            dateElement.textContent =
+                new Date().toLocaleDateString(
+                    "en-US",
+                    {
+                        weekday: "long",
+                        month: "long",
+                        day: "numeric",
+                        year: "numeric"
+                    }
+                );
         }
-
-        greetingElement.textContent =
-            name
-                ? greeting + ", " + name + "!"
-                : greeting + "!";
     }
 
     /* =====================================================
-       13. DASHBOARD UPDATE
+       15. NAVIGATION HELPER
+       ===================================================== */
+
+    function navigateTo(page) {
+        if (
+            window.FocuslyApp &&
+            typeof window.FocuslyApp.navigateTo === "function"
+        ) {
+            window.FocuslyApp.navigateTo(page);
+
+            return;
+        }
+
+        const button = document.querySelector(
+            `[data-page="${page}"]`
+        );
+
+        if (button) {
+            button.click();
+        }
+    }
+
+    /* =====================================================
+       16. ICON REFRESH
+       ===================================================== */
+
+    function refreshIcons() {
+        if (
+            window.lucide &&
+            typeof window.lucide.createIcons === "function"
+        ) {
+            window.lucide.createIcons();
+        }
+    }
+
+    /* =====================================================
+       17. DASHBOARD UPDATE
        ===================================================== */
 
     function updateDashboard() {
         try {
             updateStatistics();
 
+            updateWelcomeMessage();
+
             renderWeeklyChart();
 
             renderSubjects();
 
-            renderUpcomingTasks();
+            renderTasks();
 
-            updateWelcomeMessage();
+            renderUpcomingEvents();
 
             state.lastUpdated = new Date();
 
-            dispatchDashboardEvent(
-                "updated",
-                {
-                    updatedAt: state.lastUpdated
-                }
+            document.dispatchEvent(
+                new CustomEvent(
+                    "focusly:dashboard-updated",
+                    {
+                        detail: {
+                            updatedAt: state.lastUpdated
+                        }
+                    }
+                )
             );
 
             return true;
@@ -1033,7 +1202,7 @@
     }
 
     /* =====================================================
-       14. AUTO REFRESH
+       18. AUTO REFRESH
        ===================================================== */
 
     function startAutoRefresh() {
@@ -1050,19 +1219,27 @@
     }
 
     function stopAutoRefresh() {
-        if (state.refreshTimer) {
-            clearInterval(state.refreshTimer);
+        if (state.refreshTimer !== null) {
+            window.clearInterval(
+                state.refreshTimer
+            );
 
             state.refreshTimer = null;
         }
     }
 
     /* =====================================================
-       15. EVENT LISTENERS
+       19. EVENT LISTENERS
        ===================================================== */
 
     function initializeEvents() {
-        document.addEventListener(
+
+        /*
+         * Storage dispatches this event on WINDOW,
+         * so listen on WINDOW rather than DOCUMENT.
+         */
+
+        window.addEventListener(
             "focusly:storage-updated",
             function () {
                 updateDashboard();
@@ -1094,15 +1271,20 @@
             "focus",
             updateDashboard
         );
+
+        window.addEventListener(
+            "pageshow",
+            updateDashboard
+        );
     }
 
     /* =====================================================
-       16. INITIALIZATION
+       20. INITIALIZATION
        ===================================================== */
 
     function initialize() {
         if (state.initialized) {
-            return;
+            return true;
         }
 
         if (!getStorage()) {
@@ -1110,7 +1292,7 @@
                 "[Dashboard] FocuslyStorage is unavailable."
             );
 
-            return;
+            return false;
         }
 
         updateDashboard();
@@ -1124,26 +1306,33 @@
         console.info(
             "[Dashboard] Initialized successfully."
         );
+
+        return true;
     }
 
     /* =====================================================
-       17. PUBLIC API
+       21. PUBLIC API
        ===================================================== */
 
     const FocuslyDashboard = {
+
         initialize,
 
         update: updateDashboard,
 
         getStatistics: calculateStatistics,
 
-        getWeeklyData: getWeeklyStudyData,
+        getWeeklyData,
 
         getTodayStudyMinutes,
 
         getTotalStudyMinutes,
 
         getUpcomingTasks,
+
+        getUpcomingEvents,
+
+        calculateStreak,
 
         getState: function () {
             return {
@@ -1154,14 +1343,21 @@
         destroy: function () {
             stopAutoRefresh();
 
+            if (state.chart) {
+                state.chart.destroy();
+
+                state.chart = null;
+            }
+
             state.initialized = false;
         }
     };
 
-    window.FocuslyDashboard = FocuslyDashboard;
+    window.FocuslyDashboard =
+        FocuslyDashboard;
 
     /* =====================================================
-       18. START
+       22. START
        ===================================================== */
 
     function startDashboard() {
