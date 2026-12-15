@@ -1,42 +1,22 @@
 /* =========================================================
    FOCUSLY — MAIN APPLICATION CONTROLLER
    File: js/app.js
-
-   Responsibilities:
-   - Application initialization
-   - Page navigation
-   - Sidebar controls
-   - Mobile navigation
-   - Theme management
-   - Global search
-   - Modal management
-   - Toast notifications
-   - Keyboard shortcuts
-   - Application events
-
-   Storage: LocalStorage through FocuslyStorage
+   Version: 1.1.0
    ========================================================= */
 
 (function (window, document) {
     "use strict";
 
-    /* =====================================================
-       1. APPLICATION CONFIGURATION
-       ===================================================== */
-
     const APP_CONFIG = {
         name: "Focusly",
-        version: "1.0.0",
+        version: "1.1.0",
         defaultPage: "dashboard",
-        defaultTheme: "light",
-        transitionDuration: 180
+        defaultTheme: "light"
     };
 
     const SELECTORS = {
         sidebar: ".sidebar",
-        mainContent: ".main-content",
-        pageContainer: ".page-container",
-        pageHeader: ".page-header",
+
         navigation: "[data-page]",
 
         mobileMoreButton:
@@ -47,8 +27,6 @@
 
         mobileMoreClose:
             "#mobile-more-close, [data-mobile-menu-close]",
-
-        bottomNavigation: ".mobile-bottom-nav",
 
         searchOverlay:
             "#global-search-modal, #search-overlay, .search-overlay",
@@ -65,9 +43,9 @@
 
     const state = {
         initialized: false,
-        currentPage: APP_CONFIG.defaultPage,
+        currentPage: "dashboard",
         previousPage: null,
-        currentTheme: APP_CONFIG.defaultTheme,
+        currentTheme: "light",
         sidebarOpen: false,
         searchOpen: false,
         modalOpen: false,
@@ -76,7 +54,7 @@
 
 
     /* =====================================================
-       2. DOM HELPERS
+       1. DOM HELPERS
        ===================================================== */
 
     function $(selector, parent = document) {
@@ -87,16 +65,6 @@
         return Array.from(
             parent.querySelectorAll(selector)
         );
-    }
-
-    function elementExists(element) {
-        return element instanceof HTMLElement;
-    }
-
-    function safeFocus(element) {
-        if (elementExists(element)) {
-            element.focus();
-        }
     }
 
     function createElement(tag, className, text) {
@@ -113,6 +81,12 @@
         return element;
     }
 
+    function safeFocus(element) {
+        if (element instanceof HTMLElement) {
+            element.focus();
+        }
+    }
+
     function emitEvent(name, detail = {}) {
         document.dispatchEvent(
             new CustomEvent("focusly:" + name, {
@@ -123,7 +97,7 @@
 
 
     /* =====================================================
-       3. STORAGE CONNECTION
+       2. STORAGE
        ===================================================== */
 
     function getStorage() {
@@ -141,7 +115,7 @@
             return storage.getSettings() || {};
         } catch (error) {
             console.warn(
-                "[Focusly] Could not read settings:",
+                "[Focusly] Settings read error:",
                 error
             );
 
@@ -164,7 +138,7 @@
             return true;
         } catch (error) {
             console.error(
-                "[Focusly] Settings save failed:",
+                "[Focusly] Settings save error:",
                 error
             );
 
@@ -172,9 +146,30 @@
         }
     }
 
+    function initializeStorage() {
+        const storage = getStorage();
+
+        if (!storage) {
+            console.warn(
+                "[Focusly] FocuslyStorage not found."
+            );
+
+            return;
+        }
+
+        try {
+            storage.initialize();
+        } catch (error) {
+            console.error(
+                "[Focusly] Storage initialization failed:",
+                error
+            );
+        }
+    }
+
 
     /* =====================================================
-       4. APPLICATION INITIALIZATION
+       3. APPLICATION INITIALIZATION
        ===================================================== */
 
     function initializeApplication() {
@@ -182,29 +177,25 @@
             return;
         }
 
-        console.info(
-            "[Focusly] Initializing application..."
-        );
-
         const initializers = [
-            ["storage", initializeStorage],
-            ["theme", initializeTheme],
-            ["navigation", initializeNavigation],
-            ["sidebar", initializeSidebar],
-            ["mobile navigation", initializeMobileNavigation],
-            ["search", initializeSearch],
-            ["modal", initializeModal],
-            ["keyboard shortcuts", initializeKeyboardShortcuts],
-            ["global events", initializeGlobalEvents],
-            ["current page", initializeCurrentPage]
+            initializeStorage,
+            initializeTheme,
+            initializeNavigation,
+            initializeSidebar,
+            initializeMobileNavigation,
+            initializeSearch,
+            initializeModal,
+            initializeKeyboardShortcuts,
+            initializeGlobalEvents,
+            initializeCurrentPage
         ];
 
-        initializers.forEach(function ([label, initializer]) {
+        initializers.forEach(function (initializer) {
             try {
                 initializer();
             } catch (error) {
                 console.error(
-                    "[Focusly] Could not initialize " + label + ":",
+                    "[Focusly] Initialization error:",
                     error
                 );
             }
@@ -224,42 +215,11 @@
             hideApplicationLoader,
             180
         );
-
-        console.info(
-            "[Focusly] Application initialized."
-        );
-    }
-
-    function initializeStorage() {
-        const storage = getStorage();
-
-        if (!storage) {
-            console.warn(
-                "[Focusly] FocuslyStorage was not found. " +
-                "Check the script loading order."
-            );
-
-            return;
-        }
-
-        try {
-            storage.initialize();
-        } catch (error) {
-            console.error(
-                "[Focusly] Storage initialization failed:",
-                error
-            );
-
-            showToast(
-                "Storage could not be initialized.",
-                "error"
-            );
-        }
     }
 
 
     /* =====================================================
-       5. PAGE NAVIGATION
+       4. PAGE NAVIGATION
        ===================================================== */
 
     function normalizePageName(pageName) {
@@ -272,39 +232,35 @@
     }
 
     function getPageElement(pageName) {
-        const normalized = normalizePageName(pageName);
+        const page = normalizePageName(pageName);
 
-        if (!normalized) {
+        if (!page) {
             return null;
         }
 
         return (
-            document.getElementById("page-" + normalized) ||
-            document.getElementById(normalized + "-page") ||
-            $('[data-section="' + normalized + '"]') ||
-            $('[data-page-content="' + normalized + '"]') ||
-            $('.page[data-page="' + normalized + '"]') ||
-            $('.app-page[data-page="' + normalized + '"]')
+            document.getElementById("page-" + page) ||
+            document.getElementById(page + "-page") ||
+            $('[data-section="' + page + '"]') ||
+            $('[data-page-content="' + page + '"]') ||
+            $('.page[data-page="' + page + '"]') ||
+            $('.app-page[data-page="' + page + '"]')
         );
     }
 
     function getAllPageElements() {
         const elements = new Set();
 
-        $$(".page-section").forEach(function (element) {
-            elements.add(element);
-        });
-
-        $$("[data-section]").forEach(function (element) {
-            elements.add(element);
-        });
-
-        $$("[data-page-content]").forEach(function (element) {
-            elements.add(element);
-        });
-
-        $$(".page[id^='page-'], .app-page").forEach(function (element) {
-            elements.add(element);
+        [
+            ".page-section",
+            "[data-section]",
+            "[data-page-content]",
+            ".page[id^='page-']",
+            ".app-page"
+        ].forEach(function (selector) {
+            $$(selector).forEach(function (element) {
+                elements.add(element);
+            });
         });
 
         return Array.from(elements);
@@ -334,46 +290,45 @@
         }
 
         const previousPage = state.currentPage;
-        const pageChanged = previousPage !== targetPage;
 
-        if (pageChanged) {
+        if (previousPage !== targetPage) {
             state.previousPage = previousPage;
             state.currentPage = targetPage;
         }
 
         getAllPageElements().forEach(function (page) {
-            const isTarget = page === targetElement;
+            const active = page === targetElement;
 
-            page.classList.toggle("active", isTarget);
-            page.classList.toggle("is-active", isTarget);
-            page.classList.toggle("page-active", isTarget);
+            page.classList.toggle("active", active);
+            page.classList.toggle("is-active", active);
+            page.classList.toggle("page-active", active);
 
-            page.hidden = !isTarget;
+            page.hidden = !active;
 
             page.setAttribute(
                 "aria-hidden",
-                String(!isTarget)
+                String(!active)
             );
         });
 
         updateNavigationState(targetPage);
 
         if (options.updateHistory !== false) {
-            const nextHash = "#" + targetPage;
+            const hash = "#" + targetPage;
 
-            if (window.location.hash !== nextHash) {
+            if (window.location.hash !== hash) {
                 try {
                     if (options.replaceHistory) {
                         window.history.replaceState(
                             { page: targetPage },
                             "",
-                            nextHash
+                            hash
                         );
                     } else {
                         window.history.pushState(
                             { page: targetPage },
                             "",
-                            nextHash
+                            hash
                         );
                     }
                 } catch (error) {
@@ -391,7 +346,7 @@
             behavior: "auto"
         });
 
-        if (pageChanged) {
+        if (previousPage !== targetPage) {
             emitEvent("page-changed", {
                 page: targetPage,
                 previousPage
@@ -403,20 +358,14 @@
 
     function updateNavigationState(pageName) {
         $$(SELECTORS.navigation).forEach(function (item) {
-            const itemPage = normalizePageName(
-                item.dataset.page
-            );
+            const active =
+                normalizePageName(item.dataset.page) === pageName;
 
-            const isActive = itemPage === pageName;
+            item.classList.toggle("active", active);
+            item.classList.toggle("is-active", active);
 
-            item.classList.toggle("active", isActive);
-            item.classList.toggle("is-active", isActive);
-
-            if (isActive) {
-                item.setAttribute(
-                    "aria-current",
-                    "page"
-                );
+            if (active) {
+                item.setAttribute("aria-current", "page");
             } else {
                 item.removeAttribute("aria-current");
             }
@@ -431,88 +380,59 @@
     }
 
     function initializeNavigation() {
-        document.addEventListener(
-            "click",
-            function (event) {
-                const target = event.target;
+        document.addEventListener("click", function (event) {
+            const target = event.target;
 
-                if (!(target instanceof Element)) {
-                    return;
-                }
-
-                const navigationItem = target.closest(
-                    SELECTORS.navigation
-                );
-
-                if (!navigationItem) {
-                    return;
-                }
-
-                // Ignore the More Menu toggle button.
-                if (
-                    navigationItem.matches(
-                        SELECTORS.mobileMoreButton
-                    )
-                ) {
-                    return;
-                }
-
-                const pageName = navigationItem.dataset.page;
-
-                if (!pageName || !getPageElement(pageName)) {
-                    return;
-                }
-
-                event.preventDefault();
-
-                navigateTo(pageName);
+            if (!(target instanceof Element)) {
+                return;
             }
+
+            const item = target.closest(SELECTORS.navigation);
+
+            if (!item) {
+                return;
+            }
+
+            if (item.matches(SELECTORS.mobileMoreButton)) {
+                return;
+            }
+
+            const page = item.dataset.page;
+
+            if (!page || !getPageElement(page)) {
+                return;
+            }
+
+            event.preventDefault();
+            navigateTo(page);
+        });
+
+        window.addEventListener("popstate", handleHistoryNavigation);
+        window.addEventListener("hashchange", handleHistoryNavigation);
+    }
+
+    function handleHistoryNavigation() {
+        const page = normalizePageName(
+            window.location.hash
         );
 
-        window.addEventListener(
-            "popstate",
-            function () {
-                const pageFromUrl = normalizePageName(
-                    window.location.hash
-                );
-
-                navigateTo(
-                    getPageElement(pageFromUrl)
-                        ? pageFromUrl
-                        : APP_CONFIG.defaultPage,
-                    {
-                        updateHistory: false
-                    }
-                );
-            }
-        );
-
-        window.addEventListener(
-            "hashchange",
-            function () {
-                const pageFromUrl = normalizePageName(
-                    window.location.hash
-                );
-
-                if (
-                    pageFromUrl &&
-                    getPageElement(pageFromUrl)
-                ) {
-                    navigateTo(pageFromUrl, {
-                        updateHistory: false
-                    });
-                }
+        navigateTo(
+            getPageElement(page)
+                ? page
+                : APP_CONFIG.defaultPage,
+            {
+                updateHistory: false
             }
         );
     }
 
     function initializeCurrentPage() {
-        const requestedPage = normalizePageName(
+        const requested = normalizePageName(
             window.location.hash
         );
 
-        const initialPage = getPageElement(requestedPage)
-            ? requestedPage
+        const initialPage = getPageElement(requested)
+            ? requested
             : APP_CONFIG.defaultPage;
 
         state.currentPage = null;
@@ -524,31 +444,23 @@
     }
 
     function hideApplicationLoader() {
-        const loader = document.getElementById(
-            "app-loader"
-        );
+        const loader = document.getElementById("app-loader");
 
         if (!loader) {
             return;
         }
 
         loader.classList.add("hidden");
-
-        loader.setAttribute(
-            "aria-hidden",
-            "true"
-        );
+        loader.setAttribute("aria-hidden", "true");
 
         window.setTimeout(function () {
-            if (loader.parentNode) {
-                loader.remove();
-            }
+            loader.remove();
         }, 500);
     }
 
 
     /* =====================================================
-       6. SIDEBAR MANAGEMENT
+       5. SIDEBAR
        ===================================================== */
 
     function initializeSidebar() {
@@ -566,43 +478,23 @@
                 "sidebar-overlay"
             );
 
-            overlay.setAttribute(
-                "aria-hidden",
-                "true"
-            );
-
+            overlay.setAttribute("aria-hidden", "true");
             document.body.appendChild(overlay);
         }
 
-        overlay.addEventListener(
-            "click",
-            closeSidebar
-        );
+        overlay.addEventListener("click", closeSidebar);
 
-        // Supports the actual HTML menu toggle ID.
         $$(
-            "[data-sidebar-toggle], " +
-            "#sidebar-toggle, " +
-            "#menu-toggle, " +
-            ".sidebar-toggle, " +
-            ".menu-toggle"
+            "[data-sidebar-toggle], #sidebar-toggle, " +
+            "#menu-toggle, .sidebar-toggle, .menu-toggle"
         ).forEach(function (button) {
-            button.addEventListener(
-                "click",
-                toggleSidebar
-            );
+            button.addEventListener("click", toggleSidebar);
         });
 
-        // Supports the actual HTML close button ID.
         $$(
-            "[data-sidebar-close], " +
-            "#sidebar-close, " +
-            ".sidebar-close"
+            "[data-sidebar-close], #sidebar-close, .sidebar-close"
         ).forEach(function (button) {
-            button.addEventListener(
-                "click",
-                closeSidebar
-            );
+            button.addEventListener("click", closeSidebar);
         });
     }
 
@@ -624,9 +516,7 @@
             overlay.classList.add("active");
         }
 
-        document.body.classList.add(
-            "sidebar-is-open"
-        );
+        document.body.classList.add("sidebar-is-open");
 
         state.sidebarOpen = true;
 
@@ -649,9 +539,7 @@
             overlay.classList.remove("active");
         }
 
-        document.body.classList.remove(
-            "sidebar-is-open"
-        );
+        document.body.classList.remove("sidebar-is-open");
 
         state.sidebarOpen = false;
 
@@ -659,93 +547,18 @@
     }
 
     function toggleSidebar() {
-        if (state.sidebarOpen) {
-            closeSidebar();
-        } else {
-            openSidebar();
-        }
+        state.sidebarOpen
+            ? closeSidebar()
+            : openSidebar();
     }
 
 
     /* =====================================================
-       7. MOBILE NAVIGATION
+       6. MOBILE MORE MENU
        ===================================================== */
 
-    function initializeMobileNavigation() {
-        const moreButton = $(
-            SELECTORS.mobileMoreButton
-        );
-
-        if (moreButton) {
-            moreButton.addEventListener(
-                "click",
-                function (event) {
-                    event.preventDefault();
-                    event.stopPropagation();
-
-                    toggleMobileMenu();
-                }
-            );
-
-            moreButton.setAttribute(
-                "aria-expanded",
-                "false"
-            );
-        }
-
-        const menu = createMobileMoreMenu();
-
-        const closeButton = $(
-            SELECTORS.mobileMoreClose,
-            menu
-        );
-
-        if (closeButton) {
-            closeButton.addEventListener(
-                "click",
-                function (event) {
-                    event.preventDefault();
-                    closeMobileMenu();
-                }
-            );
-        }
-
-        // Close when clicking outside the menu.
-        document.addEventListener(
-            "click",
-            function (event) {
-                if (!state.mobileMenuOpen) {
-                    return;
-                }
-
-                const target = event.target;
-
-                if (!(target instanceof Element)) {
-                    return;
-                }
-
-                const clickedMenu = target.closest(
-                    SELECTORS.mobileMoreMenu
-                );
-
-                const clickedButton = target.closest(
-                    SELECTORS.mobileMoreButton
-                );
-
-                if (!clickedMenu && !clickedButton) {
-                    closeMobileMenu();
-                }
-            }
-        );
-
-        // The document-level navigation handler handles
-        // all bottom navigation data-page buttons.
-    }
-
     function createMobileMoreMenu() {
-        let menu = $(
-            SELECTORS.mobileMoreMenu
-        );
+        let menu = $(SELECTORS.mobileMoreMenu);
 
         if (menu) {
             return menu;
@@ -757,42 +570,26 @@
         );
 
         menu.id = "mobile-more-menu";
+        menu.setAttribute("aria-label", "More navigation");
+        menu.setAttribute("aria-hidden", "true");
 
-        menu.setAttribute(
-            "aria-label",
-            "More navigation"
-        );
-
-        menu.setAttribute(
-            "aria-hidden",
-            "true"
-        );
-
-        const navigationItems = $$(
-            ".sidebar [data-page]"
-        );
-
-        navigationItems.forEach(function (item) {
+        $$(".sidebar [data-page]").forEach(function (item) {
             const page = item.dataset.page;
 
             if (!page) {
                 return;
             }
 
-            const link = createElement(
+            const button = createElement(
                 "button",
-                "mobile-more-menu-item"
+                "mobile-more-menu-item",
+                item.textContent.trim() || page
             );
 
-            link.type = "button";
-            link.dataset.page = page;
+            button.type = "button";
+            button.dataset.page = page;
 
-            const label =
-                item.textContent.trim() || page;
-
-            link.textContent = label;
-
-            menu.appendChild(link);
+            menu.appendChild(button);
         });
 
         document.body.appendChild(menu);
@@ -800,35 +597,68 @@
         return menu;
     }
 
+    function initializeMobileNavigation() {
+        const button = $(SELECTORS.mobileMoreButton);
+
+        if (button) {
+            button.addEventListener("click", function (event) {
+                event.preventDefault();
+                event.stopPropagation();
+
+                toggleMobileMenu();
+            });
+
+            button.setAttribute("aria-expanded", "false");
+        }
+
+        const menu = createMobileMoreMenu();
+
+        const closeButton = $(
+            SELECTORS.mobileMoreClose,
+            menu
+        );
+
+        if (closeButton) {
+            closeButton.addEventListener("click", function (event) {
+                event.preventDefault();
+                closeMobileMenu();
+            });
+        }
+
+        document.addEventListener("click", function (event) {
+            if (!state.mobileMenuOpen) {
+                return;
+            }
+
+            if (!(event.target instanceof Element)) {
+                return;
+            }
+
+            if (
+                !event.target.closest(SELECTORS.mobileMoreMenu) &&
+                !event.target.closest(SELECTORS.mobileMoreButton)
+            ) {
+                closeMobileMenu();
+            }
+        });
+    }
+
     function openMobileMenu() {
         const menu = createMobileMoreMenu();
 
         closeSidebar();
 
-        // Remove hidden so the menu can actually appear.
         menu.classList.remove("hidden");
-
         menu.classList.add("active");
+        menu.setAttribute("aria-hidden", "false");
 
-        menu.setAttribute(
-            "aria-hidden",
-            "false"
-        );
+        const button = $(SELECTORS.mobileMoreButton);
 
-        const moreButton = $(
-            SELECTORS.mobileMoreButton
-        );
-
-        if (moreButton) {
-            moreButton.setAttribute(
-                "aria-expanded",
-                "true"
-            );
+        if (button) {
+            button.setAttribute("aria-expanded", "true");
         }
 
-        document.body.classList.add(
-            "mobile-menu-open"
-        );
+        document.body.classList.add("mobile-menu-open");
 
         state.mobileMenuOpen = true;
 
@@ -836,35 +666,21 @@
     }
 
     function closeMobileMenu() {
-        const menu = $(
-            SELECTORS.mobileMoreMenu
-        );
+        const menu = $(SELECTORS.mobileMoreMenu);
 
         if (menu) {
             menu.classList.remove("active");
-
             menu.classList.add("hidden");
-
-            menu.setAttribute(
-                "aria-hidden",
-                "true"
-            );
+            menu.setAttribute("aria-hidden", "true");
         }
 
-        const moreButton = $(
-            SELECTORS.mobileMoreButton
-        );
+        const button = $(SELECTORS.mobileMoreButton);
 
-        if (moreButton) {
-            moreButton.setAttribute(
-                "aria-expanded",
-                "false"
-            );
+        if (button) {
+            button.setAttribute("aria-expanded", "false");
         }
 
-        document.body.classList.remove(
-            "mobile-menu-open"
-        );
+        document.body.classList.remove("mobile-menu-open");
 
         state.mobileMenuOpen = false;
 
@@ -872,17 +688,69 @@
     }
 
     function toggleMobileMenu() {
-        if (state.mobileMenuOpen) {
-            closeMobileMenu();
-        } else {
-            openMobileMenu();
-        }
+        state.mobileMenuOpen
+            ? closeMobileMenu()
+            : openMobileMenu();
     }
 
 
     /* =====================================================
-       8. THEME MANAGEMENT
+       7. THEME MANAGEMENT — SYNCHRONIZED
        ===================================================== */
+
+    function getThemeControls() {
+        return $$(
+            "#theme-toggle, " +
+            ".theme-toggle, " +
+            "#settings-theme, " +
+            "[data-theme-toggle], " +
+            "[data-theme-option]"
+        );
+    }
+
+    function updateThemeControls(theme) {
+        const isDark = theme === "dark";
+
+        getThemeControls().forEach(function (control) {
+            if (control.dataset.themeOption) {
+                const active =
+                    control.dataset.themeOption === theme;
+
+                control.classList.toggle("active", active);
+
+                control.setAttribute(
+                    "aria-pressed",
+                    String(active)
+                );
+            }
+
+            if (
+                control instanceof HTMLInputElement &&
+                control.type === "checkbox"
+            ) {
+                control.checked = isDark;
+            }
+
+            if (
+                control instanceof HTMLButtonElement ||
+                control.getAttribute("role") === "switch"
+            ) {
+                control.setAttribute(
+                    "aria-checked",
+                    String(isDark)
+                );
+
+                control.setAttribute(
+                    "aria-pressed",
+                    String(isDark)
+                );
+
+                control.classList.toggle("active", isDark);
+            }
+
+            control.dataset.currentTheme = theme;
+        });
+    }
 
     function initializeTheme() {
         const settings = getSavedSettings();
@@ -894,49 +762,45 @@
 
         applyTheme(savedTheme, false);
 
-        $$("[data-theme-option]").forEach(
-            function (button) {
-                button.addEventListener(
-                    "click",
-                    function () {
-                        setTheme(
-                            button.dataset.themeOption
-                        );
-                    }
-                );
+        getThemeControls().forEach(function (control) {
+            if (control.dataset.themeOption) {
+                control.addEventListener("click", function () {
+                    setTheme(control.dataset.themeOption);
+                });
+
+                return;
             }
-        );
 
-        const themeToggle = $(
-            "#theme-toggle, .theme-toggle"
-        );
+            if (
+                control instanceof HTMLInputElement &&
+                control.type === "checkbox"
+            ) {
+                control.addEventListener("change", function () {
+                    setTheme(
+                        control.checked ? "dark" : "light"
+                    );
+                });
 
-        if (themeToggle) {
-            themeToggle.addEventListener(
-                "click",
-                toggleTheme
-            );
-        }
+                return;
+            }
+
+            control.addEventListener("click", function (event) {
+                event.preventDefault();
+                toggleTheme();
+            });
+        });
     }
 
     function applyTheme(theme, shouldSave = true) {
-        const allowedThemes = [
-            "light",
-            "dark"
-        ];
-
         const selectedTheme =
-            allowedThemes.includes(theme)
+            ["light", "dark"].includes(theme)
                 ? theme
                 : APP_CONFIG.defaultTheme;
 
         state.currentTheme = selectedTheme;
 
-        document.documentElement.dataset.theme =
-            selectedTheme;
-
-        document.body.dataset.theme =
-            selectedTheme;
+        document.documentElement.dataset.theme = selectedTheme;
+        document.body.dataset.theme = selectedTheme;
 
         document.documentElement.classList.toggle(
             "dark-theme",
@@ -959,22 +823,7 @@
                     : "#ffffff";
         }
 
-        $$("[data-theme-option]").forEach(
-            function (button) {
-                const active =
-                    button.dataset.themeOption === selectedTheme;
-
-                button.classList.toggle(
-                    "active",
-                    active
-                );
-
-                button.setAttribute(
-                    "aria-pressed",
-                    String(active)
-                );
-            }
-        );
+        updateThemeControls(selectedTheme);
 
         if (shouldSave) {
             saveSetting("theme", selectedTheme);
@@ -990,111 +839,67 @@
     }
 
     function toggleTheme() {
-        const nextTheme =
+        setTheme(
             state.currentTheme === "dark"
                 ? "light"
-                : "dark";
-
-        setTheme(nextTheme);
+                : "dark"
+        );
     }
 
 
     /* =====================================================
-       9. GLOBAL SEARCH
+       8. GLOBAL SEARCH
        ===================================================== */
 
     function initializeSearch() {
-        const searchOverlay = $(
-            SELECTORS.searchOverlay
-        );
-
-        const searchInput = $(
-            SELECTORS.searchInput
-        );
-
         $$(
-            "[data-search-open], " +
-            "#search-button, " +
-            ".search-trigger"
+            "[data-search-open], #search-button, .search-trigger"
         ).forEach(function (button) {
-            button.addEventListener(
-                "click",
-                openSearch
-            );
+            button.addEventListener("click", openSearch);
         });
 
         $$(
-            "[data-search-close], " +
-            "#close-search-modal"
+            "[data-search-close], #close-search-modal"
         ).forEach(function (button) {
-            button.addEventListener(
-                "click",
-                closeSearch
-            );
+            button.addEventListener("click", closeSearch);
         });
 
-        if (searchOverlay) {
-            searchOverlay.addEventListener(
-                "click",
-                function (event) {
-                    if (event.target === searchOverlay) {
-                        closeSearch();
-                    }
+        const overlay = $(SELECTORS.searchOverlay);
+        const input = $(SELECTORS.searchInput);
+
+        if (overlay) {
+            overlay.addEventListener("click", function (event) {
+                if (event.target === overlay) {
+                    closeSearch();
                 }
-            );
+            });
         }
 
-        if (searchInput) {
-            searchInput.addEventListener(
-                "input",
-                function () {
-                    performSearch(
-                        searchInput.value
-                    );
-                }
-            );
+        if (input) {
+            input.addEventListener("input", function () {
+                performSearch(input.value);
+            });
 
-            searchInput.addEventListener(
-                "keydown",
-                function (event) {
-                    if (event.key === "Enter") {
-                        handleSearchEnter(
-                            searchInput.value
-                        );
-                    }
+            input.addEventListener("keydown", function (event) {
+                if (event.key === "Enter") {
+                    handleSearchEnter(input.value);
                 }
-            );
+            });
         }
     }
 
     function openSearch() {
-        const overlay = $(
-            SELECTORS.searchOverlay
-        );
+        const overlay = $(SELECTORS.searchOverlay);
 
         if (!overlay) {
-            console.warn(
-                "[Focusly] Search modal was not found."
-            );
-
             return;
         }
 
         overlay.classList.remove("hidden");
+        overlay.classList.add("active", "open");
+        overlay.setAttribute("aria-hidden", "false");
 
-        overlay.classList.add(
-            "active",
-            "open"
-        );
-
-        overlay.setAttribute(
-            "aria-hidden",
-            "false"
-        );
-
-        document.body.classList.add(
-            "search-is-open"
-        );
+        document.body.classList.add("search-is-open");
 
         state.searchOpen = true;
 
@@ -1104,27 +909,15 @@
     }
 
     function closeSearch() {
-        const overlay = $(
-            SELECTORS.searchOverlay
-        );
+        const overlay = $(SELECTORS.searchOverlay);
 
         if (overlay) {
-            overlay.classList.remove(
-                "active",
-                "open"
-            );
-
+            overlay.classList.remove("active", "open");
             overlay.classList.add("hidden");
-
-            overlay.setAttribute(
-                "aria-hidden",
-                "true"
-            );
+            overlay.setAttribute("aria-hidden", "true");
         }
 
-        document.body.classList.remove(
-            "search-is-open"
-        );
+        document.body.classList.remove("search-is-open");
 
         state.searchOpen = false;
 
@@ -1132,31 +925,25 @@
     }
 
     function performSearch(query) {
-        const normalizedQuery = String(
-            query || ""
-        )
+        const normalized = String(query || "")
             .trim()
             .toLowerCase();
 
-        const resultsContainer = $(
+        const container = $(
             "#search-results, .search-results"
         );
 
-        if (!resultsContainer) {
+        if (!container) {
             return [];
         }
 
-        resultsContainer.innerHTML = "";
+        container.innerHTML = "";
 
-        if (!normalizedQuery) {
+        if (!normalized) {
             return [];
         }
 
-        const searchableElements = $$(
-            "[data-searchable]"
-        );
-
-        const results = searchableElements.filter(
+        const results = $$("[data-searchable]").filter(
             function (element) {
                 const text = (
                     element.dataset.searchable +
@@ -1164,62 +951,52 @@
                     element.textContent
                 ).toLowerCase();
 
-                return text.includes(normalizedQuery);
+                return text.includes(normalized);
             }
         );
 
-        results.slice(0, 10).forEach(
-            function (element) {
-                const result = createElement(
-                    "button",
-                    "search-result-item"
-                );
-
-                result.type = "button";
-
-                result.textContent =
-                    element.dataset.searchable ||
-                    element.textContent.trim();
-
-                result.addEventListener(
-                    "click",
-                    function () {
-                        const pageElement = element.closest(
-                            ".page-section, [data-section], [id^='page-']"
-                        );
-
-                        if (pageElement) {
-                            const pageName =
-                                pageElement.dataset.section ||
-                                pageElement.id.replace(
-                                    /^page-/,
-                                    ""
-                                );
-
-                            navigateTo(pageName);
-                        }
-
-                        closeSearch();
-
-                        element.scrollIntoView({
-                            behavior: "smooth",
-                            block: "center"
-                        });
-                    }
-                );
-
-                resultsContainer.appendChild(result);
-            }
-        );
-
-        if (results.length === 0) {
-            const empty = createElement(
-                "div",
-                "search-empty",
-                "No results found."
+        results.slice(0, 10).forEach(function (element) {
+            const result = createElement(
+                "button",
+                "search-result-item",
+                element.dataset.searchable ||
+                element.textContent.trim()
             );
 
-            resultsContainer.appendChild(empty);
+            result.type = "button";
+
+            result.addEventListener("click", function () {
+                const page = element.closest(
+                    ".page-section, [data-section], [id^='page-']"
+                );
+
+                if (page) {
+                    const name =
+                        page.dataset.section ||
+                        page.id.replace(/^page-/, "");
+
+                    navigateTo(name);
+                }
+
+                closeSearch();
+
+                element.scrollIntoView({
+                    behavior: "smooth",
+                    block: "center"
+                });
+            });
+
+            container.appendChild(result);
+        });
+
+        if (!results.length) {
+            container.appendChild(
+                createElement(
+                    "div",
+                    "search-empty",
+                    "No results found."
+                )
+            );
         }
 
         return results;
@@ -1228,86 +1005,54 @@
     function handleSearchEnter(query) {
         const results = performSearch(query);
 
-        if (results.length > 0) {
+        if (results.length) {
             results[0].click();
         }
     }
 
 
     /* =====================================================
-       10. MODAL MANAGEMENT
+       9. MODALS
        ===================================================== */
 
     function initializeModal() {
-        $$("[data-modal-open]").forEach(
-            function (button) {
-                button.addEventListener(
-                    "click",
-                    function () {
-                        openModal(
-                            button.dataset.modalOpen
-                        );
-                    }
-                );
-            }
-        );
+        $$("[data-modal-open]").forEach(function (button) {
+            button.addEventListener("click", function () {
+                openModal(button.dataset.modalOpen);
+            });
+        });
 
-        $$("[data-modal-close]").forEach(
-            function (button) {
-                button.addEventListener(
-                    "click",
-                    closeModal
-                );
-            }
-        );
+        $$("[data-modal-close]").forEach(function (button) {
+            button.addEventListener("click", closeModal);
+        });
 
-        $$(SELECTORS.modal).forEach(
-            function (modal) {
-                modal.addEventListener(
-                    "click",
-                    function (event) {
-                        if (event.target === modal) {
-                            closeModal();
-                        }
-                    }
-                );
-            }
-        );
+        $$(SELECTORS.modal).forEach(function (modal) {
+            modal.addEventListener("click", function (event) {
+                if (event.target === modal) {
+                    closeModal();
+                }
+            });
+        });
     }
 
     function openModal(modalId) {
-        let modal = null;
+        const safeId = modalId
+            ? String(modalId).replace(/[^a-zA-Z0-9_-]/g, "")
+            : null;
 
-        if (modalId) {
-            const safeId = String(modalId).replace(
-                /[^a-zA-Z0-9_-]/g,
-                ""
-            );
-
-            modal = document.getElementById(safeId);
-        } else {
-            modal = $(SELECTORS.modal);
-        }
+        const modal = safeId
+            ? document.getElementById(safeId)
+            : $(SELECTORS.modal);
 
         if (!modal) {
             return false;
         }
 
         modal.classList.remove("hidden");
+        modal.classList.add("active", "open");
+        modal.setAttribute("aria-hidden", "false");
 
-        modal.classList.add(
-            "active",
-            "open"
-        );
-
-        modal.setAttribute(
-            "aria-hidden",
-            "false"
-        );
-
-        document.body.classList.add(
-            "modal-is-open"
-        );
+        document.body.classList.add("modal-is-open");
 
         state.modalOpen = true;
 
@@ -1319,22 +1064,17 @@
     }
 
     function closeModal() {
-        $$(".modal.active, .modal.open, .global-modal.active, .global-modal.open, #global-modal.active, #global-modal.open")
-            .forEach(function (element) {
-                element.classList.remove(
-                    "active",
-                    "open"
-                );
+        $$(
+            ".modal.active, .modal.open, " +
+            ".global-modal.active, .global-modal.open, " +
+            "#global-modal.active, #global-modal.open"
+        ).forEach(function (modal) {
+            modal.classList.remove("active", "open");
+            modal.classList.add("hidden");
+            modal.setAttribute("aria-hidden", "true");
+        });
 
-                element.setAttribute(
-                    "aria-hidden",
-                    "true"
-                );
-            });
-
-        document.body.classList.remove(
-            "modal-is-open"
-        );
+        document.body.classList.remove("modal-is-open");
 
         state.modalOpen = false;
 
@@ -1343,13 +1083,11 @@
 
 
     /* =====================================================
-       11. TOAST NOTIFICATIONS
+       10. TOAST NOTIFICATIONS
        ===================================================== */
 
     function getToastContainer() {
-        let container = $(
-            SELECTORS.toastContainer
-        );
+        let container = $(SELECTORS.toastContainer);
 
         if (!container) {
             container = createElement(
@@ -1358,16 +1096,8 @@
             );
 
             container.id = "toast-container";
-
-            container.setAttribute(
-                "aria-live",
-                "polite"
-            );
-
-            container.setAttribute(
-                "aria-atomic",
-                "true"
-            );
+            container.setAttribute("aria-live", "polite");
+            container.setAttribute("aria-atomic", "true");
 
             document.body.appendChild(container);
         }
@@ -1380,16 +1110,14 @@
         type = "success",
         duration = 3000
     ) {
-        const container = getToastContainer();
-
-        const allowedTypes = [
+        const allowed = [
             "success",
             "error",
             "warning",
             "info"
         ];
 
-        const toastType = allowedTypes.includes(type)
+        const toastType = allowed.includes(type)
             ? type
             : "info";
 
@@ -1398,10 +1126,7 @@
             "toast toast-" + toastType
         );
 
-        toast.setAttribute(
-            "role",
-            "status"
-        );
+        toast.setAttribute("role", "status");
 
         const content = createElement(
             "span",
@@ -1416,38 +1141,29 @@
         );
 
         closeButton.type = "button";
-
         closeButton.setAttribute(
             "aria-label",
             "Dismiss notification"
         );
 
-        closeButton.addEventListener(
-            "click",
-            function () {
-                removeToast(toast);
-            }
-        );
+        closeButton.addEventListener("click", function () {
+            removeToast(toast);
+        });
 
         toast.appendChild(content);
         toast.appendChild(closeButton);
 
-        container.appendChild(toast);
+        getToastContainer().appendChild(toast);
 
         requestAnimationFrame(function () {
             toast.classList.add("show");
         });
 
-        const timeout = Math.max(
-            1000,
-            Number(duration) || 3000
-        );
-
         const timer = window.setTimeout(
             function () {
                 removeToast(toast);
             },
-            timeout
+            Math.max(1000, Number(duration) || 3000)
         );
 
         toast.dataset.timeout = String(timer);
@@ -1456,13 +1172,11 @@
     }
 
     function removeToast(toast) {
-        if (!elementExists(toast)) {
+        if (!(toast instanceof HTMLElement)) {
             return;
         }
 
-        const timer = Number(
-            toast.dataset.timeout
-        );
+        const timer = Number(toast.dataset.timeout);
 
         if (timer) {
             clearTimeout(timer);
@@ -1470,34 +1184,18 @@
 
         toast.classList.remove("show");
 
-        window.setTimeout(
-            function () {
-                toast.remove();
-            },
-            250
-        );
+        window.setTimeout(function () {
+            toast.remove();
+        }, 250);
     }
 
 
     /* =====================================================
-       12. CONFIRMATION DIALOG
+       11. CONFIRMATION DIALOG
        ===================================================== */
 
     function confirmAction(options = {}) {
         return new Promise(function (resolve) {
-            const title =
-                options.title || "Are you sure?";
-
-            const message =
-                options.message ||
-                "Do you want to continue?";
-
-            const confirmText =
-                options.confirmText || "Confirm";
-
-            const cancelText =
-                options.cancelText || "Cancel";
-
             const overlay = createElement(
                 "div",
                 "confirmation-overlay"
@@ -1508,16 +1206,16 @@
                 "confirmation-dialog"
             );
 
-            const heading = createElement(
+            const title = createElement(
                 "h3",
                 "confirmation-title",
-                title
+                options.title || "Are you sure?"
             );
 
-            const description = createElement(
+            const message = createElement(
                 "p",
                 "confirmation-message",
-                message
+                options.message || "Do you want to continue?"
             );
 
             const actions = createElement(
@@ -1525,26 +1223,26 @@
                 "confirmation-actions"
             );
 
-            const cancelButton = createElement(
+            const cancel = createElement(
                 "button",
                 "btn btn-secondary",
-                cancelText
+                options.cancelText || "Cancel"
             );
 
-            const confirmButton = createElement(
+            const confirm = createElement(
                 "button",
                 "btn btn-primary",
-                confirmText
+                options.confirmText || "Confirm"
             );
 
-            cancelButton.type = "button";
-            confirmButton.type = "button";
+            cancel.type = "button";
+            confirm.type = "button";
 
-            actions.appendChild(cancelButton);
-            actions.appendChild(confirmButton);
+            actions.appendChild(cancel);
+            actions.appendChild(confirm);
 
-            dialog.appendChild(heading);
-            dialog.appendChild(description);
+            dialog.appendChild(title);
+            dialog.appendChild(message);
             dialog.appendChild(actions);
 
             overlay.appendChild(dialog);
@@ -1568,172 +1266,134 @@
                 }
             }
 
-            cancelButton.addEventListener(
-                "click",
-                function () {
+            cancel.addEventListener("click", function () {
+                finish(false);
+            });
+
+            confirm.addEventListener("click", function () {
+                finish(true);
+            });
+
+            overlay.addEventListener("click", function (event) {
+                if (event.target === overlay) {
                     finish(false);
                 }
-            );
+            });
 
-            confirmButton.addEventListener(
-                "click",
-                function () {
-                    finish(true);
-                }
-            );
+            document.addEventListener("keydown", onKeyDown);
 
-            overlay.addEventListener(
-                "click",
-                function (event) {
-                    if (event.target === overlay) {
-                        finish(false);
-                    }
-                }
-            );
-
-            document.addEventListener(
-                "keydown",
-                onKeyDown
-            );
-
-            safeFocus(confirmButton);
+            safeFocus(confirm);
         });
     }
 
 
     /* =====================================================
-       13. KEYBOARD SHORTCUTS
+       12. KEYBOARD SHORTCUTS
        ===================================================== */
 
     function initializeKeyboardShortcuts() {
-        document.addEventListener(
-            "keydown",
-            function (event) {
-                const target = event.target;
+        document.addEventListener("keydown", function (event) {
+            const target = event.target;
 
-                const isTyping =
-                    target instanceof HTMLInputElement ||
-                    target instanceof HTMLTextAreaElement ||
-                    target?.isContentEditable;
+            const isTyping =
+                target instanceof HTMLInputElement ||
+                target instanceof HTMLTextAreaElement ||
+                target?.isContentEditable;
 
-                if (event.key === "Escape") {
-                    closeSearch();
-                    closeModal();
-                    closeSidebar();
-                    closeMobileMenu();
+            if (event.key === "Escape") {
+                closeSearch();
+                closeModal();
+                closeSidebar();
+                closeMobileMenu();
 
-                    return;
-                }
-
-                // Ctrl / Cmd + K = Search
-                if (
-                    (event.ctrlKey || event.metaKey) &&
-                    event.key.toLowerCase() === "k"
-                ) {
-                    event.preventDefault();
-                    openSearch();
-
-                    return;
-                }
-
-                // Ctrl / Cmd + Shift + D = Theme
-                if (
-                    (event.ctrlKey || event.metaKey) &&
-                    event.shiftKey &&
-                    event.key.toLowerCase() === "d"
-                ) {
-                    event.preventDefault();
-                    toggleTheme();
-
-                    return;
-                }
-
-                if (isTyping) {
-                    return;
-                }
-
-                const shortcuts = {
-                    "1": "dashboard",
-                    "2": "subjects",
-                    "3": "timer",
-                    "4": "tasks"
-                };
-
-                if (shortcuts[event.key]) {
-                    navigateTo(shortcuts[event.key]);
-                }
+                return;
             }
-        );
+
+            if (
+                (event.ctrlKey || event.metaKey) &&
+                event.key.toLowerCase() === "k"
+            ) {
+                event.preventDefault();
+                openSearch();
+
+                return;
+            }
+
+            if (
+                (event.ctrlKey || event.metaKey) &&
+                event.shiftKey &&
+                event.key.toLowerCase() === "d"
+            ) {
+                event.preventDefault();
+                toggleTheme();
+
+                return;
+            }
+
+            if (isTyping) {
+                return;
+            }
+
+            const shortcuts = {
+                "1": "dashboard",
+                "2": "subjects",
+                "3": "timer",
+                "4": "tasks"
+            };
+
+            if (shortcuts[event.key]) {
+                navigateTo(shortcuts[event.key]);
+            }
+        });
     }
 
 
     /* =====================================================
-       14. GLOBAL EVENTS
+       13. GLOBAL EVENTS
        ===================================================== */
 
     function initializeGlobalEvents() {
-        window.addEventListener(
-            "online",
-            function () {
-                showToast(
-                    "You are back online.",
-                    "success"
-                );
-            }
-        );
+        window.addEventListener("online", function () {
+            showToast("You are back online.", "success");
+        });
 
-        window.addEventListener(
-            "offline",
-            function () {
-                showToast(
-                    "You are currently offline.",
-                    "warning"
-                );
-            }
-        );
+        window.addEventListener("offline", function () {
+            showToast("You are currently offline.", "warning");
+        });
 
-        window.addEventListener(
-            "storage",
-            function (event) {
+        window.addEventListener("storage", function (event) {
+            if (event.key === "focusly_database") {
+                emitEvent("external-storage-change", {
+                    key: event.key
+                });
+
+                const settings = getSavedSettings();
+
                 if (
-                    event.key === "focusly_database"
+                    settings.theme &&
+                    settings.theme !== state.currentTheme
                 ) {
-                    emitEvent(
-                        "external-storage-change",
-                        {
-                            key: event.key
-                        }
-                    );
+                    applyTheme(settings.theme, false);
                 }
             }
-        );
+        });
 
-        document.addEventListener(
-            "click",
-            function (event) {
-                const target = event.target;
-
-                if (!(target instanceof Element)) {
-                    return;
-                }
-
-                const actionButton = target.closest(
-                    "[data-action]"
-                );
-
-                if (!actionButton) {
-                    return;
-                }
-
-                const action =
-                    actionButton.dataset.action;
-
-                handleGlobalAction(
-                    action,
-                    actionButton
-                );
+        document.addEventListener("click", function (event) {
+            if (!(event.target instanceof Element)) {
+                return;
             }
-        );
+
+            const button = event.target.closest("[data-action]");
+
+            if (!button) {
+                return;
+            }
+
+            handleGlobalAction(
+                button.dataset.action,
+                button
+            );
+        });
 
         document.addEventListener(
             "focusly:storage-updated",
@@ -1789,7 +1449,7 @@
 
 
     /* =====================================================
-       15. PAGE TITLE MANAGEMENT
+       14. PAGE TITLE
        ===================================================== */
 
     function setPageTitle(title) {
@@ -1800,34 +1460,31 @@
         document.title =
             title + " | " + APP_CONFIG.name;
 
-        const titleElement = $(
+        const element = $(
             "#current-page-title, .current-page-title"
         );
 
-        if (titleElement) {
-            titleElement.textContent = title;
+        if (element) {
+            element.textContent = title;
         }
     }
 
 
     /* =====================================================
-       16. APP VISIBILITY EVENTS
+       15. VISIBILITY EVENTS
        ===================================================== */
 
-    document.addEventListener(
-        "visibilitychange",
-        function () {
-            emitEvent(
-                document.hidden
-                    ? "app-hidden"
-                    : "app-visible"
-            );
-        }
-    );
+    document.addEventListener("visibilitychange", function () {
+        emitEvent(
+            document.hidden
+                ? "app-hidden"
+                : "app-visible"
+        );
+    });
 
 
     /* =====================================================
-       17. PUBLIC APPLICATION API
+       16. PUBLIC API
        ===================================================== */
 
     const FocuslyApp = {
@@ -1868,9 +1525,7 @@
         setPageTitle,
 
         getState: function () {
-            return {
-                ...state
-            };
+            return { ...state };
         },
 
         emitEvent
@@ -1880,22 +1535,18 @@
 
 
     /* =====================================================
-       18. START APPLICATION
+       17. START APPLICATION
        ===================================================== */
 
     const loaderFallbackTimer = window.setTimeout(
-        function () {
-            hideApplicationLoader();
-        },
+        hideApplicationLoader,
         7000
     );
 
     window.addEventListener(
         "load",
         function () {
-            window.clearTimeout(
-                loaderFallbackTimer
-            );
+            window.clearTimeout(loaderFallbackTimer);
 
             window.setTimeout(
                 hideApplicationLoader,
