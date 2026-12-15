@@ -1,7 +1,7 @@
 /* ============================================================
    FOCUSLY — STUDY ASSISTANT
    File: js/assistant.js
-   Version: 2.0.0
+   Version: 2.1.0
    Storage: FocuslyStorage (LocalStorage)
    Mode: Offline Rule-Based Assistant
    ============================================================ */
@@ -31,12 +31,11 @@
             "Show my study progress."
         ],
 
-        init() {
-            if (this.initialized) {
-                this.refresh();
-                return true;
-            }
+        /* =====================================================
+           INITIALIZATION
+        ===================================================== */
 
+        init() {
             if (!window.FocuslyStorage) {
                 console.warn("FocuslyStorage is not available.");
                 return false;
@@ -46,6 +45,11 @@
 
             if (!page) {
                 return false;
+            }
+
+            if (this.initialized) {
+                this.refresh();
+                return true;
             }
 
             this.loadData();
@@ -76,10 +80,14 @@
 
         safeGet(key) {
             try {
-                const value = FocuslyStorage.get(key);
-                return value;
+                return FocuslyStorage.get(key);
             } catch (error) {
-                console.warn("Assistant storage read failed:", key, error);
+                console.warn(
+                    "Assistant storage read failed:",
+                    key,
+                    error
+                );
+
                 return null;
             }
         },
@@ -94,7 +102,6 @@
             this.subjects = getArray("subjects");
             this.tasks = getArray("tasks");
             this.exams = getArray("exams");
-
             this.revisions = getArray("revision");
 
             this.conversations = getArray(
@@ -877,6 +884,7 @@
 
         /* =====================================================
            INTERFACE
+           FIX: PREVENT DUPLICATE ASSISTANT UI
         ===================================================== */
 
         createInterface() {
@@ -886,17 +894,30 @@
 
             if (!page) return;
 
-            let container = document.getElementById(
-                "assistant-container"
+            /*
+             * IMPORTANT:
+             * Reuse the existing assistant container if present.
+             * Otherwise create exactly one container.
+             *
+             * The old static Assistant markup is removed from
+             * this page before the new interface is rendered.
+             * This prevents the old and new interfaces from
+             * appearing one below the other.
+             */
+
+            let container = page.querySelector(
+                "#assistant-container"
             );
 
             if (!container) {
                 container = document.createElement("div");
-
                 container.id = "assistant-container";
-
-                page.appendChild(container);
             }
+
+            // Keep only one Assistant container in this page.
+            page.replaceChildren(container);
+
+            container.dataset.eventsBound = "false";
 
             container.innerHTML = `
                 <section class="fas-wrapper">
@@ -1550,7 +1571,6 @@
             const bubble = document.createElement("div");
 
             bubble.className = "fas-message-bubble";
-
             bubble.textContent = message.content;
 
             const time = document.createElement("span");
@@ -1698,8 +1718,6 @@
                 return;
             }
 
-            container.dataset.eventsBound = "true";
-
             const form = document.getElementById(
                 "fas-chat-form"
             );
@@ -1711,6 +1729,8 @@
             if (!form || !input) {
                 return;
             }
+
+            container.dataset.eventsBound = "true";
 
             form.addEventListener("submit", event => {
                 event.preventDefault();
@@ -1741,9 +1761,7 @@
                     const question =
                         quickButton.dataset.question;
 
-                    if (input) {
-                        input.value = "";
-                    }
+                    input.value = "";
 
                     this.sendMessage(question);
 
