@@ -1,7 +1,7 @@
 /* =========================================================
    FOCUSLY — TIMER MODULE
    File: js/timer.js
-   Standalone Timer System
+   Integrated with existing HTML and FocuslyStorage
    ========================================================= */
 
 (() => {
@@ -10,128 +10,405 @@
     const STORAGE_KEY = "focusly_timer_v1";
 
     const DEFAULT_STATE = {
-        mode: "pomodoro",
-        duration: 25,
+        mode: "focus",
+        duration: 1500,
         remaining: 1500,
         status: "idle",
         endTime: null,
+        subjectId: "",
         subject: "",
         task: "",
-        sessions: [],
-        completedSessions: 0,
-        totalFocusMinutes: 0,
-        todayFocusMinutes: 0,
-        todayDate: new Date().toDateString()
+        startedAt: null
     };
 
-    const MODES = {
-        pomodoro: {
-            label: "Focus",
-            duration: 25
+    const MODE_CONFIG = {
+        focus: {
+            label: "Focus Session",
+            statusLabel: "READY TO FOCUS",
+            setting: "focusDuration",
+            fallback: 25
         },
-        short: {
+
+        shortBreak: {
             label: "Short Break",
-            duration: 5
+            statusLabel: "SHORT BREAK",
+            setting: "shortBreakDuration",
+            fallback: 5
         },
-        long: {
+
+        longBreak: {
             label: "Long Break",
-            duration: 15
+            statusLabel: "LONG BREAK",
+            setting: "longBreakDuration",
+            fallback: 20
         }
     };
 
-    let state = loadState();
+    let state = { ...DEFAULT_STATE };
     let interval = null;
-    let root = null;
+    let initialized = false;
+    let completionHandled = false;
 
-    /* ---------------------------------------------------------
-       STORAGE
-    --------------------------------------------------------- */
+    const SELECTORS = {
+        page: "#page-timer",
+        display: "#timer-display",
+        status: "#timer-status",
+        label: "#timer-session-label",
+        progress: "#timer-progress-ring",
 
-    function loadState() {
+        start: "#timer-start",
+        reset: "#timer-reset",
+        skip: "#timer-skip",
+
+        sessionsToday: "#timer-sessions-today",
+        focusMinutes: "#timer-focus-minutes",
+        cycle: "#timer-cycle",
+
+        focusDuration: "#focus-duration",
+        shortDuration: "#short-break-duration",
+        longDuration: "#long-break-duration",
+
+        subject: "#timer-subject",
+        task: "#timer-task"
+    };
+
+    const CIRCUMFERENCE = 2 * Math.PI * 135;
+
+    /* =====================================================
+       STORAGE HELPERS
+       ===================================================== */
+
+    function getStorage() {
+        return window.FocuslyStorage || null;
+    }
+
+    function getSettings() {
+        const storage = getStorage();
+
         try {
-            const saved = localStorage.getItem(STORAGE_KEY);
+            return storage?.getSettings?.() || {};
+        } catch (error) {
+            console.warn(
+                "[Focusly Timer] Could not load settings.",
+                error
+            );
 
-            if (!saved) {
-                return { ...DEFAULT_STATE };
+            return {};
+        }
+    }
+
+    function getDurationForMode(mode) {
+        const config = MODE_CONFIG[mode];
+
+        if (!config) {
+            return 25 * 60;
+        }
+
+        const settings = getSettings();
+        const minutes = Number(
+            settings[config.setting]
+        );
+
+        const safeMinutes =
+            Number.isFinite(minutes) &&
+            minutes >= 1 &&
+            minutes <= 300
+                ? minutes
+                : config.fallback;
+
+        return safeMinutes * 60;
+    }
+
+    function normalizeMode(mode) {
+        const aliases = {
+            pomodoro: "focus",
+            short: "shortBreak",
+            long: "longBreak"
+        };
+
+        const normalized = aliases[mode] || mode;
+
+        return MODE_CONFIG[normalized]
+            ? normalized
+            : "focus";
+    }
+
+    function loadLegacyState() {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+
+            if (!raw) return null;
+
+            const parsed = JSON.parse(raw);
+
+            if (!parsed || typeof parsed !== "object") {
+                return null;
             }
 
-            const parsed = JSON.parse(saved);
-
-            return {
-                ...DEFAULT_STATE,
-                ...parsed,
-                sessions: Array.isArray(parsed.sessions)
-                    ? parsed.sessions
-                    : []
-            };
+            return parsed;
         } catch (error) {
-            console.error("Focusly Timer: Could not load data.", error);
-            return { ...DEFAULT_STATE };
+            console.warn(
+                "[Focusly Timer] Legacy data could not be read.",
+                error
+            );
+
+            return null;
         }
+    }
+
+    function migrateLegacySessions(legacy) {
+        const storage = getStorage();
+
+        if (
+            !storage ||
+            typeof storage.saveStudySession !== "function" ||
+            !legacy ||
+            !Array.isArray(legacy.sessions)
+        ) {
+            return;
+        }
+
+        try {
+            const existing = storage.getAllItems(
+                "studySessions"
+            );
+
+            if (existing.length > 0) {
+                return;
+            }
+
+            legacy.sessions.forEach(session => {
+                const minutes = Number(
+                    session.duration
+                );
+
+                if (
+                    !Number.isFinite(minutes) ||
+                    minutes <= 0
+                ) {
+                    return;
+                }
+
+                storage.saveStudySession({
+                    durationMinutes: minutes,
+                    completedAt:
+                        session.date || new Date().toISOString(),
+
+                    subject: session.subject || "",
+                    task: session.task || "",
+                    source: "timer-migration"
+                });
+            });
+
+        } catch (error) {
+            console.warn(
+                "[Focusly Timer] Legacy session migration failed.",
+                error
+            );
+        }
+    }
+
+    function loadState() {
+        const storage = getStorage();
+
+        let saved = null;
+
+        try {
+            saved = storage?.getTimerState?.() || null;
+        } catch (error) {
+            console.warn(
+                "[Focusly Timer] Central timer state unavailable.",
+                error
+            );
+        }
+
+        const legacy = loadLegacyState();
+
+        if (
+            (!saved || saved.status === "idle") &&
+            legacy
+        ) {
+            migrateLegacySessions(legacy);
+        }
+
+        if (!saved || typeof saved !== "object") {
+            saved = {};
+        }
+
+        const legacyMode = normalizeMode(
+            legacy?.mode || "focus"
+        );
+
+        const mode = normalizeMode(
+            saved.mode || legacyMode
+        );
+
+        const duration = Number(
+            saved.duration ||
+            legacy?.duration * 60 ||
+            getDurationForMode(mode)
+        );
+
+        const remaining = Number(
+            saved.remaining ??
+            legacy?.remaining ??
+            duration
+        );
+
+        const status = [
+            "idle",
+            "running",
+            "paused",
+            "completed"
+        ].includes(saved.status)
+            ? saved.status
+            : (
+                legacy?.status === "running"
+                    ? "running"
+                    : "idle"
+            );
+
+        const endTimeValue =
+            saved.endAt ||
+            legacy?.endTime ||
+            null;
+
+        const endTime = endTimeValue
+            ? new Date(endTimeValue).getTime()
+            : null;
+
+        return {
+            ...DEFAULT_STATE,
+
+            mode,
+            duration: Math.max(1, duration),
+            remaining: Math.max(0, remaining),
+
+            status,
+
+            endTime:
+                Number.isFinite(endTime)
+                    ? endTime
+                    : null,
+
+            subjectId:
+                saved.subjectId ||
+                legacy?.subjectId ||
+                "",
+
+            subject:
+                saved.subject ||
+                legacy?.subject ||
+                "",
+
+            task:
+                saved.task ||
+                legacy?.task ||
+                "",
+
+            startedAt:
+                saved.startedAt ||
+                null
+        };
     }
 
     function saveState() {
-        try {
-            localStorage.setItem(
-                STORAGE_KEY,
-                JSON.stringify(state)
+        const storage = getStorage();
+
+        if (!storage) {
+            console.warn(
+                "[Focusly Timer] FocuslyStorage is unavailable."
             );
+
+            return;
+        }
+
+        try {
+            storage.saveTimerState({
+                status: state.status,
+                mode: state.mode,
+                duration: state.duration,
+                remaining: state.remaining,
+
+                startedAt: state.startedAt
+                    ? new Date(state.startedAt).toISOString()
+                    : null,
+
+                endAt: state.endTime
+                    ? new Date(state.endTime).toISOString()
+                    : null,
+
+                pausedAt:
+                    state.status === "paused"
+                        ? new Date().toISOString()
+                        : null,
+
+                totalPausedTime: 0,
+
+                subjectId: state.subjectId || null,
+                sessionId: null,
+
+                subject: state.subject,
+                task: state.task
+            });
+
         } catch (error) {
-            console.error("Focusly Timer: Could not save data.", error);
+            console.error(
+                "[Focusly Timer] State could not be saved.",
+                error
+            );
         }
     }
 
-    function resetDailyStats() {
-        const today = new Date().toDateString();
+    /* =====================================================
+       DOM HELPERS
+       ===================================================== */
 
-        if (state.todayDate !== today) {
-            state.todayDate = today;
-            state.todayFocusMinutes = 0;
-            saveState();
-        }
+    function getElement(selector) {
+        return document.querySelector(selector);
     }
 
-    /* ---------------------------------------------------------
-       HELPERS
-    --------------------------------------------------------- */
+    function getPage() {
+        return getElement(SELECTORS.page);
+    }
 
     function formatTime(seconds) {
-        const safeSeconds = Math.max(0, Math.floor(seconds));
+        const safe = Math.max(
+            0,
+            Math.floor(Number(seconds) || 0)
+        );
 
-        const minutes = Math.floor(safeSeconds / 60);
-        const remainingSeconds = safeSeconds % 60;
+        const minutes = Math.floor(safe / 60);
+        const secondsLeft = safe % 60;
 
         return (
             String(minutes).padStart(2, "0") +
             ":" +
-            String(remainingSeconds).padStart(2, "0")
+            String(secondsLeft).padStart(2, "0")
         );
     }
 
     function getModeLabel() {
-        return MODES[state.mode]?.label || "Custom Timer";
-    }
-
-    function getProgress() {
-        if (!state.duration) return 0;
-
-        return Math.min(
-            100,
-            Math.max(
-                0,
-                ((state.duration - state.remaining) / state.duration) * 100
-            )
-        );
+        return MODE_CONFIG[state.mode]?.label ||
+            "Focus Session";
     }
 
     function showMessage(message) {
-        const toast = document.querySelector(
-            "#focusly-timer-toast"
-        );
+        let toast = getElement("#timer-toast");
 
         if (!toast) {
-            console.info("Focusly Timer:", message);
-            return;
+            toast = document.createElement("div");
+
+            toast.id = "timer-toast";
+            toast.className = "timer-toast";
+            toast.setAttribute("role", "status");
+            toast.setAttribute("aria-live", "polite");
+
+            const page = getPage();
+
+            if (page) {
+                page.prepend(toast);
+            }
         }
 
         toast.textContent = message;
@@ -149,13 +426,212 @@
             document.title =
                 `${formatTime(state.remaining)} — Focusly`;
         } else {
-            document.title = "Focusly — Study Timer";
+            document.title = "Focusly — Study Planner";
         }
     }
 
-    /* ---------------------------------------------------------
+    function escapeHTML(value) {
+        return String(value || "").replace(
+            /[&<>"']/g,
+            character => ({
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#039;"
+            })[character]
+        );
+    }
+
+    /* =====================================================
+       SUBJECT MANAGEMENT
+       ===================================================== */
+
+    function populateSubjects() {
+        const select = getElement(SELECTORS.subject);
+
+        if (!select) return;
+
+        const storage = getStorage();
+
+        if (!storage) return;
+
+        try {
+            const subjects = storage.getAllItems("subjects");
+
+            const currentValue =
+                state.subjectId || select.value;
+
+            select.innerHTML = `
+                <option value="">General Study</option>
+            `;
+
+            subjects.forEach(subject => {
+                if (!subject || !subject.id) return;
+
+                const name =
+                    subject.name ||
+                    subject.title ||
+                    subject.subjectName ||
+                    "Untitled Subject";
+
+                const option = document.createElement("option");
+
+                option.value = subject.id;
+                option.textContent = name;
+
+                select.appendChild(option);
+            });
+
+            select.value = currentValue;
+
+            if (
+                currentValue &&
+                select.value !== currentValue
+            ) {
+                state.subjectId = "";
+            }
+
+        } catch (error) {
+            console.warn(
+                "[Focusly Timer] Subject list unavailable.",
+                error
+            );
+        }
+    }
+
+    function updateSubject() {
+        const select = getElement(SELECTORS.subject);
+
+        if (!select) return;
+
+        state.subjectId = select.value || "";
+
+        const selectedOption =
+            select.options[select.selectedIndex];
+
+        state.subject =
+            state.subjectId
+                ? selectedOption?.textContent || ""
+                : "General Study";
+
+        saveState();
+    }
+
+    function updateTask() {
+        const input = getElement(SELECTORS.task);
+
+        if (!input) return;
+
+        state.task = input.value.trim();
+
+        saveState();
+    }
+
+    /* =====================================================
+       SESSION STATISTICS
+       ===================================================== */
+
+    function getStudySessions() {
+        const storage = getStorage();
+
+        try {
+            return storage?.getAllItems?.(
+                "studySessions"
+            ) || [];
+        } catch (error) {
+            console.warn(
+                "[Focusly Timer] Session data unavailable.",
+                error
+            );
+
+            return [];
+        }
+    }
+
+    function getTodaySessions() {
+        const today = new Date();
+
+        return getStudySessions().filter(session => {
+            const date = new Date(
+                session.completedAt ||
+                session.createdAt ||
+                ""
+            );
+
+            return (
+                !Number.isNaN(date.getTime()) &&
+                date.toDateString() === today.toDateString()
+            );
+        });
+    }
+
+    function getFocusSessions() {
+        return getStudySessions();
+    }
+
+    function renderStatistics() {
+        const sessions = getTodaySessions();
+
+        const todayMinutes = sessions.reduce(
+            (total, session) => {
+                return total +
+                    Number(session.durationMinutes || 0);
+            },
+            0
+        );
+
+        const todayCount = sessions.length;
+
+        const allSessions = getFocusSessions();
+
+        const totalCount = allSessions.length;
+
+        const settings = getSettings();
+
+        const cycleLength = Math.max(
+            1,
+            Number(settings.sessionsBeforeLongBreak) || 4
+        );
+
+        const cycle =
+            (totalCount % cycleLength) + 1;
+
+        const sessionsElement = getElement(
+            SELECTORS.sessionsToday
+        );
+
+        const minutesElement = getElement(
+            SELECTORS.focusMinutes
+        );
+
+        const cycleElement = getElement(
+            SELECTORS.cycle
+        );
+
+        if (sessionsElement) {
+            sessionsElement.textContent = todayCount;
+        }
+
+        if (minutesElement) {
+            minutesElement.textContent = todayMinutes;
+        }
+
+        if (cycleElement) {
+            cycleElement.textContent = cycle;
+        }
+    }
+
+    /* =====================================================
        TIMER ENGINE
-    --------------------------------------------------------- */
+       ===================================================== */
+
+    function stopTicker() {
+        if (interval !== null) {
+            clearInterval(interval);
+            interval = null;
+        }
+    }
 
     function startTicker() {
         stopTicker();
@@ -163,12 +639,16 @@
         interval = setInterval(() => {
             if (state.status !== "running") return;
 
-            const remainingMilliseconds =
-                state.endTime - Date.now();
+            if (!state.endTime) {
+                pause();
+                return;
+            }
 
             state.remaining = Math.max(
                 0,
-                Math.ceil(remainingMilliseconds / 1000)
+                Math.ceil(
+                    (state.endTime - Date.now()) / 1000
+                )
             );
 
             if (state.remaining <= 0) {
@@ -178,29 +658,31 @@
 
             render();
             updatePageTitle();
-        }, 250);
-    }
 
-    function stopTicker() {
-        if (interval !== null) {
-            clearInterval(interval);
-            interval = null;
-        }
+        }, 250);
     }
 
     function start() {
         if (state.status === "running") return;
 
-        if (state.remaining <= 0) {
+        if (
+            state.status === "completed" ||
+            state.remaining <= 0
+        ) {
             state.remaining = state.duration;
+            completionHandled = false;
         }
 
         state.status = "running";
+
+        state.startedAt =
+            state.startedAt || Date.now();
 
         state.endTime =
             Date.now() + state.remaining * 1000;
 
         saveState();
+
         startTicker();
         render();
         updatePageTitle();
@@ -211,7 +693,9 @@
 
         state.remaining = Math.max(
             0,
-            Math.ceil((state.endTime - Date.now()) / 1000)
+            Math.ceil(
+                (state.endTime - Date.now()) / 1000
+            )
         );
 
         state.status = "paused";
@@ -219,6 +703,7 @@
 
         stopTicker();
         saveState();
+
         render();
         updatePageTitle();
     }
@@ -229,6 +714,9 @@
         state.status = "idle";
         state.remaining = state.duration;
         state.endTime = null;
+        state.startedAt = null;
+
+        completionHandled = false;
 
         saveState();
         render();
@@ -238,22 +726,28 @@
     }
 
     function setMode(mode) {
-        if (!MODES[mode]) return;
+        const normalized = normalizeMode(mode);
 
         stopTicker();
 
-        state.mode = mode;
-        state.duration = MODES[mode].duration * 60;
+        state.mode = normalized;
+        state.duration = getDurationForMode(normalized);
         state.remaining = state.duration;
+
         state.status = "idle";
         state.endTime = null;
+        state.startedAt = null;
+
+        completionHandled = false;
 
         saveState();
+
         render();
         updatePageTitle();
     }
 
-    function setCustomDuration(minutes) {
+    function setDuration(mode, minutes) {
+        const normalized = normalizeMode(mode);
         const value = Number(minutes);
 
         if (
@@ -261,21 +755,42 @@
             value < 1 ||
             value > 300
         ) {
-            showMessage("Enter a duration between 1 and 300 minutes.");
+            showMessage("Please select a valid duration.");
             return;
         }
 
-        stopTicker();
+        const storage = getStorage();
+        const config = MODE_CONFIG[normalized];
 
-        state.mode = "custom";
-        state.duration = value * 60;
-        state.remaining = state.duration;
-        state.status = "idle";
-        state.endTime = null;
+        if (storage && config) {
+            try {
+                storage.updateSettings({
+                    [config.setting]: value
+                });
+            } catch (error) {
+                console.warn(
+                    "[Focusly Timer] Setting could not be saved.",
+                    error
+                );
+            }
+        }
 
-        saveState();
-        render();
-        updatePageTitle();
+        if (state.mode === normalized) {
+            stopTicker();
+
+            state.duration = value * 60;
+            state.remaining = state.duration;
+            state.status = "idle";
+            state.endTime = null;
+            state.startedAt = null;
+
+            completionHandled = false;
+
+            saveState();
+            render();
+        }
+
+        showMessage("Timer duration updated.");
     }
 
     function skip() {
@@ -286,132 +801,82 @@
         stopTicker();
 
         state.status = "idle";
-        state.endTime = null;
         state.remaining = state.duration;
+        state.endTime = null;
+        state.startedAt = null;
+
+        completionHandled = false;
 
         saveState();
+
         render();
         updatePageTitle();
 
         showMessage("Current session skipped.");
     }
 
-    /* ---------------------------------------------------------
-       SESSION MANAGEMENT
-    --------------------------------------------------------- */
+    /* =====================================================
+       SESSION COMPLETION
+       ===================================================== */
 
-    function saveSession() {
-        const isFocusSession = state.mode === "pomodoro" ||
-            state.mode === "custom";
+    function saveCompletedFocusSession() {
+        if (state.mode !== "focus") return null;
 
-        if (!isFocusSession) return;
+        const storage = getStorage();
 
-        const session = {
-            id: Date.now(),
-            date: new Date().toISOString(),
-            mode: state.mode,
-            duration: Math.round(state.duration / 60),
-            subject: state.subject,
-            task: state.task
-        };
-
-        state.sessions.unshift(session);
-
-        state.completedSessions += 1;
-
-        const minutes = Math.round(state.duration / 60);
-
-        state.totalFocusMinutes += minutes;
-        state.todayFocusMinutes += minutes;
-
-        if (state.sessions.length > 100) {
-            state.sessions = state.sessions.slice(0, 100);
-        }
-    }
-
-    function completeSession() {
-        stopTicker();
-
-        state.remaining = 0;
-        state.status = "completed";
-        state.endTime = null;
-
-        saveSession();
-        saveState();
-
-        playCompletionSound();
-        sendNotification();
-
-        render();
-        updatePageTitle();
-
-        showMessage("Session completed!");
-
-        window.dispatchEvent(
-            new CustomEvent("focusly:timer-completed", {
-                detail: {
-                    mode: state.mode,
-                    subject: state.subject,
-                    task: state.task
-                }
-            })
-        );
-    }
-
-    function clearHistory() {
-        state.sessions = [];
-        state.completedSessions = 0;
-        state.totalFocusMinutes = 0;
-        state.todayFocusMinutes = 0;
-
-        saveState();
-        render();
-
-        showMessage("Session history cleared.");
-    }
-
-    /* ---------------------------------------------------------
-       NOTIFICATIONS
-    --------------------------------------------------------- */
-
-    async function requestNotificationPermission() {
-        if (!("Notification" in window)) return;
-
-        if (Notification.permission === "default") {
-            try {
-                await Notification.requestPermission();
-            } catch (error) {
-                console.warn(
-                    "Focusly Timer: Notification permission unavailable.",
-                    error
-                );
-            }
-        }
-    }
-
-    function sendNotification() {
         if (
-            !("Notification" in window) ||
-            Notification.permission !== "granted"
+            !storage ||
+            typeof storage.saveStudySession !== "function"
         ) {
-            return;
+            console.error(
+                "[Focusly Timer] Study session storage unavailable."
+            );
+
+            return null;
         }
+
+        const durationMinutes = Math.round(
+            state.duration / 60
+        );
+
+        if (durationMinutes <= 0) return null;
 
         try {
-            new Notification("Focusly Timer", {
-                body: "Your study session has been completed!",
-                icon: "./assets/images/icon.png"
+            return storage.saveStudySession({
+                durationMinutes,
+
+                completedAt:
+                    new Date().toISOString(),
+
+                subject: state.subject || "General Study",
+
+                subjectId:
+                    state.subjectId || null,
+
+                task: state.task || "",
+
+                source: "focus-timer"
             });
+
         } catch (error) {
-            console.warn("Notification could not be displayed.", error);
+            console.error(
+                "[Focusly Timer] Session could not be saved.",
+                error
+            );
+
+            showMessage(
+                "Session completed, but saving failed."
+            );
+
+            return null;
         }
     }
 
-    /* ---------------------------------------------------------
-       COMPLETION SOUND
-    --------------------------------------------------------- */
-
     function playCompletionSound() {
+        const settings = getSettings();
+
+        if (settings.soundEnabled === false) return;
+
         try {
             const AudioContext =
                 window.AudioContext ||
@@ -420,14 +885,17 @@
             if (!AudioContext) return;
 
             const context = new AudioContext();
-            const oscillator = context.createOscillator();
+
+            const oscillator =
+                context.createOscillator();
+
             const gain = context.createGain();
 
             oscillator.type = "sine";
             oscillator.frequency.value = 660;
 
             gain.gain.setValueAtTime(
-                0.15,
+                0.12,
                 context.currentTime
             );
 
@@ -440,774 +908,480 @@
             gain.connect(context.destination);
 
             oscillator.start();
-            oscillator.stop(context.currentTime + 0.8);
+            oscillator.stop(
+                context.currentTime + 0.8
+            );
 
             oscillator.onended = () => {
                 context.close();
             };
+
         } catch (error) {
-            console.warn("Completion sound unavailable.", error);
+            console.warn(
+                "[Focusly Timer] Sound unavailable.",
+                error
+            );
         }
     }
 
-    /* ---------------------------------------------------------
-       USER SETTINGS
-    --------------------------------------------------------- */
+    function sendNotification() {
+        const settings = getSettings();
 
-    function setSubject(subject) {
-        state.subject = String(subject || "").trim();
+        if (settings.notificationsEnabled === false) {
+            return;
+        }
 
-        saveState();
+        if (
+            !("Notification" in window) ||
+            Notification.permission !== "granted"
+        ) {
+            return;
+        }
+
+        try {
+            new Notification("Focusly Timer", {
+                body:
+                    state.mode === "focus"
+                        ? "Your focus session is complete!"
+                        : "Your break is complete!"
+            });
+        } catch (error) {
+            console.warn(
+                "[Focusly Timer] Notification unavailable.",
+                error
+            );
+        }
     }
 
-    function setTask(task) {
-        state.task = String(task || "").trim();
+    async function requestNotificationPermission() {
+        if (
+            !("Notification" in window) ||
+            Notification.permission !== "default"
+        ) {
+            return;
+        }
 
-        saveState();
+        try {
+            await Notification.requestPermission();
+        } catch (error) {
+            console.warn(
+                "[Focusly Timer] Permission request failed.",
+                error
+            );
+        }
     }
 
-    /* ---------------------------------------------------------
-       TIMER INTERFACE
-    --------------------------------------------------------- */
+    function completeSession() {
+        if (completionHandled) return;
 
-    function createInterface() {
-        const existing = document.querySelector(
-            "[data-focusly-timer]"
+        completionHandled = true;
+
+        stopTicker();
+
+        state.remaining = 0;
+        state.status = "completed";
+        state.endTime = null;
+
+        let savedSession = null;
+
+        if (state.mode === "focus") {
+            savedSession = saveCompletedFocusSession();
+        }
+
+        saveState();
+
+        playCompletionSound();
+        sendNotification();
+
+        render();
+        updatePageTitle();
+
+        showMessage(
+            state.mode === "focus"
+                ? "Focus session completed!"
+                : "Break completed!"
         );
 
-        if (existing) {
-            root = existing;
-            return;
-        }
-
-        const container =
-            document.querySelector("#focusly-timer") ||
-            document.querySelector("#focus-timer") ||
-            document.querySelector("#timer");
-
-        if (!container) {
-            console.warn(
-                "Focusly Timer: Timer container not found."
-            );
-            return;
-        }
-
-        root = container;
-
-        root.innerHTML = `
-            <div class="focusly-timer">
-
-                <div class="focusly-timer-header">
-                    <span class="focusly-timer-eyebrow">
-                        STUDY SESSION
-                    </span>
-
-                    <h2>Focus Timer</h2>
-
-                    <p id="focusly-timer-toast"
-                       role="status"
-                       aria-live="polite"></p>
-                </div>
-
-                <div class="focusly-timer-modes">
-
-                    <button data-mode="pomodoro">
-                        Focus
-                    </button>
-
-                    <button data-mode="short">
-                        Short Break
-                    </button>
-
-                    <button data-mode="long">
-                        Long Break
-                    </button>
-
-                    <button data-mode="custom">
-                        Custom
-                    </button>
-
-                </div>
-
-                <div class="focusly-timer-clock">
-
-                    <div class="focusly-timer-progress">
-                        <svg viewBox="0 0 220 220">
-                            <circle
-                                class="timer-track"
-                                cx="110"
-                                cy="110"
-                                r="96">
-                            </circle>
-
-                            <circle
-                                class="timer-progress"
-                                cx="110"
-                                cy="110"
-                                r="96">
-                            </circle>
-                        </svg>
-
-                        <div class="focusly-timer-time">
-                            <strong id="focusly-time">
-                                25:00
-                            </strong>
-
-                            <span id="focusly-mode-label">
-                                Focus
-                            </span>
-                        </div>
-                    </div>
-
-                </div>
-
-                <div class="focusly-timer-custom"
-                     id="focusly-custom">
-
-                    <label for="focusly-custom-minutes">
-                        Custom duration (minutes)
-                    </label>
-
-                    <input
-                        id="focusly-custom-minutes"
-                        type="number"
-                        min="1"
-                        max="300"
-                        value="25">
-
-                    <button id="focusly-custom-apply">
-                        Apply
-                    </button>
-
-                </div>
-
-                <div class="focusly-timer-details">
-
-                    <label for="focusly-subject">
-                        Subject
-                    </label>
-
-                    <input
-                        id="focusly-subject"
-                        type="text"
-                        placeholder="Enter subject name">
-
-                    <label for="focusly-task">
-                        Task
-                    </label>
-
-                    <input
-                        id="focusly-task"
-                        type="text"
-                        placeholder="What are you studying?">
-
-                </div>
-
-                <div class="focusly-timer-controls">
-
-                    <button id="focusly-start">
-                        Start
-                    </button>
-
-                    <button id="focusly-pause">
-                        Pause
-                    </button>
-
-                    <button id="focusly-reset">
-                        Reset
-                    </button>
-
-                    <button id="focusly-skip">
-                        Skip
-                    </button>
-
-                </div>
-
-                <div class="focusly-timer-statistics">
-
-                    <div>
-                        <strong id="focusly-today">
-                            0
-                        </strong>
-                        <span>Today's minutes</span>
-                    </div>
-
-                    <div>
-                        <strong id="focusly-total">
-                            0
-                        </strong>
-                        <span>Total minutes</span>
-                    </div>
-
-                    <div>
-                        <strong id="focusly-completed">
-                            0
-                        </strong>
-                        <span>Completed sessions</span>
-                    </div>
-
-                </div>
-
-                <div class="focusly-timer-history">
-
-                    <div class="focusly-history-heading">
-                        <h3>Recent Sessions</h3>
-
-                        <button id="focusly-clear-history">
-                            Clear
-                        </button>
-                    </div>
-
-                    <div id="focusly-history-list"></div>
-
-                </div>
-
-            </div>
-        `;
-
-        addStyles();
-        bindEvents();
+        window.dispatchEvent(
+            new CustomEvent("focusly:timer-completed", {
+                detail: {
+                    mode: state.mode,
+                    subject: state.subject,
+                    task: state.task,
+                    session: savedSession
+                }
+            })
+        );
     }
 
-    /* ---------------------------------------------------------
-       INTERFACE STYLES
-    --------------------------------------------------------- */
+    /* =====================================================
+       RENDER
+       ===================================================== */
 
-    function addStyles() {
-        if (document.querySelector("#focusly-timer-styles")) {
-            return;
-        }
+    function renderProgress() {
+        const progress = getElement(
+            SELECTORS.progress
+        );
 
-        const style = document.createElement("style");
+        if (!progress) return;
 
-        style.id = "focusly-timer-styles";
+        const percentage =
+            state.duration > 0
+                ? (
+                    state.remaining /
+                    state.duration
+                )
+                : 0;
 
-        style.textContent = `
-            .focusly-timer {
-                width: 100%;
-                max-width: 760px;
-                margin: 0 auto;
-                padding: 24px;
-                border-radius: 20px;
-                background: #ffffff;
-                color: #142f46;
-                font-family: inherit;
-                box-sizing: border-box;
-            }
+        const offset =
+            CIRCUMFERENCE * (1 - percentage);
 
-            .focusly-timer * {
-                box-sizing: border-box;
-            }
+        progress.style.strokeDasharray =
+            String(CIRCUMFERENCE);
 
-            .focusly-timer-header {
-                text-align: center;
-            }
-
-            .focusly-timer-eyebrow {
-                color: #25b7aa;
-                font-size: 11px;
-                font-weight: 700;
-                letter-spacing: 2px;
-            }
-
-            .focusly-timer-header h2 {
-                margin: 8px 0;
-                font-size: 26px;
-            }
-
-            #focusly-timer-toast {
-                min-height: 20px;
-                color: #25a99e;
-                font-size: 13px;
-            }
-
-            .focusly-timer-modes {
-                display: flex;
-                flex-wrap: wrap;
-                justify-content: center;
-                gap: 8px;
-                margin: 22px 0;
-            }
-
-            .focusly-timer button {
-                border: 0;
-                border-radius: 9px;
-                padding: 11px 16px;
-                cursor: pointer;
-                font: inherit;
-                font-weight: 600;
-                transition: 0.2s ease;
-            }
-
-            .focusly-timer button:hover {
-                transform: translateY(-1px);
-            }
-
-            .focusly-timer-modes button {
-                background: #f0f5f6;
-                color: #526777;
-            }
-
-            .focusly-timer-modes button.active {
-                background: #104e5e;
-                color: #ffffff;
-            }
-
-            .focusly-timer-clock {
-                display: flex;
-                justify-content: center;
-                margin: 25px auto;
-            }
-
-            .focusly-timer-progress {
-                width: min(220px, 65vw);
-                position: relative;
-            }
-
-            .focusly-timer-progress svg {
-                display: block;
-                width: 100%;
-                transform: rotate(-90deg);
-            }
-
-            .focusly-timer-progress circle {
-                fill: none;
-                stroke-width: 9;
-            }
-
-            .timer-track {
-                stroke: #e7eff0;
-            }
-
-            .timer-progress {
-                stroke: #25b7aa;
-                stroke-linecap: round;
-                stroke-dasharray: 603.19;
-                stroke-dashoffset: 0;
-                transition: stroke-dashoffset 0.3s linear;
-            }
-
-            .focusly-timer-time {
-                position: absolute;
-                inset: 0;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                flex-direction: column;
-            }
-
-            .focusly-timer-time strong {
-                font-size: clamp(38px, 10vw, 52px);
-                font-weight: 700;
-            }
-
-            .focusly-timer-time span {
-                margin-top: 5px;
-                color: #526777;
-                font-size: 14px;
-            }
-
-            .focusly-timer-custom,
-            .focusly-timer-details {
-                display: grid;
-                gap: 9px;
-                margin: 18px 0;
-            }
-
-            .focusly-timer-custom input,
-            .focusly-timer-details input {
-                width: 100%;
-                min-width: 0;
-                padding: 12px;
-                border: 1px solid #dce6ea;
-                border-radius: 9px;
-                font: inherit;
-            }
-
-            .focusly-timer-custom button {
-                background: #e5f6f4;
-                color: #104e5e;
-            }
-
-            .focusly-timer-controls {
-                display: flex;
-                flex-wrap: wrap;
-                justify-content: center;
-                gap: 9px;
-                margin: 22px 0;
-            }
-
-            #focusly-start {
-                background: #104e5e;
-                color: white;
-            }
-
-            #focusly-pause {
-                background: #e5f6f4;
-                color: #104e5e;
-            }
-
-            #focusly-reset,
-            #focusly-skip {
-                background: #f0f5f6;
-                color: #526777;
-            }
-
-            .focusly-timer-statistics {
-                display: grid;
-                grid-template-columns: repeat(3, 1fr);
-                gap: 10px;
-                margin: 25px 0;
-            }
-
-            .focusly-timer-statistics div {
-                display: flex;
-                flex-direction: column;
-                gap: 6px;
-                align-items: center;
-                text-align: center;
-                padding: 16px 8px;
-                background: #f3f7f8;
-                border-radius: 12px;
-            }
-
-            .focusly-timer-statistics strong {
-                font-size: 22px;
-                color: #104e5e;
-            }
-
-            .focusly-timer-statistics span {
-                font-size: 11px;
-                color: #526777;
-            }
-
-            .focusly-history-heading {
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-            }
-
-            .focusly-history-heading h3 {
-                font-size: 17px;
-            }
-
-            #focusly-clear-history {
-                background: #f0f5f6;
-                color: #526777;
-                font-size: 12px;
-            }
-
-            .focusly-history-item {
-                padding: 12px;
-                margin: 8px 0;
-                border: 1px solid #e7eff0;
-                border-radius: 10px;
-                font-size: 13px;
-            }
-
-            .focusly-history-item strong {
-                display: block;
-                margin-bottom: 5px;
-            }
-
-            .focusly-empty-history {
-                color: #84939b;
-                text-align: center;
-                padding: 20px;
-                font-size: 13px;
-            }
-
-            @media (max-width: 480px) {
-                .focusly-timer {
-                    padding: 16px;
-                }
-
-                .focusly-timer-statistics {
-                    gap: 6px;
-                }
-
-                .focusly-timer-statistics div {
-                    padding: 12px 5px;
-                }
-
-                .focusly-timer-statistics strong {
-                    font-size: 18px;
-                }
-
-                .focusly-timer-statistics span {
-                    font-size: 10px;
-                }
-            }
-        `;
-
-        document.head.appendChild(style);
+        progress.style.strokeDashoffset =
+            String(offset);
     }
 
-    /* ---------------------------------------------------------
-       EVENT BINDING
-    --------------------------------------------------------- */
+    function renderModeButtons() {
+        document
+            .querySelectorAll(
+                "#page-timer [data-mode]"
+            )
+            .forEach(button => {
+                const active =
+                    normalizeMode(button.dataset.mode) ===
+                    state.mode;
 
-    function bindEvents() {
-        if (!root) return;
-
-        root.querySelectorAll("[data-mode]").forEach(button => {
-            button.addEventListener("click", () => {
-                const mode = button.dataset.mode;
-
-                if (mode === "custom") {
-                    const customBox = root.querySelector(
-                        "#focusly-custom"
-                    );
-
-                    if (customBox) {
-                        customBox.style.display = "grid";
-                    }
-
-                    return;
-                }
-
-                setMode(mode);
-            });
-        });
-
-        root.querySelector("#focusly-start")
-            ?.addEventListener("click", async () => {
-                await requestNotificationPermission();
-                start();
-            });
-
-        root.querySelector("#focusly-pause")
-            ?.addEventListener("click", pause);
-
-        root.querySelector("#focusly-reset")
-            ?.addEventListener("click", reset);
-
-        root.querySelector("#focusly-skip")
-            ?.addEventListener("click", skip);
-
-        root.querySelector("#focusly-custom-apply")
-            ?.addEventListener("click", () => {
-                const input = root.querySelector(
-                    "#focusly-custom-minutes"
+                button.classList.toggle(
+                    "active",
+                    active
                 );
 
-                setCustomDuration(input?.value);
+                button.setAttribute(
+                    "aria-pressed",
+                    String(active)
+                );
             });
-
-        root.querySelector("#focusly-subject")
-            ?.addEventListener("input", event => {
-                setSubject(event.target.value);
-            });
-
-        root.querySelector("#focusly-task")
-            ?.addEventListener("input", event => {
-                setTask(event.target.value);
-            });
-
-        root.querySelector("#focusly-clear-history")
-            ?.addEventListener("click", clearHistory);
     }
 
-    /* ---------------------------------------------------------
-       RENDER
-    --------------------------------------------------------- */
-
-    function renderHistory() {
-        const list = root?.querySelector(
-            "#focusly-history-list"
+    function renderControls() {
+        const button = getElement(
+            SELECTORS.start
         );
 
-        if (!list) return;
+        if (!button) return;
 
-        if (!state.sessions.length) {
-            list.innerHTML = `
-                <div class="focusly-empty-history">
-                    No study sessions yet.
-                </div>
-            `;
+        const running =
+            state.status === "running";
 
-            return;
+        button.innerHTML = running
+            ? '<i data-lucide="pause"></i> Pause'
+            : (
+                state.status === "paused"
+                    ? '<i data-lucide="play"></i> Resume'
+                    : '<i data-lucide="play"></i> Start ' +
+                        (
+                            state.mode === "focus"
+                                ? "Focus"
+                                : "Break"
+                        )
+            );
+
+        button.setAttribute(
+            "aria-label",
+            running ? "Pause timer" : "Start timer"
+        );
+
+        if (window.lucide?.createIcons) {
+            window.lucide.createIcons();
         }
-
-        list.innerHTML = state.sessions
-            .slice(0, 10)
-            .map(session => {
-                const date = new Date(session.date);
-
-                return `
-                    <div class="focusly-history-item">
-                        <strong>
-                            ${escapeHTML(session.task || "Study Session")}
-                        </strong>
-
-                        <span>
-                            ${escapeHTML(session.subject || "No subject")}
-                            · ${session.duration} minutes
-                        </span>
-
-                        <div>
-                            ${date.toLocaleDateString()}
-                            ${date.toLocaleTimeString([], {
-                                hour: "2-digit",
-                                minute: "2-digit"
-                            })}
-                        </div>
-                    </div>
-                `;
-            })
-            .join("");
-    }
-
-    function escapeHTML(value) {
-        return String(value).replace(/[&<>"']/g, character => {
-            const entities = {
-                "&": "&amp;",
-                "<": "&lt;",
-                ">": "&gt;",
-                '"': "&quot;",
-                "'": "&#039;"
-            };
-
-            return entities[character];
-        });
     }
 
     function render() {
-        if (!root) return;
+        const page = getPage();
 
-        resetDailyStats();
+        if (!page) return;
 
-        const time = root.querySelector("#focusly-time");
-        const label = root.querySelector("#focusly-mode-label");
-        const progress = root.querySelector(".timer-progress");
+        const display = getElement(
+            SELECTORS.display
+        );
 
-        if (time) {
-            time.textContent = formatTime(state.remaining);
+        const status = getElement(
+            SELECTORS.status
+        );
+
+        const label = getElement(
+            SELECTORS.label
+        );
+
+        if (display) {
+            display.textContent =
+                formatTime(state.remaining);
+        }
+
+        if (status) {
+            if (state.status === "running") {
+                status.textContent = "IN PROGRESS";
+            } else if (state.status === "paused") {
+                status.textContent = "PAUSED";
+            } else if (state.status === "completed") {
+                status.textContent = "COMPLETED";
+            } else {
+                status.textContent =
+                    MODE_CONFIG[state.mode].statusLabel;
+            }
         }
 
         if (label) {
-            label.textContent =
-                state.status === "completed"
-                    ? "Completed"
-                    : getModeLabel();
+            label.textContent = getModeLabel();
         }
 
-        if (progress) {
-            const circumference = 603.19;
+        renderProgress();
+        renderModeButtons();
+        renderControls();
+        renderStatistics();
 
-            progress.style.strokeDashoffset =
-                circumference * (1 - getProgress() / 100);
-        }
-
-        root.querySelectorAll("[data-mode]").forEach(button => {
-            button.classList.toggle(
-                "active",
-                button.dataset.mode === state.mode
-            );
-        });
-
-        const customBox = root.querySelector("#focusly-custom");
-
-        if (customBox) {
-            customBox.style.display =
-                state.mode === "custom" ? "grid" : "none";
-        }
-
-        const startButton = root.querySelector("#focusly-start");
-        const pauseButton = root.querySelector("#focusly-pause");
-
-        if (startButton) {
-            startButton.textContent =
-                state.status === "paused" ? "Resume" : "Start";
-        }
-
-        if (pauseButton) {
-            pauseButton.disabled = state.status !== "running";
-        }
-
-        const today = root.querySelector("#focusly-today");
-        const total = root.querySelector("#focusly-total");
-        const completed = root.querySelector("#focusly-completed");
-
-        if (today) {
-            today.textContent = state.todayFocusMinutes;
-        }
-
-        if (total) {
-            total.textContent = state.totalFocusMinutes;
-        }
-
-        if (completed) {
-            completed.textContent = state.completedSessions;
-        }
-
-        const subject = root.querySelector("#focusly-subject");
-        const task = root.querySelector("#focusly-task");
-
-        if (subject && subject.value !== state.subject) {
-            subject.value = state.subject;
-        }
-
-        if (task && task.value !== state.task) {
-            task.value = state.task;
-        }
-
-        renderHistory();
-    }
-
-    /* ---------------------------------------------------------
-       RESTORE AFTER REFRESH
-    --------------------------------------------------------- */
-
-    function restoreTimer() {
-        resetDailyStats();
-
-        if (
-            state.status === "running" &&
-            Number.isFinite(state.endTime)
-        ) {
-            const remaining = Math.ceil(
-                (state.endTime - Date.now()) / 1000
-            );
-
-            if (remaining <= 0) {
-                state.remaining = 0;
-                completeSession();
-                return;
-            }
-
-            state.remaining = remaining;
-            startTicker();
-        } else if (
-            state.status === "running" &&
-            !Number.isFinite(state.endTime)
-        ) {
-            state.status = "paused";
-            state.endTime = null;
-        }
-
-        saveState();
-    }
-
-    /* ---------------------------------------------------------
-       INITIALIZATION
-    --------------------------------------------------------- */
-
-    function init() {
-        if (!root) {
-            createInterface();
-        }
-
-        if (!root) return;
-
-        restoreTimer();
-        render();
         updatePageTitle();
     }
 
-    /* ---------------------------------------------------------
+    /* =====================================================
+       RESTORE TIMER
+       ===================================================== */
+
+    function restoreTimer() {
+        if (state.status !== "running") return;
+
+        if (
+            !Number.isFinite(state.endTime) ||
+            !state.endTime
+        ) {
+            state.status = "paused";
+            state.endTime = null;
+
+            saveState();
+            return;
+        }
+
+        state.remaining = Math.max(
+            0,
+            Math.ceil(
+                (state.endTime - Date.now()) / 1000
+            )
+        );
+
+        if (state.remaining <= 0) {
+            completeSession();
+            return;
+        }
+
+        startTicker();
+    }
+
+    /* =====================================================
+       EVENT BINDING
+       ===================================================== */
+
+    function bindEvents() {
+        const page = getPage();
+
+        if (!page || page.dataset.timerBound === "true") {
+            return;
+        }
+
+        page.dataset.timerBound = "true";
+
+        page.querySelectorAll("[data-mode]").forEach(
+            button => {
+                button.addEventListener("click", () => {
+                    setMode(button.dataset.mode);
+                });
+            }
+        );
+
+        getElement(SELECTORS.start)
+            ?.addEventListener("click", async () => {
+                if (state.status === "running") {
+                    pause();
+                    return;
+                }
+
+                await requestNotificationPermission();
+
+                start();
+            });
+
+        getElement(SELECTORS.reset)
+            ?.addEventListener("click", reset);
+
+        getElement(SELECTORS.skip)
+            ?.addEventListener("click", skip);
+
+        getElement(SELECTORS.focusDuration)
+            ?.addEventListener("change", event => {
+                setDuration("focus", event.target.value);
+            });
+
+        getElement(SELECTORS.shortDuration)
+            ?.addEventListener("change", event => {
+                setDuration(
+                    "shortBreak",
+                    event.target.value
+                );
+            });
+
+        getElement(SELECTORS.longDuration)
+            ?.addEventListener("change", event => {
+                setDuration(
+                    "longBreak",
+                    event.target.value
+                );
+            });
+
+        getElement(SELECTORS.subject)
+            ?.addEventListener("change", updateSubject);
+
+        getElement(SELECTORS.task)
+            ?.addEventListener("input", updateTask);
+
+        document.addEventListener(
+            "visibilitychange",
+            () => {
+                if (state.status !== "running") return;
+
+                state.remaining = Math.max(
+                    0,
+                    Math.ceil(
+                        (state.endTime - Date.now()) / 1000
+                    )
+                );
+
+                if (state.remaining <= 0) {
+                    completeSession();
+                } else {
+                    render();
+                }
+            }
+        );
+
+        window.addEventListener("focus", () => {
+            if (state.status !== "running") return;
+
+            state.remaining = Math.max(
+                0,
+                Math.ceil(
+                    (state.endTime - Date.now()) / 1000
+                )
+            );
+
+            if (state.remaining <= 0) {
+                completeSession();
+            } else {
+                render();
+            }
+        });
+    }
+
+    /* =====================================================
+       SETTINGS INITIALIZATION
+       ===================================================== */
+
+    function initializeDurationControls() {
+        const settings = getSettings();
+
+        const controls = [
+            [
+                SELECTORS.focusDuration,
+                "focusDuration",
+                25
+            ],
+
+            [
+                SELECTORS.shortDuration,
+                "shortBreakDuration",
+                5
+            ],
+
+            [
+                SELECTORS.longDuration,
+                "longBreakDuration",
+                20
+            ]
+        ];
+
+        controls.forEach(([selector, key, fallback]) => {
+            const element = getElement(selector);
+
+            if (!element) return;
+
+            const value = Number(
+                settings[key] || fallback
+            );
+
+            const matchingOption = Array.from(
+                element.options
+            ).find(option => {
+                return Number(option.value) === value;
+            });
+
+            if (matchingOption) {
+                element.value = String(value);
+            }
+        });
+    }
+
+    function restoreInputValues() {
+        const subject = getElement(
+            SELECTORS.subject
+        );
+
+        const task = getElement(
+            SELECTORS.task
+        );
+
+        if (subject) {
+            subject.value = state.subjectId || "";
+        }
+
+        if (task) {
+            task.value = state.task || "";
+        }
+    }
+
+    /* =====================================================
+       INITIALIZATION
+       ===================================================== */
+
+    function init() {
+        if (initialized) return;
+
+        if (!getPage()) {
+            console.warn(
+                "[Focusly Timer] Timer page not found."
+            );
+
+            return;
+        }
+
+        initialized = true;
+
+        state = loadState();
+
+        initializeDurationControls();
+        populateSubjects();
+        restoreInputValues();
+
+        bindEvents();
+
+        restoreTimer();
+
+        render();
+        saveState();
+    }
+
+    /* =====================================================
        PUBLIC API
-    --------------------------------------------------------- */
+       ===================================================== */
 
     window.FocuslyTimer = {
         init,
@@ -1216,22 +1390,31 @@
         reset,
         skip,
         setMode,
-        setCustomDuration,
-        setSubject,
-        setTask,
-        clearHistory,
+        setDuration,
 
         getState() {
             return { ...state };
         },
 
         refresh() {
+            populateSubjects();
             render();
+        },
+
+        getSessions() {
+            return getStudySessions();
+        },
+
+        getTodaySessions() {
+            return getTodaySessions();
         }
     };
 
     if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", init);
+        document.addEventListener(
+            "DOMContentLoaded",
+            init
+        );
     } else {
         init();
     }
