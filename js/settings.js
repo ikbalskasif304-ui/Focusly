@@ -1,11 +1,24 @@
 /* =========================================================
-   FOCUSLY - SETTINGS CENTER
+   FOCUSLY — SETTINGS CENTER
    File: js/settings.js
-   Version: 2.1
-   Storage: FocuslyStorage / LocalStorage
+   Version: 3.0.0
+
+   Features:
+   - Profile management
+   - Light / Dark theme
+   - Daily study goal
+   - Focus timer preferences
+   - Application preferences
+   - Local backup export
+   - Backup restore
+   - Storage monitoring
+   - Database reset
+   - Responsive settings interface
+
+   Storage: FocuslyStorage
 ========================================================= */
 
-(function () {
+(function (window, document) {
     "use strict";
 
     const SETTINGS_KEY = "settings";
@@ -48,20 +61,21 @@
     const $$ = (selector, root = document) =>
         Array.from(root.querySelectorAll(selector));
 
-    const getPage = () => $("#page-settings");
+    const getPage = () =>
+        $("#page-settings");
 
-    const pageQuery = selector => {
+    const query = selector => {
         const page = getPage();
         return page ? $(selector, page) : null;
     };
 
-    const pageQueryAll = selector => {
+    const queryAll = selector => {
         const page = getPage();
         return page ? $$(selector, page) : [];
     };
 
     /* =====================================================
-       UTILITIES
+       1. UTILITIES
     ===================================================== */
 
     function notify(message, type = "success") {
@@ -70,9 +84,10 @@
             typeof window.FocuslyApp.showToast === "function"
         ) {
             window.FocuslyApp.showToast(message, type);
-        } else {
-            console.log(`[Focusly Settings] ${message}`);
+            return;
         }
+
+        console.log("[Focusly Settings]", message);
     }
 
     async function confirmAction(message) {
@@ -90,7 +105,9 @@
 
     function getStorage() {
         if (!window.FocuslyStorage) {
-            throw new Error("FocuslyStorage is unavailable.");
+            throw new Error(
+                "Focusly storage is not available."
+            );
         }
 
         return window.FocuslyStorage;
@@ -102,10 +119,25 @@
         );
     }
 
-    function formatBytes(bytes) {
-        const value = Math.max(0, Number(bytes) || 0);
+    function validNumber(value, min, max) {
+        const number = Number(value);
 
-        if (value < 1024) return `${value} Bytes`;
+        return (
+            Number.isInteger(number) &&
+            number >= min &&
+            number <= max
+        );
+    }
+
+    function formatBytes(bytes) {
+        const value = Math.max(
+            0,
+            Number(bytes) || 0
+        );
+
+        if (value < 1024) {
+            return `${value} Bytes`;
+        }
 
         if (value < 1024 * 1024) {
             return `${(value / 1024).toFixed(2)} KB`;
@@ -115,7 +147,11 @@
     }
 
     function formatMinutes(minutes) {
-        const value = Math.max(0, Number(minutes) || 0);
+        const value = Math.max(
+            0,
+            Number(minutes) || 0
+        );
+
         const hours = Math.floor(value / 60);
         const remaining = value % 60;
 
@@ -130,16 +166,14 @@
         return `${remaining} minutes`;
     }
 
-    function validNumber(value, min, max) {
-        const number = Number(value);
-
-        return Number.isInteger(number) &&
-            number >= min &&
-            number <= max;
+    function safeValue(value, fallback = "") {
+        return value === null || value === undefined
+            ? fallback
+            : value;
     }
 
     /* =====================================================
-       STORAGE
+       2. STORAGE
     ===================================================== */
 
     function readSettings() {
@@ -152,14 +186,32 @@
 
             state.settings = {
                 ...DEFAULT_SETTINGS,
-                ...(saved && typeof saved === "object" ? saved : {})
+                ...(saved && typeof saved === "object"
+                    ? saved
+                    : {})
             };
 
             state.settings.theme =
-                state.settings.theme === "dark" ? "dark" : "light";
+                state.settings.theme === "dark"
+                    ? "dark"
+                    : "light";
+
+            state.settings.weekStartsOn =
+                state.settings.weekStartsOn === "sunday"
+                    ? "sunday"
+                    : "monday";
+
+            state.settings.timeFormat =
+                state.settings.timeFormat === "24h"
+                    ? "24h"
+                    : "12h";
 
         } catch (error) {
-            console.error("Settings loading error:", error);
+            console.error(
+                "[Focusly Settings] Settings loading error:",
+                error
+            );
+
             state.settings = { ...DEFAULT_SETTINGS };
         }
     }
@@ -169,11 +221,18 @@
             const storage = getStorage();
 
             if (typeof storage.updateSettings === "function") {
-                storage.updateSettings({ ...state.settings });
+                storage.updateSettings({
+                    ...state.settings
+                });
             } else if (typeof storage.set === "function") {
-                storage.set(SETTINGS_KEY, { ...state.settings });
+                storage.set(
+                    SETTINGS_KEY,
+                    { ...state.settings }
+                );
             } else {
-                throw new Error("Settings saving API is unavailable.");
+                throw new Error(
+                    "Settings saving is unavailable."
+                );
             }
 
             dispatch("focusly:settings-updated", {
@@ -183,8 +242,16 @@
             return true;
 
         } catch (error) {
-            console.error("Settings saving error:", error);
-            notify("Unable to save settings.", "error");
+            console.error(
+                "[Focusly Settings] Settings saving error:",
+                error
+            );
+
+            notify(
+                "Unable to save settings.",
+                "error"
+            );
+
             return false;
         }
     }
@@ -199,11 +266,17 @@
 
             state.profile = {
                 ...DEFAULT_PROFILE,
-                ...(saved && typeof saved === "object" ? saved : {})
+                ...(saved && typeof saved === "object"
+                    ? saved
+                    : {})
             };
 
         } catch (error) {
-            console.error("Profile loading error:", error);
+            console.error(
+                "[Focusly Settings] Profile loading error:",
+                error
+            );
+
             state.profile = { ...DEFAULT_PROFILE };
         }
     }
@@ -213,11 +286,18 @@
             const storage = getStorage();
 
             if (typeof storage.updateProfile === "function") {
-                storage.updateProfile({ ...state.profile });
+                storage.updateProfile({
+                    ...state.profile
+                });
             } else if (typeof storage.set === "function") {
-                storage.set(PROFILE_KEY, { ...state.profile });
+                storage.set(
+                    PROFILE_KEY,
+                    { ...state.profile }
+                );
             } else {
-                throw new Error("Profile saving API is unavailable.");
+                throw new Error(
+                    "Profile saving is unavailable."
+                );
             }
 
             dispatch("focusly:profile-updated", {
@@ -227,21 +307,30 @@
             return true;
 
         } catch (error) {
-            console.error("Profile saving error:", error);
-            notify("Unable to save profile.", "error");
+            console.error(
+                "[Focusly Settings] Profile saving error:",
+                error
+            );
+
+            notify(
+                "Unable to save profile.",
+                "error"
+            );
+
             return false;
         }
     }
 
     /* =====================================================
-       THEME
+       3. THEME MANAGEMENT
     ===================================================== */
 
     function applyTheme(theme, save = true) {
         const selectedTheme =
             theme === "dark" ? "dark" : "light";
 
-        const changed = state.settings.theme !== selectedTheme;
+        const changed =
+            state.settings.theme !== selectedTheme;
 
         state.settings.theme = selectedTheme;
 
@@ -255,11 +344,6 @@
             selectedTheme === "dark"
         );
 
-        document.documentElement.classList.toggle(
-            "reduce-animations",
-            !state.settings.animationsEnabled
-        );
-
         if (document.body) {
             document.body.classList.toggle(
                 "dark-theme",
@@ -267,56 +351,51 @@
             );
         }
 
+        syncThemeControls();
+        renderThemeControls();
+
         if (save && changed) {
             writeSettings();
         }
 
-        renderThemeControls();
-        syncExternalThemeControls();
-
         dispatch("focusly:theme-changed", {
             theme: selectedTheme
         });
+
+        return selectedTheme;
     }
 
     function renderThemeControls() {
-        const light = pageQuery("#st-theme-light");
-        const dark = pageQuery("#st-theme-dark");
+        const light = query("#st-theme-light");
+        const dark = query("#st-theme-dark");
 
         if (light) {
-            light.classList.toggle(
-                "active",
-                state.settings.theme === "light"
-            );
+            const active =
+                state.settings.theme === "light";
+
+            light.classList.toggle("active", active);
 
             light.setAttribute(
                 "aria-pressed",
-                String(state.settings.theme === "light")
+                String(active)
             );
         }
 
         if (dark) {
-            dark.classList.toggle(
-                "active",
-                state.settings.theme === "dark"
-            );
+            const active =
+                state.settings.theme === "dark";
+
+            dark.classList.toggle("active", active);
 
             dark.setAttribute(
                 "aria-pressed",
-                String(state.settings.theme === "dark")
+                String(active)
             );
         }
     }
 
-    /*
-       The exact top-bar theme control will be connected
-       after checking the current index.html.
-    */
-
-    function syncExternalThemeControls() {
-        const theme = state.settings.theme;
-
-        const possibleControls = [
+    function syncThemeControls() {
+        const selectors = [
             "#theme-toggle",
             "#settings-theme",
             "#dark-mode-toggle",
@@ -324,18 +403,25 @@
             "[data-theme-toggle]"
         ];
 
-        possibleControls.forEach(selector => {
+        selectors.forEach(selector => {
             $$(selector).forEach(control => {
+                if (
+                    control instanceof HTMLSelectElement
+                ) {
+                    control.value = state.settings.theme;
+                }
+
                 if (
                     control instanceof HTMLInputElement &&
                     control.type === "checkbox"
                 ) {
-                    control.checked = theme === "dark";
+                    control.checked =
+                        state.settings.theme === "dark";
                 }
 
                 control.setAttribute(
                     "aria-pressed",
-                    String(theme === "dark")
+                    String(state.settings.theme === "dark")
                 );
             });
         });
@@ -344,11 +430,20 @@
     function handleExternalThemeChange(event) {
         const theme = event.detail?.theme;
 
-        if (theme !== "light" && theme !== "dark") return;
+        if (
+            theme !== "light" &&
+            theme !== "dark"
+        ) {
+            return;
+        }
 
         state.settings.theme = theme;
 
-        document.documentElement.setAttribute("data-theme", theme);
+        document.documentElement.setAttribute(
+            "data-theme",
+            theme
+        );
+
         document.documentElement.classList.toggle(
             "dark-theme",
             theme === "dark"
@@ -362,17 +457,19 @@
         }
 
         renderThemeControls();
-        syncExternalThemeControls();
+        syncThemeControls();
     }
 
     /* =====================================================
-       INTERFACE
+       4. SETTINGS INTERFACE
     ===================================================== */
 
     function createInterface() {
         const page = getPage();
 
-        if (!page) return false;
+        if (!page) {
+            return false;
+        }
 
         let container = $("#settings-container", page);
 
@@ -387,7 +484,7 @@
 
                 <style>
                     .st-app {
-                        --st-primary: #5146E5;
+                        --st-primary: #5B5CE2;
                         --st-secondary: #27B7A5;
                         --st-card: var(--bg-card, #FFFFFF);
                         --st-bg: var(--bg-primary, #F5F6FA);
@@ -448,6 +545,7 @@
                         font-size: 12px;
                         font-weight: 700;
                         margin-bottom: 3px;
+                        transition: background .2s, color .2s;
                     }
 
                     .st-nav:hover {
@@ -456,7 +554,7 @@
 
                     .st-nav.active {
                         color: var(--st-primary);
-                        background: rgba(81,70,229,.11);
+                        background: rgba(91,92,226,.11);
                     }
 
                     .st-content {
@@ -482,6 +580,7 @@
                             opacity: 0;
                             transform: translateY(5px);
                         }
+
                         to {
                             opacity: 1;
                             transform: translateY(0);
@@ -529,7 +628,7 @@
                     .st-select:focus,
                     .st-textarea:focus {
                         border-color: var(--st-primary);
-                        box-shadow: 0 0 0 3px rgba(81,70,229,.1);
+                        box-shadow: 0 0 0 3px rgba(91,92,226,.1);
                     }
 
                     .st-textarea {
@@ -550,11 +649,17 @@
                         font-size: 12px;
                         font-weight: 700;
                         cursor: pointer;
-                        transition: .2s;
+                        transition: transform .2s, opacity .2s;
                     }
 
                     .st-btn:hover {
                         transform: translateY(-1px);
+                    }
+
+                    .st-btn:disabled {
+                        opacity: .55;
+                        cursor: not-allowed;
+                        transform: none;
                     }
 
                     .st-primary {
@@ -598,7 +703,7 @@
 
                     .st-theme-card.active {
                         border-color: var(--st-primary);
-                        background: rgba(81,70,229,.06);
+                        background: rgba(91,92,226,.06);
                     }
 
                     .st-theme-preview {
@@ -621,7 +726,7 @@
                         width: 55%;
                         height: 7px;
                         border-radius: 5px;
-                        background: #5146E5;
+                        background: #5B5CE2;
                         margin-bottom: 7px;
                     }
 
@@ -787,10 +892,6 @@
                             font-size: 22px;
                         }
 
-                        .st-theme-grid {
-                            grid-template-columns: 1fr 1fr;
-                        }
-
                         .st-theme-card {
                             padding: 9px;
                         }
@@ -818,20 +919,20 @@
                 </style>
 
                 <div class="st-header">
-                    <h2>⚙️ Settings</h2>
+                    <h2>Settings</h2>
                     <p>Personalize your Focusly experience.</p>
                 </div>
 
                 <div class="st-layout">
 
-                    <aside class="st-sidebar">
-                        <button type="button" class="st-nav active" data-tab="profile">👤 Profile</button>
-                        <button type="button" class="st-nav" data-tab="appearance">🎨 Appearance</button>
-                        <button type="button" class="st-nav" data-tab="study">🎯 Study Goals</button>
-                        <button type="button" class="st-nav" data-tab="timer">⏱️ Timer</button>
-                        <button type="button" class="st-nav" data-tab="preferences">🔔 Preferences</button>
-                        <button type="button" class="st-nav" data-tab="data">💾 Data & Backup</button>
-                        <button type="button" class="st-nav" data-tab="about">ℹ️ About</button>
+                    <aside class="st-sidebar" aria-label="Settings sections">
+                        <button type="button" class="st-nav active" data-tab="profile">Profile</button>
+                        <button type="button" class="st-nav" data-tab="appearance">Appearance</button>
+                        <button type="button" class="st-nav" data-tab="study">Study Goals</button>
+                        <button type="button" class="st-nav" data-tab="timer">Timer</button>
+                        <button type="button" class="st-nav" data-tab="preferences">Preferences</button>
+                        <button type="button" class="st-nav" data-tab="data">Data & Backup</button>
+                        <button type="button" class="st-nav" data-tab="about">About</button>
                     </aside>
 
                     <div class="st-content">
@@ -889,12 +990,12 @@
                             <div class="st-theme-grid">
                                 <button type="button" class="st-theme-card" id="st-theme-light" data-theme-choice="light">
                                     <div class="st-theme-preview light"><span></span><i></i></div>
-                                    <strong>☀️ Light Mode</strong>
+                                    <strong>Light Mode</strong>
                                 </button>
 
                                 <button type="button" class="st-theme-card" id="st-theme-dark" data-theme-choice="dark">
                                     <div class="st-theme-preview dark"><span></span><i></i></div>
-                                    <strong>🌙 Dark Mode</strong>
+                                    <strong>Dark Mode</strong>
                                 </button>
                             </div>
 
@@ -912,12 +1013,12 @@
                                 <div class="st-field">
                                     <label for="st-daily-goal">Daily Goal (Minutes)</label>
                                     <input class="st-input" id="st-daily-goal" type="number" min="1" max="1440" required>
-                                    <div class="st-goal-preview" id="st-goal-preview">3 Hours Daily</div>
+                                    <div class="st-goal-preview" id="st-goal-preview"></div>
                                 </div>
 
                                 <div class="st-info-card">
                                     <strong>Study Goal Tip</strong>
-                                    <p>Set a manageable goal and try to follow it consistently. You can change it whenever your schedule changes.</p>
+                                    <p>Choose a manageable target that fits your schedule. You can change it whenever your routine changes.</p>
                                 </div>
 
                                 <div class="st-actions">
@@ -969,22 +1070,34 @@
                             <p class="st-description">Control how Focusly behaves.</p>
 
                             <div class="st-setting-row">
-                                <div><strong>Sound Effects</strong><small>Enable supported interface sounds.</small></div>
+                                <div>
+                                    <strong>Sound Effects</strong>
+                                    <small>Enable supported interface sounds.</small>
+                                </div>
                                 <input class="st-switch" type="checkbox" id="st-sound">
                             </div>
 
                             <div class="st-setting-row">
-                                <div><strong>Animations</strong><small>Enable interface animations.</small></div>
+                                <div>
+                                    <strong>Animations</strong>
+                                    <small>Enable interface animations.</small>
+                                </div>
                                 <input class="st-switch" type="checkbox" id="st-animations">
                             </div>
 
                             <div class="st-setting-row">
-                                <div><strong>Auto Save</strong><small>Enable automatic saving where supported.</small></div>
+                                <div>
+                                    <strong>Auto Save</strong>
+                                    <small>Enable automatic saving where supported.</small>
+                                </div>
                                 <input class="st-switch" type="checkbox" id="st-autosave">
                             </div>
 
                             <div class="st-setting-row">
-                                <div><strong>Motivational Messages</strong><small>Show motivational messages in supported sections.</small></div>
+                                <div>
+                                    <strong>Motivational Messages</strong>
+                                    <small>Show motivational messages in supported sections.</small>
+                                </div>
                                 <input class="st-switch" type="checkbox" id="st-motivation">
                             </div>
 
@@ -1016,7 +1129,9 @@
                             <div class="st-info-card">
                                 <strong>Browser Storage Usage</strong>
                                 <p id="st-storage-text">Checking storage...</p>
-                                <div class="st-progress"><div class="st-progress-fill" id="st-storage-fill"></div></div>
+                                <div class="st-progress">
+                                    <div class="st-progress-fill" id="st-storage-fill"></div>
+                                </div>
                                 <p id="st-storage-detail">Storage information is approximate.</p>
                                 <button type="button" class="st-btn st-secondary" id="st-refresh-storage">Refresh Storage Information</button>
                             </div>
@@ -1045,7 +1160,7 @@
 
                             <div class="st-danger-zone">
                                 <h4>Reset Focusly Data</h4>
-                                <p>This action permanently resets the locally stored Focusly database. Export a backup before proceeding. This action cannot be undone.</p>
+                                <p>This action resets the locally stored Focusly database. Export a backup before proceeding. This action cannot be undone.</p>
                                 <button type="button" class="st-btn st-danger" id="st-reset">Reset App Data</button>
                             </div>
                         </section>
@@ -1054,19 +1169,29 @@
                             <h3>About Focusly</h3>
 
                             <div class="st-info-card">
-                                <div style="font-size:30px">🎓</div>
+                                <div style="font-size:30px">F</div>
                                 <h2 style="margin:8px 0">Focusly</h2>
-                                <p>Your personal study and productivity companion.</p>
+                                <p>Your personal study and productivity workspace.</p>
                             </div>
 
-                            <div class="st-setting-row"><strong>Application</strong><span>Focusly</span></div>
-                            <div class="st-setting-row"><strong>Version</strong><span>2.1</span></div>
-                            <div class="st-setting-row"><strong>Data Storage</strong><span>Browser LocalStorage</span></div>
-                            <div class="st-setting-row"><strong>Account</strong><span>Local Profile</span></div>
+                            <div class="st-setting-row">
+                                <strong>Application</strong>
+                                <span>Focusly</span>
+                            </div>
+
+                            <div class="st-setting-row">
+                                <strong>Version</strong>
+                                <span class="st-version">3.0.0</span>
+                            </div>
+
+                            <div class="st-setting-row">
+                                <strong>Data Storage</strong>
+                                <span>Browser LocalStorage</span>
+                            </div>
 
                             <div class="st-info-card">
                                 <strong>Privacy Information</strong>
-                                <p>Focusly stores application data locally in your browser. Data is not automatically synchronized between different devices. Clearing browser data may remove your locally saved information.</p>
+                                <p>Focusly stores application data locally in your browser. Data is not automatically synchronized between devices. Clearing browser data may remove your locally saved information.</p>
                             </div>
                         </section>
 
@@ -1079,7 +1204,7 @@
     }
 
     /* =====================================================
-       RENDER PROFILE
+       5. RENDER PROFILE
     ===================================================== */
 
     function renderProfile() {
@@ -1092,16 +1217,16 @@
         };
 
         Object.entries(fields).forEach(([selector, value]) => {
-            const element = pageQuery(selector);
+            const element = query(selector);
 
             if (element) {
-                element.value = value || "";
+                element.value = safeValue(value);
             }
         });
     }
 
     /* =====================================================
-       RENDER SETTINGS
+       6. RENDER SETTINGS
     ===================================================== */
 
     function renderSettings() {
@@ -1118,7 +1243,7 @@
         };
 
         Object.entries(values).forEach(([selector, value]) => {
-            const element = pageQuery(selector);
+            const element = query(selector);
 
             if (element) {
                 element.value = value;
@@ -1133,7 +1258,7 @@
         };
 
         Object.entries(switches).forEach(([selector, value]) => {
-            const element = pageQuery(selector);
+            const element = query(selector);
 
             if (element) {
                 element.checked = Boolean(value);
@@ -1143,7 +1268,7 @@
         updateGoalPreview();
         updateTimerSummary();
         renderThemeControls();
-        syncExternalThemeControls();
+        syncThemeControls();
 
         document.documentElement.classList.toggle(
             "reduce-animations",
@@ -1152,49 +1277,75 @@
     }
 
     /* =====================================================
-       PROFILE SAVE
+       7. PROFILE SAVE
     ===================================================== */
 
     function saveProfile(event) {
         event.preventDefault();
 
-        const name = pageQuery("#st-name")?.value.trim() || "";
-        const email = pageQuery("#st-email")?.value.trim() || "";
-        const emailInput = pageQuery("#st-email");
+        const name =
+            query("#st-name")?.value.trim() || "";
+
+        const email =
+            query("#st-email")?.value.trim() || "";
+
+        const emailInput =
+            query("#st-email");
 
         if (!name) {
-            notify("Please enter your name.", "error");
+            notify(
+                "Please enter your name.",
+                "error"
+            );
             return;
         }
 
-        if (email && emailInput && !emailInput.checkValidity()) {
-            notify("Please enter a valid email address.", "error");
+        if (
+            email &&
+            emailInput &&
+            !emailInput.checkValidity()
+        ) {
+            notify(
+                "Please enter a valid email address.",
+                "error"
+            );
             return;
         }
+
+        const previousProfile = {
+            ...state.profile
+        };
 
         state.profile = {
             ...state.profile,
             name,
             email,
-            institution: pageQuery("#st-institution")?.value.trim() || "",
-            studyLevel: pageQuery("#st-level")?.value || "",
-            bio: pageQuery("#st-bio")?.value.trim() || ""
+            institution:
+                query("#st-institution")?.value.trim() || "",
+            studyLevel:
+                query("#st-level")?.value || "",
+            bio:
+                query("#st-bio")?.value.trim() || ""
         };
 
         if (writeProfile()) {
             notify("Profile updated successfully.");
+        } else {
+            state.profile = previousProfile;
         }
     }
 
     /* =====================================================
-       STUDY GOAL
+       8. STUDY GOAL
     ===================================================== */
 
     function updateGoalPreview() {
-        const input = pageQuery("#st-daily-goal");
-        const preview = pageQuery("#st-goal-preview");
+        const input = query("#st-daily-goal");
+        const preview = query("#st-goal-preview");
 
-        if (!input || !preview) return;
+        if (!input || !preview) {
+            return;
+        }
 
         const minutes = Number(input.value) || 0;
 
@@ -1207,43 +1358,60 @@
         event.preventDefault();
 
         const value = Number(
-            pageQuery("#st-daily-goal")?.value
+            query("#st-daily-goal")?.value
         );
 
         if (!validNumber(value, 1, 1440)) {
-            notify("Enter a valid daily goal.", "error");
+            notify(
+                "Enter a valid daily goal between 1 and 1440 minutes.",
+                "error"
+            );
             return;
         }
+
+        const previous = state.settings.dailyStudyGoal;
 
         state.settings.dailyStudyGoal = value;
 
         if (writeSettings()) {
             notify("Study goal saved.");
+        } else {
+            state.settings.dailyStudyGoal = previous;
         }
     }
 
     /* =====================================================
-       TIMER SETTINGS
+       9. TIMER SETTINGS
     ===================================================== */
 
     function updateTimerSummary() {
-        const summary = pageQuery("#st-timer-summary");
+        const summary = query("#st-timer-summary");
 
-        if (!summary) return;
+        if (!summary) {
+            return;
+        }
 
         summary.textContent =
             `${state.settings.focusDuration} minutes focus · ` +
             `${state.settings.shortBreakDuration} minutes short break · ` +
-            `${state.settings.longBreakDuration} minutes long break`;
+            `${state.settings.longBreakDuration} minutes long break · ` +
+            `${state.settings.sessionsBeforeLongBreak} sessions before long break`;
     }
 
     function saveTimerSettings(event) {
         event.preventDefault();
 
-        const focus = Number(pageQuery("#st-focus")?.value);
-        const shortBreak = Number(pageQuery("#st-short-break")?.value);
-        const longBreak = Number(pageQuery("#st-long-break")?.value);
-        const sessions = Number(pageQuery("#st-long-after")?.value);
+        const focus =
+            Number(query("#st-focus")?.value);
+
+        const shortBreak =
+            Number(query("#st-short-break")?.value);
+
+        const longBreak =
+            Number(query("#st-long-break")?.value);
+
+        const sessions =
+            Number(query("#st-long-after")?.value);
 
         if (
             !validNumber(focus, 1, 180) ||
@@ -1251,9 +1419,20 @@
             !validNumber(longBreak, 1, 90) ||
             !validNumber(sessions, 1, 12)
         ) {
-            notify("Please enter valid timer durations.", "error");
+            notify(
+                "Please enter valid timer durations.",
+                "error"
+            );
             return;
         }
+
+        const previous = {
+            focusDuration: state.settings.focusDuration,
+            shortBreakDuration: state.settings.shortBreakDuration,
+            longBreakDuration: state.settings.longBreakDuration,
+            sessionsBeforeLongBreak:
+                state.settings.sessionsBeforeLongBreak
+        };
 
         state.settings.focusDuration = focus;
         state.settings.shortBreakDuration = shortBreak;
@@ -1263,31 +1442,42 @@
         if (writeSettings()) {
             updateTimerSummary();
             notify("Timer settings saved.");
+        } else {
+            Object.assign(state.settings, previous);
         }
     }
 
     /* =====================================================
-       PREFERENCES
+       10. APPLICATION PREFERENCES
     ===================================================== */
 
     function savePreferences() {
+        const previous = {
+            soundEnabled: state.settings.soundEnabled,
+            animationsEnabled: state.settings.animationsEnabled,
+            autoSaveEnabled: state.settings.autoSaveEnabled,
+            showMotivation: state.settings.showMotivation,
+            weekStartsOn: state.settings.weekStartsOn,
+            timeFormat: state.settings.timeFormat
+        };
+
         state.settings.soundEnabled =
-            pageQuery("#st-sound")?.checked ?? true;
+            query("#st-sound")?.checked ?? true;
 
         state.settings.animationsEnabled =
-            pageQuery("#st-animations")?.checked ?? true;
+            query("#st-animations")?.checked ?? true;
 
         state.settings.autoSaveEnabled =
-            pageQuery("#st-autosave")?.checked ?? true;
+            query("#st-autosave")?.checked ?? true;
 
         state.settings.showMotivation =
-            pageQuery("#st-motivation")?.checked ?? true;
+            query("#st-motivation")?.checked ?? true;
 
         state.settings.weekStartsOn =
-            pageQuery("#st-week-start")?.value || "monday";
+            query("#st-week-start")?.value || "monday";
 
         state.settings.timeFormat =
-            pageQuery("#st-time-format")?.value || "12h";
+            query("#st-time-format")?.value || "12h";
 
         if (writeSettings()) {
             document.documentElement.classList.toggle(
@@ -1296,11 +1486,14 @@
             );
 
             notify("Preferences saved.");
+        } else {
+            Object.assign(state.settings, previous);
+            renderSettings();
         }
     }
 
     /* =====================================================
-       TAB NAVIGATION
+       11. TAB NAVIGATION
     ===================================================== */
 
     function switchTab(tab) {
@@ -1314,21 +1507,31 @@
             "about"
         ];
 
-        if (!validTabs.includes(tab)) return false;
+        if (!validTabs.includes(tab)) {
+            return false;
+        }
 
         state.activeTab = tab;
 
-        pageQueryAll(".st-nav").forEach(button => {
-            button.classList.toggle(
-                "active",
-                button.dataset.tab === tab
+        queryAll(".st-nav").forEach(button => {
+            const active = button.dataset.tab === tab;
+
+            button.classList.toggle("active", active);
+
+            button.setAttribute(
+                "aria-current",
+                active ? "page" : "false"
             );
         });
 
-        pageQueryAll(".st-section").forEach(section => {
-            section.classList.toggle(
-                "active",
-                section.dataset.section === tab
+        queryAll(".st-section").forEach(section => {
+            const active =
+                section.dataset.section === tab;
+
+            section.classList.toggle("active", active);
+            section.setAttribute(
+                "aria-hidden",
+                String(!active)
             );
         });
 
@@ -1340,35 +1543,53 @@
     }
 
     /* =====================================================
-       STORAGE INFORMATION
+       12. STORAGE INFORMATION
     ===================================================== */
 
     function updateStorageInfo() {
-        const text = pageQuery("#st-storage-text");
-        const fill = pageQuery("#st-storage-fill");
-        const detail = pageQuery("#st-storage-detail");
+        const text = query("#st-storage-text");
+        const fill = query("#st-storage-fill");
+        const detail = query("#st-storage-detail");
 
-        if (!text || !fill || !detail) return;
+        if (!text || !fill || !detail) {
+            return;
+        }
 
         try {
             const storage = getStorage();
 
-            if (typeof storage.getStorageUsage !== "function") {
-                throw new Error("Storage usage API is unavailable.");
+            if (
+                typeof storage.getStorageUsage !== "function"
+            ) {
+                throw new Error(
+                    "Storage usage information is unavailable."
+                );
             }
 
-            const usage = storage.getStorageUsage() || {};
-            const usedBytes = Number(usage.usedBytes) || 0;
-            const limitMB = Number(usage.estimatedLimitMB) || 5;
-            const limitBytes = limitMB * 1024 * 1024;
+            const usage =
+                storage.getStorageUsage() || {};
+
+            const usedBytes =
+                Number(usage.usedBytes) || 0;
+
+            const limitMB =
+                Number(usage.estimatedLimitMB) || 5;
+
+            const limitBytes =
+                limitMB * 1024 * 1024;
 
             const percentage = Math.min(
                 100,
-                Math.round((usedBytes / limitBytes) * 100)
+                Math.round(
+                    (usedBytes / limitBytes) * 100
+                )
             );
 
-            text.textContent = `${formatBytes(usedBytes)} used`;
-            fill.style.width = `${percentage}%`;
+            text.textContent =
+                `${formatBytes(usedBytes)} used`;
+
+            fill.style.width =
+                `${percentage}%`;
 
             detail.textContent =
                 `${percentage}% of the estimated ${limitMB} MB browser storage limit. ` +
@@ -1380,63 +1601,93 @@
             }
 
         } catch (error) {
-            console.error("Storage information error:", error);
+            console.error(
+                "[Focusly Settings] Storage information error:",
+                error
+            );
 
-            text.textContent = "Storage information unavailable.";
-            detail.textContent = error.message;
+            text.textContent =
+                "Storage information unavailable.";
+
+            detail.textContent =
+                error.message;
+
             fill.style.width = "0%";
         }
     }
 
     /* =====================================================
-       BACKUP EXPORT
+       13. BACKUP EXPORT
     ===================================================== */
 
     function exportBackup() {
         try {
             const storage = getStorage();
 
-            if (typeof storage.exportBackup !== "function") {
-                throw new Error("Backup export is unavailable.");
+            if (
+                typeof storage.exportBackup !== "function"
+            ) {
+                throw new Error(
+                    "Backup export is unavailable."
+                );
             }
 
             const result = storage.exportBackup();
 
             if (result === false) {
-                throw new Error("Backup export failed.");
+                throw new Error(
+                    "Backup export failed."
+                );
             }
 
             notify("Backup download started.");
 
         } catch (error) {
-            console.error("Backup export error:", error);
-            notify(error.message || "Unable to export backup.", "error");
+            console.error(
+                "[Focusly Settings] Backup export error:",
+                error
+            );
+
+            notify(
+                error.message || "Unable to export backup.",
+                "error"
+            );
         }
     }
 
     /* =====================================================
-       BACKUP RESTORE
+       14. BACKUP RESTORE
     ===================================================== */
 
     async function importBackup() {
-        const input = pageQuery("#st-import-file");
+        const input = query("#st-import-file");
         const file = input?.files?.[0];
 
         if (!file) {
-            notify("Please select a backup file first.", "error");
+            notify(
+                "Please select a backup file first.",
+                "error"
+            );
             return;
         }
 
-        if (!file.name.toLowerCase().endsWith(".json")) {
-            notify("Please select a JSON backup file.", "error");
+        if (
+            !file.name.toLowerCase().endsWith(".json")
+        ) {
+            notify(
+                "Please select a JSON backup file.",
+                "error"
+            );
             return;
         }
 
         const confirmed = await confirmAction(
-            "Restoring this backup will replace your current Focusly database. Continue?"
+            "Restoring this backup will replace your current Focusly database. Make sure you have exported a backup of your current data. Continue?"
         );
 
-        if (!confirmed) return;
+        if (!confirmed) {
+            return;
+        }
 
         try {
             const storage = getStorage();
@@ -1445,55 +1696,80 @@
                 typeof storage.importBackupFile !== "function" ||
                 typeof storage.restoreBackup !== "function"
             ) {
-                throw new Error("Backup restore is unavailable.");
+                throw new Error(
+                    "Backup restore is unavailable."
+                );
             }
 
-            const backup = await storage.importBackupFile(file);
+            const backup =
+                await storage.importBackupFile(file);
 
             if (!backup) {
-                throw new Error("The selected backup file is invalid.");
+                throw new Error(
+                    "The selected backup file is invalid."
+                );
             }
 
-            const result = await storage.restoreBackup(backup);
+            const result =
+                await storage.restoreBackup(backup);
 
             if (result === false) {
-                throw new Error("Backup restoration failed.");
+                throw new Error(
+                    "Backup restoration failed."
+                );
             }
 
-            notify("Backup restored successfully. Reloading Focusly.");
+            notify(
+                "Backup restored successfully. Reloading Focusly."
+            );
 
             window.setTimeout(() => {
                 window.location.reload();
             }, 1000);
 
         } catch (error) {
-            console.error("Backup restore error:", error);
-            notify(error.message || "Unable to restore backup.", "error");
+            console.error(
+                "[Focusly Settings] Backup restore error:",
+                error
+            );
+
+            notify(
+                error.message || "Unable to restore backup.",
+                "error"
+            );
         }
     }
 
     /* =====================================================
-       DATABASE RESET
+       15. DATABASE RESET
     ===================================================== */
 
     async function resetDatabase() {
         const confirmed = await confirmAction(
-            "This will permanently reset all Focusly data stored in this browser. Have you exported a backup? Continue?"
+            "This will reset all Focusly data stored in this browser. Export a backup before proceeding. Do you want to continue?"
         );
 
-        if (!confirmed) return;
+        if (!confirmed) {
+            return;
+        }
 
-        const secondConfirmation = await confirmAction(
-            "Final confirmation: reset your Focusly database now?"
+        const finalConfirmation = await confirmAction(
+            "Final confirmation: are you absolutely sure you want to reset your Focusly database?"
         );
 
-        if (!secondConfirmation) return;
+        if (!finalConfirmation) {
+            return;
+        }
 
         try {
             const storage = getStorage();
 
-            if (typeof storage.resetDatabase !== "function") {
-                throw new Error("Database reset is unavailable.");
+            if (
+                typeof storage.resetDatabase !== "function"
+            ) {
+                throw new Error(
+                    "Database reset is unavailable."
+                );
             }
 
             const result = await storage.resetDatabase({
@@ -1501,40 +1777,57 @@
             });
 
             if (result === false) {
-                throw new Error("Database reset failed.");
+                throw new Error(
+                    "Database reset failed."
+                );
             }
 
-            notify("Focusly data has been reset. Reloading.");
+            notify(
+                "Focusly data has been reset. Reloading."
+            );
 
             window.setTimeout(() => {
                 window.location.reload();
             }, 1000);
 
         } catch (error) {
-            console.error("Database reset error:", error);
-            notify(error.message || "Unable to reset database.", "error");
+            console.error(
+                "[Focusly Settings] Database reset error:",
+                error
+            );
+
+            notify(
+                error.message || "Unable to reset database.",
+                "error"
+            );
         }
     }
 
     /* =====================================================
-       EVENT BINDING
+       16. EVENT BINDING
     ===================================================== */
 
     function bindEvents() {
         const page = getPage();
 
-        if (!page || page.dataset.settingsBound === "true") {
+        if (
+            !page ||
+            page.dataset.settingsBound === "true"
+        ) {
             return;
         }
 
         page.dataset.settingsBound = "true";
 
         page.addEventListener("click", event => {
-            const target = event.target instanceof Element
-                ? event.target
-                : event.target?.parentElement;
+            const target =
+                event.target instanceof Element
+                    ? event.target
+                    : event.target?.parentElement;
 
-            if (!target) return;
+            if (!target) {
+                return;
+            }
 
             const nav = target.closest(".st-nav");
 
@@ -1543,16 +1836,24 @@
                 return;
             }
 
-            const themeButton = target.closest("[data-theme-choice]");
+            const themeButton =
+                target.closest("[data-theme-choice]");
 
-            if (themeButton && page.contains(themeButton)) {
-                applyTheme(themeButton.dataset.themeChoice);
+            if (
+                themeButton &&
+                page.contains(themeButton)
+            ) {
+                applyTheme(
+                    themeButton.dataset.themeChoice
+                );
                 return;
             }
 
             const button = target.closest("button[id]");
 
-            if (!button || !page.contains(button)) return;
+            if (!button || !page.contains(button)) {
+                return;
+            }
 
             switch (button.id) {
                 case "st-save-preferences":
@@ -1575,7 +1876,9 @@
 
                 case "st-refresh-storage":
                     updateStorageInfo();
-                    notify("Storage information refreshed.");
+                    notify(
+                        "Storage information refreshed."
+                    );
                     break;
             }
         });
@@ -1597,14 +1900,19 @@
         });
 
         page.addEventListener("input", event => {
-            if (event.target.id === "st-daily-goal") {
+            if (
+                event.target.id === "st-daily-goal"
+            ) {
                 updateGoalPreview();
             }
         });
 
         page.addEventListener("change", event => {
-            if (event.target.id === "st-import-file") {
-                const file = event.target.files?.[0];
+            if (
+                event.target.id === "st-import-file"
+            ) {
+                const file =
+                    event.target.files?.[0];
 
                 if (file) {
                     notify(`Selected: ${file.name}`);
@@ -1614,11 +1922,13 @@
     }
 
     /* =====================================================
-       EXTERNAL EVENTS
+       17. EXTERNAL EVENTS
     ===================================================== */
 
     function bindExternalEvents() {
-        if (state.eventsBound) return;
+        if (state.eventsBound) {
+            return;
+        }
 
         state.eventsBound = true;
 
@@ -1628,25 +1938,53 @@
         );
 
         window.addEventListener("storage", event => {
-            if (!event.key) return;
+            if (!event.key) {
+                return;
+            }
 
             if (
                 event.key === SETTINGS_KEY ||
-                event.key.includes("settings")
+                event.key.includes("settings") ||
+                event.key === "focusly_database"
             ) {
                 readSettings();
+                readProfile();
                 renderSettings();
-                applyTheme(state.settings.theme, false);
+                renderProfile();
+                applyTheme(
+                    state.settings.theme,
+                    false
+                );
             }
         });
+
+        window.addEventListener(
+            "focusly:storage-updated",
+            event => {
+                const key = event.detail?.key;
+
+                if (
+                    key === "settings" ||
+                    key === "profile" ||
+                    key === "database"
+                ) {
+                    readSettings();
+                    readProfile();
+                    renderSettings();
+                    renderProfile();
+                }
+            }
+        );
     }
 
     /* =====================================================
-       INITIALIZATION
+       18. INITIALIZATION
     ===================================================== */
 
     function init() {
-        if (state.initialized) return true;
+        if (state.initialized) {
+            return true;
+        }
 
         if (!window.FocuslyStorage) {
             console.warn(
@@ -1656,13 +1994,25 @@
             return false;
         }
 
-        if (!getPage()) return false;
-        if (!createInterface()) return false;
+        if (!getPage()) {
+            console.warn(
+                "[Focusly Settings] Settings page not found."
+            );
+
+            return false;
+        }
+
+        if (!createInterface()) {
+            return false;
+        }
 
         readSettings();
         readProfile();
 
-        applyTheme(state.settings.theme, false);
+        applyTheme(
+            state.settings.theme,
+            false
+        );
 
         renderProfile();
         renderSettings();
@@ -1676,6 +2026,10 @@
 
         return true;
     }
+
+    /* =====================================================
+       19. REFRESH
+    ===================================================== */
 
     function refresh() {
         if (!state.initialized) {
@@ -1694,25 +2048,38 @@
     }
 
     /* =====================================================
-       PUBLIC API
+       20. PUBLIC API
     ===================================================== */
 
     window.FocuslySettings = {
         init,
         refresh,
 
-        getSettings: () => ({ ...state.settings }),
-        getProfile: () => ({ ...state.profile }),
+        getSettings: () => ({
+            ...state.settings
+        }),
+
+        getProfile: () => ({
+            ...state.profile
+        }),
 
         applyTheme,
         switchTab,
         updateStorageInfo
     };
 
+    /* =====================================================
+       21. STARTUP
+    ===================================================== */
+
     if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", init);
+        document.addEventListener(
+            "DOMContentLoaded",
+            init,
+            { once: true }
+        );
     } else {
         init();
     }
 
-})();
+})(window, document);
