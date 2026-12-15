@@ -38,12 +38,29 @@
         pageContainer: ".page-container",
         pageHeader: ".page-header",
         navigation: "[data-page]",
-        mobileMoreButton: "#mobile-more-button, .mobile-more-button",
+
+        mobileMoreButton:
+            "#mobile-more-button, .mobile-more-button",
+
+        mobileMoreMenu:
+            "#mobile-more-menu, .mobile-more-menu",
+
+        mobileMoreClose:
+            "#mobile-more-close, [data-mobile-menu-close]",
+
         bottomNavigation: ".mobile-bottom-nav",
-        searchOverlay: "#search-overlay, .search-overlay",
-        searchInput: "#global-search-input, #search-input, .search-input",
-        modal: "#global-modal, .global-modal",
-        toastContainer: "#toast-container, .toast-container"
+
+        searchOverlay:
+            "#global-search-modal, #search-overlay, .search-overlay",
+
+        searchInput:
+            "#global-search-input, #search-input, .search-input",
+
+        modal:
+            "#global-modal, .global-modal, .modal",
+
+        toastContainer:
+            "#toast-container, .toast-container"
     };
 
     const state = {
@@ -56,6 +73,7 @@
         modalOpen: false,
         mobileMenuOpen: false
     };
+
 
     /* =====================================================
        2. DOM HELPERS
@@ -102,6 +120,7 @@
             })
         );
     }
+
 
     /* =====================================================
        3. STORAGE CONNECTION
@@ -153,6 +172,7 @@
         }
     }
 
+
     /* =====================================================
        4. APPLICATION INITIALIZATION
        ===================================================== */
@@ -191,16 +211,23 @@
         });
 
         state.initialized = true;
-        document.documentElement.classList.add("app-ready");
+
+        document.documentElement.classList.add(
+            "app-ready"
+        );
 
         emitEvent("ready", {
             version: APP_CONFIG.version
         });
 
-        // The loader must never remain above the application indefinitely.
-        window.setTimeout(hideApplicationLoader, 180);
+        window.setTimeout(
+            hideApplicationLoader,
+            180
+        );
 
-        console.info("[Focusly] Application initialized.");
+        console.info(
+            "[Focusly] Application initialized."
+        );
     }
 
     function initializeStorage() {
@@ -230,9 +257,19 @@
         }
     }
 
+
     /* =====================================================
        5. PAGE NAVIGATION
        ===================================================== */
+
+    function normalizePageName(pageName) {
+        return String(pageName || "")
+            .trim()
+            .replace(/^#/, "")
+            .replace(/^page-/, "")
+            .replace(/-page$/, "")
+            .toLowerCase();
+    }
 
     function getPageElement(pageName) {
         const normalized = normalizePageName(pageName);
@@ -241,8 +278,6 @@
             return null;
         }
 
-        // The HTML uses page-<name> IDs. The alternate lookup keeps
-        // compatibility with any older saved/custom markup.
         return (
             document.getElementById("page-" + normalized) ||
             document.getElementById(normalized + "-page") ||
@@ -275,15 +310,6 @@
         return Array.from(elements);
     }
 
-    function normalizePageName(pageName) {
-        return String(pageName || "")
-            .trim()
-            .replace(/^#/, "")
-            .replace(/^page-/, "")
-            .replace(/-page$/, "")
-            .toLowerCase();
-    }
-
     function navigateTo(pageName, options = {}) {
         const targetPage = normalizePageName(pageName);
 
@@ -294,8 +320,16 @@
         const targetElement = getPageElement(targetPage);
 
         if (!targetElement) {
-            console.warn("[Focusly] Page not found:", targetPage);
-            showToast("This page is not available yet.", "warning");
+            console.warn(
+                "[Focusly] Page not found:",
+                targetPage
+            );
+
+            showToast(
+                "This page is not available yet.",
+                "warning"
+            );
+
             return false;
         }
 
@@ -307,27 +341,40 @@
             state.currentPage = targetPage;
         }
 
-        // Always normalize visibility, even when the requested page is
-        // already the current page (important during first-load startup).
         getAllPageElements().forEach(function (page) {
             const isTarget = page === targetElement;
+
             page.classList.toggle("active", isTarget);
             page.classList.toggle("is-active", isTarget);
             page.classList.toggle("page-active", isTarget);
+
             page.hidden = !isTarget;
-            page.setAttribute("aria-hidden", String(!isTarget));
+
+            page.setAttribute(
+                "aria-hidden",
+                String(!isTarget)
+            );
         });
 
         updateNavigationState(targetPage);
 
         if (options.updateHistory !== false) {
             const nextHash = "#" + targetPage;
+
             if (window.location.hash !== nextHash) {
                 try {
                     if (options.replaceHistory) {
-                        window.history.replaceState({ page: targetPage }, "", nextHash);
+                        window.history.replaceState(
+                            { page: targetPage },
+                            "",
+                            nextHash
+                        );
                     } else {
-                        window.history.pushState({ page: targetPage }, "", nextHash);
+                        window.history.pushState(
+                            { page: targetPage },
+                            "",
+                            nextHash
+                        );
                     }
                 } catch (error) {
                     window.location.hash = targetPage;
@@ -356,14 +403,20 @@
 
     function updateNavigationState(pageName) {
         $$(SELECTORS.navigation).forEach(function (item) {
-            const itemPage = normalizePageName(item.dataset.page);
+            const itemPage = normalizePageName(
+                item.dataset.page
+            );
+
             const isActive = itemPage === pageName;
 
             item.classList.toggle("active", isActive);
             item.classList.toggle("is-active", isActive);
 
             if (isActive) {
-                item.setAttribute("aria-current", "page");
+                item.setAttribute(
+                    "aria-current",
+                    "page"
+                );
             } else {
                 item.removeAttribute("aria-current");
             }
@@ -378,45 +431,92 @@
     }
 
     function initializeNavigation() {
-        document.addEventListener("click", function (event) {
-            const navigationItem = event.target.closest(SELECTORS.navigation);
+        document.addEventListener(
+            "click",
+            function (event) {
+                const target = event.target;
 
-            if (!navigationItem) {
-                return;
+                if (!(target instanceof Element)) {
+                    return;
+                }
+
+                const navigationItem = target.closest(
+                    SELECTORS.navigation
+                );
+
+                if (!navigationItem) {
+                    return;
+                }
+
+                // Ignore the More Menu toggle button.
+                if (
+                    navigationItem.matches(
+                        SELECTORS.mobileMoreButton
+                    )
+                ) {
+                    return;
+                }
+
+                const pageName = navigationItem.dataset.page;
+
+                if (!pageName || !getPageElement(pageName)) {
+                    return;
+                }
+
+                event.preventDefault();
+
+                navigateTo(pageName);
             }
+        );
 
-            const pageName = navigationItem.dataset.page;
-            if (!pageName || !getPageElement(pageName)) {
-                return;
+        window.addEventListener(
+            "popstate",
+            function () {
+                const pageFromUrl = normalizePageName(
+                    window.location.hash
+                );
+
+                navigateTo(
+                    getPageElement(pageFromUrl)
+                        ? pageFromUrl
+                        : APP_CONFIG.defaultPage,
+                    {
+                        updateHistory: false
+                    }
+                );
             }
+        );
 
-            event.preventDefault();
-            navigateTo(pageName);
-        });
+        window.addEventListener(
+            "hashchange",
+            function () {
+                const pageFromUrl = normalizePageName(
+                    window.location.hash
+                );
 
-        window.addEventListener("popstate", function () {
-            const pageFromUrl = normalizePageName(window.location.hash);
-            navigateTo(
-                getPageElement(pageFromUrl) ? pageFromUrl : APP_CONFIG.defaultPage,
-                { updateHistory: false }
-            );
-        });
-
-        window.addEventListener("hashchange", function () {
-            const pageFromUrl = normalizePageName(window.location.hash);
-            if (pageFromUrl && getPageElement(pageFromUrl)) {
-                navigateTo(pageFromUrl, { updateHistory: false });
+                if (
+                    pageFromUrl &&
+                    getPageElement(pageFromUrl)
+                ) {
+                    navigateTo(pageFromUrl, {
+                        updateHistory: false
+                    });
+                }
             }
-        });
+        );
     }
 
     function initializeCurrentPage() {
-        const requestedPage = normalizePageName(window.location.hash);
-        const initialPage = getPageElement(requestedPage) ? requestedPage : APP_CONFIG.defaultPage;
+        const requestedPage = normalizePageName(
+            window.location.hash
+        );
 
-        // Force the first render; state.currentPage starts as "dashboard",
-        // so the previous same-page shortcut used to skip page activation.
+        const initialPage = getPageElement(requestedPage)
+            ? requestedPage
+            : APP_CONFIG.defaultPage;
+
         state.currentPage = null;
+
         navigateTo(initialPage, {
             updateHistory: true,
             replaceHistory: true
@@ -424,14 +524,20 @@
     }
 
     function hideApplicationLoader() {
-        const loader = document.getElementById("app-loader");
+        const loader = document.getElementById(
+            "app-loader"
+        );
 
         if (!loader) {
             return;
         }
 
         loader.classList.add("hidden");
-        loader.setAttribute("aria-hidden", "true");
+
+        loader.setAttribute(
+            "aria-hidden",
+            "true"
+        );
 
         window.setTimeout(function () {
             if (loader.parentNode) {
@@ -439,6 +545,7 @@
             }
         }, 500);
     }
+
 
     /* =====================================================
        6. SIDEBAR MANAGEMENT
@@ -472,22 +579,31 @@
             closeSidebar
         );
 
-        $$("[data-sidebar-toggle], #sidebar-toggle, .sidebar-toggle")
-            .forEach(function (button) {
-                button.addEventListener(
-                    "click",
-                    toggleSidebar
-                );
-            });
+        // Supports the actual HTML menu toggle ID.
+        $$(
+            "[data-sidebar-toggle], " +
+            "#sidebar-toggle, " +
+            "#menu-toggle, " +
+            ".sidebar-toggle, " +
+            ".menu-toggle"
+        ).forEach(function (button) {
+            button.addEventListener(
+                "click",
+                toggleSidebar
+            );
+        });
 
-        $$("[data-sidebar-close]").forEach(
-            function (button) {
-                button.addEventListener(
-                    "click",
-                    closeSidebar
-                );
-            }
-        );
+        // Supports the actual HTML close button ID.
+        $$(
+            "[data-sidebar-close], " +
+            "#sidebar-close, " +
+            ".sidebar-close"
+        ).forEach(function (button) {
+            button.addEventListener(
+                "click",
+                closeSidebar
+            );
+        });
     }
 
     function openSidebar() {
@@ -550,6 +666,7 @@
         }
     }
 
+
     /* =====================================================
        7. MOBILE NAVIGATION
        ===================================================== */
@@ -562,38 +679,73 @@
         if (moreButton) {
             moreButton.addEventListener(
                 "click",
-                toggleMobileMenu
+                function (event) {
+                    event.preventDefault();
+                    event.stopPropagation();
+
+                    toggleMobileMenu();
+                }
+            );
+
+            moreButton.setAttribute(
+                "aria-expanded",
+                "false"
             );
         }
 
-        const bottomNavigation = $(
-            SELECTORS.bottomNavigation
+        const menu = createMobileMoreMenu();
+
+        const closeButton = $(
+            SELECTORS.mobileMoreClose,
+            menu
         );
 
-        if (bottomNavigation) {
-            bottomNavigation.addEventListener(
+        if (closeButton) {
+            closeButton.addEventListener(
                 "click",
                 function (event) {
-                    const item = event.target.closest(
-                        "[data-page]"
-                    );
-
-                    if (!item) {
-                        return;
-                    }
-
-                    const page = item.dataset.page;
-
-                    if (page) {
-                        navigateTo(page);
-                    }
+                    event.preventDefault();
+                    closeMobileMenu();
                 }
             );
         }
+
+        // Close when clicking outside the menu.
+        document.addEventListener(
+            "click",
+            function (event) {
+                if (!state.mobileMenuOpen) {
+                    return;
+                }
+
+                const target = event.target;
+
+                if (!(target instanceof Element)) {
+                    return;
+                }
+
+                const clickedMenu = target.closest(
+                    SELECTORS.mobileMoreMenu
+                );
+
+                const clickedButton = target.closest(
+                    SELECTORS.mobileMoreButton
+                );
+
+                if (!clickedMenu && !clickedButton) {
+                    closeMobileMenu();
+                }
+            }
+        );
+
+        // The document-level navigation handler handles
+        // all bottom navigation data-page buttons.
     }
 
     function createMobileMoreMenu() {
-        let menu = $(".mobile-more-menu");
+        let menu = $(
+            SELECTORS.mobileMoreMenu
+        );
 
         if (menu) {
             return menu;
@@ -601,8 +753,10 @@
 
         menu = createElement(
             "div",
-            "mobile-more-menu"
+            "mobile-more-menu hidden"
         );
+
+        menu.id = "mobile-more-menu";
 
         menu.setAttribute(
             "aria-label",
@@ -638,13 +792,6 @@
 
             link.textContent = label;
 
-            link.addEventListener(
-                "click",
-                function () {
-                    navigateTo(page);
-                }
-            );
-
             menu.appendChild(link);
         });
 
@@ -656,6 +803,11 @@
     function openMobileMenu() {
         const menu = createMobileMoreMenu();
 
+        closeSidebar();
+
+        // Remove hidden so the menu can actually appear.
+        menu.classList.remove("hidden");
+
         menu.classList.add("active");
 
         menu.setAttribute(
@@ -663,14 +815,35 @@
             "false"
         );
 
+        const moreButton = $(
+            SELECTORS.mobileMoreButton
+        );
+
+        if (moreButton) {
+            moreButton.setAttribute(
+                "aria-expanded",
+                "true"
+            );
+        }
+
+        document.body.classList.add(
+            "mobile-menu-open"
+        );
+
         state.mobileMenuOpen = true;
+
+        emitEvent("mobile-menu-opened");
     }
 
     function closeMobileMenu() {
-        const menu = $(".mobile-more-menu");
+        const menu = $(
+            SELECTORS.mobileMoreMenu
+        );
 
         if (menu) {
             menu.classList.remove("active");
+
+            menu.classList.add("hidden");
 
             menu.setAttribute(
                 "aria-hidden",
@@ -678,7 +851,24 @@
             );
         }
 
+        const moreButton = $(
+            SELECTORS.mobileMoreButton
+        );
+
+        if (moreButton) {
+            moreButton.setAttribute(
+                "aria-expanded",
+                "false"
+            );
+        }
+
+        document.body.classList.remove(
+            "mobile-menu-open"
+        );
+
         state.mobileMenuOpen = false;
+
+        emitEvent("mobile-menu-closed");
     }
 
     function toggleMobileMenu() {
@@ -688,6 +878,7 @@
             openMobileMenu();
         }
     }
+
 
     /* =====================================================
        8. THEME MANAGEMENT
@@ -708,20 +899,24 @@
                 button.addEventListener(
                     "click",
                     function () {
-                        const theme =
-                            button.dataset.themeOption;
-
-                        setTheme(theme);
+                        setTheme(
+                            button.dataset.themeOption
+                        );
                     }
                 );
             }
         );
 
-        $("#theme-toggle, .theme-toggle") &&
-            $("#theme-toggle, .theme-toggle").addEventListener(
+        const themeToggle = $(
+            "#theme-toggle, .theme-toggle"
+        );
+
+        if (themeToggle) {
+            themeToggle.addEventListener(
                 "click",
                 toggleTheme
             );
+        }
     }
 
     function applyTheme(theme, shouldSave = true) {
@@ -767,8 +962,7 @@
         $$("[data-theme-option]").forEach(
             function (button) {
                 const active =
-                    button.dataset.themeOption ===
-                    selectedTheme;
+                    button.dataset.themeOption === selectedTheme;
 
                 button.classList.toggle(
                     "active",
@@ -804,6 +998,7 @@
         setTheme(nextTheme);
     }
 
+
     /* =====================================================
        9. GLOBAL SEARCH
        ===================================================== */
@@ -817,30 +1012,32 @@
             SELECTORS.searchInput
         );
 
-        $$("[data-search-open], #search-button, .search-trigger")
-            .forEach(function (button) {
-                button.addEventListener(
-                    "click",
-                    openSearch
-                );
-            });
+        $$(
+            "[data-search-open], " +
+            "#search-button, " +
+            ".search-trigger"
+        ).forEach(function (button) {
+            button.addEventListener(
+                "click",
+                openSearch
+            );
+        });
 
-        $$("[data-search-close]").forEach(
-            function (button) {
-                button.addEventListener(
-                    "click",
-                    closeSearch
-                );
-            }
-        );
+        $$(
+            "[data-search-close], " +
+            "#close-search-modal"
+        ).forEach(function (button) {
+            button.addEventListener(
+                "click",
+                closeSearch
+            );
+        });
 
         if (searchOverlay) {
             searchOverlay.addEventListener(
                 "click",
                 function (event) {
-                    if (
-                        event.target === searchOverlay
-                    ) {
+                    if (event.target === searchOverlay) {
                         closeSearch();
                     }
                 }
@@ -876,10 +1073,19 @@
         );
 
         if (!overlay) {
+            console.warn(
+                "[Focusly] Search modal was not found."
+            );
+
             return;
         }
 
-        overlay.classList.add("active");
+        overlay.classList.remove("hidden");
+
+        overlay.classList.add(
+            "active",
+            "open"
+        );
 
         overlay.setAttribute(
             "aria-hidden",
@@ -903,7 +1109,12 @@
         );
 
         if (overlay) {
-            overlay.classList.remove("active");
+            overlay.classList.remove(
+                "active",
+                "open"
+            );
+
+            overlay.classList.add("hidden");
 
             overlay.setAttribute(
                 "aria-hidden",
@@ -978,8 +1189,13 @@
                         );
 
                         if (pageElement) {
-                            const pageName = pageElement.dataset.section ||
-                                pageElement.id.replace(/^page-/, "");
+                            const pageName =
+                                pageElement.dataset.section ||
+                                pageElement.id.replace(
+                                    /^page-/,
+                                    ""
+                                );
+
                             navigateTo(pageName);
                         }
 
@@ -1017,6 +1233,7 @@
         }
     }
 
+
     /* =====================================================
        10. MODAL MANAGEMENT
        ===================================================== */
@@ -1044,32 +1261,44 @@
             }
         );
 
-        const modal = $(
-            SELECTORS.modal
-        );
-
-        if (modal) {
-            modal.addEventListener(
-                "click",
-                function (event) {
-                    if (event.target === modal) {
-                        closeModal();
+        $$(SELECTORS.modal).forEach(
+            function (modal) {
+                modal.addEventListener(
+                    "click",
+                    function (event) {
+                        if (event.target === modal) {
+                            closeModal();
+                        }
                     }
-                }
-            );
-        }
+                );
+            }
+        );
     }
 
     function openModal(modalId) {
-        let modal = modalId
-            ? $("#" + CSS.escape(modalId))
-            : $(SELECTORS.modal);
+        let modal = null;
+
+        if (modalId) {
+            const safeId = String(modalId).replace(
+                /[^a-zA-Z0-9_-]/g,
+                ""
+            );
+
+            modal = document.getElementById(safeId);
+        } else {
+            modal = $(SELECTORS.modal);
+        }
 
         if (!modal) {
             return false;
         }
 
-        modal.classList.add("active", "open");
+        modal.classList.remove("hidden");
+
+        modal.classList.add(
+            "active",
+            "open"
+        );
 
         modal.setAttribute(
             "aria-hidden",
@@ -1090,22 +1319,8 @@
     }
 
     function closeModal() {
-        const modal = $(SELECTORS.modal);
-
-        if (modal) {
-            modal.classList.remove(
-                "active",
-                "open"
-            );
-
-            modal.setAttribute(
-                "aria-hidden",
-                "true"
-            );
-        }
-
-        $$(".modal.active, .modal.open").forEach(
-            function (element) {
+        $$(".modal.active, .modal.open, .global-modal.active, .global-modal.open, #global-modal.active, #global-modal.open")
+            .forEach(function (element) {
                 element.classList.remove(
                     "active",
                     "open"
@@ -1115,8 +1330,7 @@
                     "aria-hidden",
                     "true"
                 );
-            }
-        );
+            });
 
         document.body.classList.remove(
             "modal-is-open"
@@ -1126,6 +1340,7 @@
 
         emitEvent("modal-closed");
     }
+
 
     /* =====================================================
        11. TOAST NOTIFICATIONS
@@ -1263,6 +1478,7 @@
         );
     }
 
+
     /* =====================================================
        12. CONFIRMATION DIALOG
        ===================================================== */
@@ -1384,6 +1600,7 @@
         });
     }
 
+
     /* =====================================================
        13. KEYBOARD SHORTCUTS
        ===================================================== */
@@ -1399,8 +1616,6 @@
                     target instanceof HTMLTextAreaElement ||
                     target?.isContentEditable;
 
-                /* Escape */
-
                 if (event.key === "Escape") {
                     closeSearch();
                     closeModal();
@@ -1410,28 +1625,24 @@
                     return;
                 }
 
-                /* Ctrl / Cmd + K = Search */
-
+                // Ctrl / Cmd + K = Search
                 if (
                     (event.ctrlKey || event.metaKey) &&
                     event.key.toLowerCase() === "k"
                 ) {
                     event.preventDefault();
-
                     openSearch();
 
                     return;
                 }
 
-                /* Ctrl / Cmd + Shift + D = Theme */
-
+                // Ctrl / Cmd + Shift + D = Theme
                 if (
                     (event.ctrlKey || event.metaKey) &&
                     event.shiftKey &&
                     event.key.toLowerCase() === "d"
                 ) {
                     event.preventDefault();
-
                     toggleTheme();
 
                     return;
@@ -1440,8 +1651,6 @@
                 if (isTyping) {
                     return;
                 }
-
-                /* Navigation shortcuts */
 
                 const shortcuts = {
                     "1": "dashboard",
@@ -1456,6 +1665,7 @@
             }
         );
     }
+
 
     /* =====================================================
        14. GLOBAL EVENTS
@@ -1486,8 +1696,7 @@
             "storage",
             function (event) {
                 if (
-                    event.key ===
-                    "focusly_database"
+                    event.key === "focusly_database"
                 ) {
                     emitEvent(
                         "external-storage-change",
@@ -1502,7 +1711,13 @@
         document.addEventListener(
             "click",
             function (event) {
-                const actionButton = event.target.closest(
+                const target = event.target;
+
+                if (!(target instanceof Element)) {
+                    return;
+                }
+
+                const actionButton = target.closest(
                     "[data-action]"
                 );
 
@@ -1513,7 +1728,10 @@
                 const action =
                     actionButton.dataset.action;
 
-                handleGlobalAction(action, actionButton);
+                handleGlobalAction(
+                    action,
+                    actionButton
+                );
             }
         );
 
@@ -1569,6 +1787,7 @@
         }
     }
 
+
     /* =====================================================
        15. PAGE TITLE MANAGEMENT
        ===================================================== */
@@ -1590,6 +1809,7 @@
         }
     }
 
+
     /* =====================================================
        16. APP VISIBILITY EVENTS
        ===================================================== */
@@ -1604,6 +1824,7 @@
             );
         }
     );
+
 
     /* =====================================================
        17. PUBLIC APPLICATION API
@@ -1657,19 +1878,34 @@
 
     window.FocuslyApp = FocuslyApp;
 
+
     /* =====================================================
        18. START APPLICATION
        ===================================================== */
 
-    // Emergency fallback: never leave the loading overlay blocking the UI.
-    const loaderFallbackTimer = window.setTimeout(function () {
-        hideApplicationLoader();
-    }, 7000);
+    const loaderFallbackTimer = window.setTimeout(
+        function () {
+            hideApplicationLoader();
+        },
+        7000
+    );
 
-    window.addEventListener("load", function () {
-        window.clearTimeout(loaderFallbackTimer);
-        window.setTimeout(hideApplicationLoader, 250);
-    }, { once: true });
+    window.addEventListener(
+        "load",
+        function () {
+            window.clearTimeout(
+                loaderFallbackTimer
+            );
+
+            window.setTimeout(
+                hideApplicationLoader,
+                250
+            );
+        },
+        {
+            once: true
+        }
+    );
 
     if (document.readyState === "loading") {
         document.addEventListener(
