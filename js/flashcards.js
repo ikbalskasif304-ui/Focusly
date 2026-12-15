@@ -1,8 +1,8 @@
-/* =========================================================
-   FOCUSLY - FLASHCARDS CENTER
+/* ============================================================
+   FOCUSLY — FLASHCARDS CENTER
    File: js/flashcards.js
-   Storage: LocalStorage through FocuslyStorage
-========================================================= */
+   Complete Flashcard & Spaced Repetition Module
+   ============================================================ */
 
 (function () {
     "use strict";
@@ -11,13 +11,15 @@
 
     const state = {
         cards: [],
-        currentCard: 0,
         studyCards: [],
+        currentIndex: 0,
         isFlipped: false,
         mode: "all",
         search: "",
-        selectedSubject: "all",
-        editingId: null
+        subject: "all",
+        editingId: null,
+        initialized: false,
+        previousFocus: null
     };
 
     const $ = (selector, root = document) =>
@@ -28,9 +30,9 @@
 
     const uid = () =>
         "fc_" + Date.now().toString(36) +
-        Math.random().toString(36).slice(2, 8);
+        Math.random().toString(36).slice(2, 9);
 
-    const escapeHTML = (value) =>
+    const escapeHTML = value =>
         String(value ?? "").replace(/[&<>"']/g, char => ({
             "&": "&amp;",
             "<": "&lt;",
@@ -39,13 +41,20 @@
             "'": "&#039;"
         })[char]);
 
-    const today = () => {
+    function today() {
         const date = new Date();
         date.setHours(0, 0, 0, 0);
         return date;
-    };
+    }
 
-    const formatDate = (value) => {
+    function dateKey(date) {
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, "0");
+        const day = String(date.getDate()).padStart(2, "0");
+        return `${year}-${month}-${day}`;
+    }
+
+    function formatDate(value) {
         if (!value) return "Not scheduled";
 
         const date = new Date(value);
@@ -59,21 +68,38 @@
             month: "short",
             year: "numeric"
         });
-    };
+    }
 
-    /* -----------------------------------------------------
-       STORAGE
-    ----------------------------------------------------- */
+    function notify(message, type = "success") {
+        if (
+            window.FocuslyApp &&
+            typeof window.FocuslyApp.showToast === "function"
+        ) {
+            window.FocuslyApp.showToast(message, type);
+            return;
+        }
+
+        document.dispatchEvent(new CustomEvent("focusly:toast", {
+            detail: { message, type }
+        }));
+    }
+
+    /* STORAGE */
 
     function loadCards() {
         try {
-            const saved = window.FocuslyStorage
-                ? FocuslyStorage.get(STORAGE_KEY)
-                : [];
+            const saved = window.FocuslyStorage.get(STORAGE_KEY);
 
-            state.cards = Array.isArray(saved) ? saved : [];
+            state.cards = Array.isArray(saved)
+                ? saved.filter(card =>
+                    card &&
+                    typeof card.id === "string" &&
+                    typeof card.front === "string" &&
+                    typeof card.back === "string"
+                )
+                : [];
         } catch (error) {
-            console.error("Flashcards loading error:", error);
+            console.error("Flashcards load error:", error);
             state.cards = [];
         }
     }
@@ -81,123 +107,87 @@
     function saveCards() {
         try {
             if (!window.FocuslyStorage) {
-                throw new Error("FocuslyStorage is unavailable.");
+                throw new Error("Storage unavailable");
             }
 
-            FocuslyStorage.set(STORAGE_KEY, state.cards);
-            return true;
-
+            return window.FocuslyStorage.set(
+                STORAGE_KEY,
+                state.cards
+            ) !== false;
         } catch (error) {
-            console.error("Flashcards saving error:", error);
+            console.error("Flashcards save error:", error);
             notify("Unable to save flashcards.", "error");
             return false;
         }
     }
 
-    /* -----------------------------------------------------
-       NOTIFICATIONS
-    ----------------------------------------------------- */
-
-    function notify(message, type = "success") {
-        if (window.FocuslyApp &&
-            typeof FocuslyApp.showToast === "function") {
-
-            FocuslyApp.showToast(message, type);
-            return;
-        }
-
-        console.log(message);
-    }
-
-    /* -----------------------------------------------------
-       SUBJECTS
-    ----------------------------------------------------- */
+    /* SUBJECTS */
 
     function getSubjects() {
-        if (!window.FocuslyStorage) return [];
-
-        const subjects = FocuslyStorage.get("subjects");
-
-        return Array.isArray(subjects) ? subjects : [];
+        try {
+            const subjects = window.FocuslyStorage.get("subjects");
+            return Array.isArray(subjects) ? subjects : [];
+        } catch {
+            return [];
+        }
     }
 
-    function getSubjectName(subjectId) {
-        const subject = getSubjects().find(
-            item => String(item.id) === String(subjectId)
+    function getSubjectName(id) {
+        const subject = getSubjects().find(item =>
+            String(item.id) === String(id)
         );
 
-        return subject ? subject.name : "General";
+        return subject?.name || "General";
     }
 
-    function getSubjectOptions(selected = "") {
+    function subjectOptions(selected = "") {
         return getSubjects().map(subject => `
-            <option
-                value="${escapeHTML(subject.id)}"
-                ${String(subject.id) === String(selected) ? "selected" : ""}
-            >
+            <option value="${escapeHTML(subject.id)}"
+                ${String(subject.id) === String(selected) ? "selected" : ""}>
                 ${escapeHTML(subject.name)}
             </option>
         `).join("");
     }
 
-    /* -----------------------------------------------------
-       CARD HELPERS
-    ----------------------------------------------------- */
+    /* REVIEW HELPERS */
+
+    function isDue(card) {
+        if (!card.nextReview) return true;
+
+        const due = new Date(card.nextReview);
+
+        if (Number.isNaN(due.getTime())) return true;
+
+        due.setHours(0, 0, 0, 0);
+        return due <= today();
+    }
 
     function getDueCards() {
-        const current = today();
-
-        return state.cards.filter(card => {
-            if (!card.nextReview) return true;
-
-            const due = new Date(card.nextReview);
-            due.setHours(0, 0, 0, 0);
-
-            return due <= current;
-        });
+        return state.cards.filter(isDue);
     }
 
     function getNewCards() {
-        return state.cards.filter(card =>
-            !card.lastReviewed
-        );
+        return state.cards.filter(card => !card.lastReviewed);
     }
 
     function getReviewedCards() {
-        return state.cards.filter(card =>
-            Boolean(card.lastReviewed)
-        );
+        return state.cards.filter(card => Boolean(card.lastReviewed));
     }
 
     function getFilteredCards() {
         let cards = [...state.cards];
 
         if (state.mode === "due") {
-            const dueIds = new Set(
-                getDueCards().map(card => card.id)
-            );
-
-            cards = cards.filter(card =>
-                dueIds.has(card.id)
-            );
+            cards = cards.filter(isDue);
+        } else if (state.mode === "new") {
+            cards = cards.filter(card => !card.lastReviewed);
+        } else if (state.mode === "reviewed") {
+            cards = cards.filter(card => Boolean(card.lastReviewed));
         }
 
-        if (state.mode === "new") {
+        if (state.subject !== "all") {
             cards = cards.filter(card =>
-                !card.lastReviewed
-            );
-        }
-
-        if (state.mode === "reviewed") {
-            cards = cards.filter(card =>
-                Boolean(card.lastReviewed)
-            );
-        }
-
-        if (state.selectedSubject !== "all") {
-            cards = cards.filter(card =>
-                String(card.subjectId || "") ===
-                String(state.selectedSubject)
+                String(card.subjectId || "") === String(state.subject)
             );
         }
 
@@ -205,24 +195,27 @@
             const query = state.search.toLowerCase();
 
             cards = cards.filter(card =>
-                `${card.front} ${card.back} ${card.category || ""}`
-                    .toLowerCase()
-                    .includes(query)
+                [
+                    card.front,
+                    card.back,
+                    card.category,
+                    getSubjectName(card.subjectId)
+                ].join(" ").toLowerCase().includes(query)
             );
         }
 
-        return cards;
+        return cards.sort((a, b) =>
+            String(b.createdAt || "").localeCompare(
+                String(a.createdAt || "")
+            )
+        );
     }
-
-    /* -----------------------------------------------------
-       STATISTICS
-    ----------------------------------------------------- */
 
     function getStats() {
         return {
             total: state.cards.length,
             due: getDueCards().length,
-            new: getNewCards().length,
+            fresh: getNewCards().length,
             reviewed: getReviewedCards().length,
             subjects: new Set(
                 state.cards.map(card => card.subjectId || "general")
@@ -230,13 +223,10 @@
         };
     }
 
-    /* -----------------------------------------------------
-       INTERFACE
-    ----------------------------------------------------- */
+    /* INTERFACE */
 
     function createInterface() {
         const page = $("#page-flashcards");
-
         if (!page) return false;
 
         let container = $("#flashcards-container", page);
@@ -248,753 +238,632 @@
         }
 
         container.innerHTML = `
-            <div class="fc-app">
-
-                <style>
-                    .fc-app {
-                        --fc-primary: #5146E5;
-                        --fc-secondary: #27B7A5;
-                        --fc-bg: var(--bg-primary, #F5F6FA);
-                        --fc-card: var(--bg-card, #FFFFFF);
-                        --fc-text: var(--text-primary, #20243A);
-                        --fc-muted: var(--text-muted, #777E91);
-                        color: var(--fc-text);
-                        padding: 8px 0 35px;
-                    }
-
-                    .fc-app * {
-                        box-sizing: border-box;
-                    }
-
-                    .fc-header {
-                        display: flex;
-                        justify-content: space-between;
-                        align-items: center;
-                        flex-wrap: wrap;
-                        gap: 15px;
-                        margin-bottom: 22px;
-                    }
-
-                    .fc-title h2 {
-                        margin: 0 0 6px;
-                        font-size: 25px;
-                        font-weight: 800;
-                    }
-
-                    .fc-title p {
-                        margin: 0;
-                        color: var(--fc-muted);
-                        font-size: 13px;
-                    }
-
-                    .fc-btn {
-                        border: 0;
-                        border-radius: 12px;
-                        padding: 11px 16px;
-                        font-size: 13px;
-                        font-weight: 700;
-                        cursor: pointer;
-                        transition: .2s;
-                    }
-
-                    .fc-btn:hover {
-                        transform: translateY(-2px);
-                    }
-
-                    .fc-primary {
-                        background: var(--fc-primary);
-                        color: white;
-                    }
-
-                    .fc-secondary {
-                        background: var(--fc-secondary);
-                        color: white;
-                    }
-
-                    .fc-light {
-                        background: var(--fc-bg);
-                        color: var(--fc-text);
-                    }
-
-                    .fc-stats {
-                        display: grid;
-                        grid-template-columns: repeat(4, 1fr);
-                        gap: 12px;
-                        margin-bottom: 22px;
-                    }
-
-                    .fc-stat {
-                        background: var(--fc-card);
-                        padding: 17px;
-                        border-radius: 16px;
-                        border: 1px solid var(--border-color, #E9EAF0);
-                    }
-
-                    .fc-stat span {
-                        display: block;
-                        color: var(--fc-muted);
-                        font-size: 12px;
-                    }
-
-                    .fc-stat strong {
-                        display: block;
-                        margin-top: 9px;
-                        font-size: 25px;
-                    }
-
-                    .fc-toolbar {
-                        display: flex;
-                        flex-wrap: wrap;
-                        gap: 10px;
-                        margin-bottom: 17px;
-                    }
-
-                    .fc-input,
-                    .fc-select,
-                    .fc-textarea {
-                        width: 100%;
-                        padding: 12px 13px;
-                        border-radius: 11px;
-                        border: 1px solid var(--border-color, #DDD);
-                        background: var(--fc-card);
-                        color: var(--fc-text);
-                        outline: none;
-                        font: inherit;
-                    }
-
-                    .fc-search {
-                        flex: 1;
-                        min-width: 170px;
-                    }
-
-                    .fc-filter {
-                        width: 170px;
-                    }
-
-                    .fc-tabs {
-                        display: flex;
-                        gap: 8px;
-                        overflow-x: auto;
-                        padding-bottom: 12px;
-                        margin-bottom: 15px;
-                    }
-
-                    .fc-tab {
-                        white-space: nowrap;
-                        padding: 9px 14px;
-                        border-radius: 20px;
-                        background: var(--fc-card);
-                        border: 1px solid var(--border-color, #DDD);
-                        color: var(--fc-text);
-                        font-size: 12px;
-                        cursor: pointer;
-                    }
-
-                    .fc-tab.active {
-                        background: var(--fc-primary);
-                        color: white;
-                        border-color: var(--fc-primary);
-                    }
-
-                    .fc-grid {
-                        display: grid;
-                        grid-template-columns: repeat(2, minmax(0, 1fr));
-                        gap: 14px;
-                    }
-
-                    .fc-card {
-                        background: var(--fc-card);
-                        border: 1px solid var(--border-color, #E9EAF0);
-                        border-radius: 17px;
-                        padding: 17px;
-                        min-width: 0;
-                        transition: .2s;
-                    }
-
-                    .fc-card:hover {
-                        transform: translateY(-3px);
-                        box-shadow: 0 8px 25px rgba(0,0,0,.06);
-                    }
-
-                    .fc-card-top {
-                        display: flex;
-                        justify-content: space-between;
-                        gap: 8px;
-                        margin-bottom: 13px;
-                    }
-
-                    .fc-tag {
-                        display: inline-block;
-                        background: rgba(81,70,229,.10);
-                        color: var(--fc-primary);
-                        border-radius: 20px;
-                        padding: 5px 9px;
-                        font-size: 10px;
-                        font-weight: 700;
-                    }
-
-                    .fc-card h3 {
-                        font-size: 16px;
-                        line-height: 1.5;
-                        margin: 0 0 9px;
-                    }
-
-                    .fc-answer {
-                        font-size: 13px;
-                        color: var(--fc-muted);
-                        line-height: 1.7;
-                        white-space: pre-wrap;
-                        overflow-wrap: anywhere;
-                    }
-
-                    .fc-card-footer {
-                        display: flex;
-                        justify-content: space-between;
-                        align-items: center;
-                        gap: 8px;
-                        flex-wrap: wrap;
-                        margin-top: 17px;
-                        padding-top: 12px;
-                        border-top: 1px solid var(--border-color, #EEE);
-                    }
-
-                    .fc-card-actions {
-                        display: flex;
-                        gap: 7px;
-                    }
-
-                    .fc-small-btn {
-                        border: 0;
-                        border-radius: 8px;
-                        padding: 7px 10px;
-                        font-size: 11px;
-                        cursor: pointer;
-                        background: var(--fc-bg);
-                        color: var(--fc-text);
-                    }
-
-                    .fc-study-panel {
-                        background: var(--fc-card);
-                        border: 1px solid var(--border-color, #DDD);
-                        border-radius: 20px;
-                        padding: 22px;
-                        margin-bottom: 22px;
-                    }
-
-                    .fc-study-top {
-                        display: flex;
-                        justify-content: space-between;
-                        flex-wrap: wrap;
-                        gap: 10px;
-                        margin-bottom: 18px;
-                    }
-
-                    .fc-progress {
-                        height: 7px;
-                        background: var(--fc-bg);
-                        border-radius: 20px;
-                        overflow: hidden;
-                        margin-bottom: 22px;
-                    }
-
-                    .fc-progress div {
-                        height: 100%;
-                        background: var(--fc-secondary);
-                        transition: width .3s;
-                    }
-
-                    .fc-flip-card {
-                        min-height: 230px;
-                        perspective: 1000px;
-                        cursor: pointer;
-                    }
-
-                    .fc-flip-inner {
-                        position: relative;
-                        min-height: 230px;
-                        transform-style: preserve-3d;
-                        transition: transform .55s;
-                    }
-
-                    .fc-flip-card.flipped .fc-flip-inner {
-                        transform: rotateY(180deg);
-                    }
-
-                    .fc-face {
-                        position: absolute;
-                        inset: 0;
-                        min-height: 230px;
-                        padding: 25px;
-                        border-radius: 18px;
-                        display: flex;
-                        flex-direction: column;
-                        justify-content: center;
-                        align-items: center;
-                        text-align: center;
-                        backface-visibility: hidden;
-                        background: linear-gradient(135deg, #5146E5, #766CF4);
-                        color: white;
-                    }
-
-                    .fc-face small {
-                        opacity: .75;
-                        font-size: 11px;
-                        margin-bottom: 14px;
-                    }
-
-                    .fc-face h3 {
-                        font-size: 21px;
-                        line-height: 1.5;
-                        overflow-wrap: anywhere;
-                    }
-
-                    .fc-face-back {
-                        transform: rotateY(180deg);
-                        background: linear-gradient(135deg, #159C91, #27B7A5);
-                    }
-
-                    .fc-study-controls {
-                        display: flex;
-                        justify-content: center;
-                        flex-wrap: wrap;
-                        gap: 9px;
-                        margin-top: 20px;
-                    }
-
-                    .fc-rating {
-                        display: flex;
-                        justify-content: center;
-                        flex-wrap: wrap;
-                        gap: 8px;
-                        margin-top: 15px;
-                    }
-
-                    .fc-rating button {
-                        border: 0;
-                        border-radius: 10px;
-                        padding: 10px 13px;
-                        cursor: pointer;
-                        font-weight: 700;
-                        font-size: 12px;
-                    }
-
-                    .fc-empty {
-                        text-align: center;
-                        padding: 45px 15px;
-                        background: var(--fc-card);
-                        border-radius: 18px;
-                        border: 1px dashed var(--border-color, #DDD);
-                    }
-
-                    .fc-empty h3 {
-                        margin: 12px 0 7px;
-                    }
-
-                    .fc-empty p {
-                        color: var(--fc-muted);
-                        font-size: 13px;
-                    }
-
-                    .fc-modal {
-                        position: fixed;
-                        inset: 0;
-                        background: rgba(0,0,0,.55);
-                        z-index: 9999;
-                        display: none;
-                        align-items: center;
-                        justify-content: center;
-                        padding: 15px;
-                    }
-
-                    .fc-modal.open {
-                        display: flex;
-                    }
-
-                    .fc-modal-box {
-                        width: min(100%, 480px);
-                        max-height: 90vh;
-                        overflow-y: auto;
-                        background: var(--fc-card);
-                        color: var(--fc-text);
-                        border-radius: 18px;
-                        padding: 22px;
-                    }
-
-                    .fc-modal-box h3 {
-                        margin-top: 0;
-                    }
-
-                    .fc-form-group {
-                        margin-bottom: 14px;
-                    }
-
-                    .fc-form-group label {
-                        display: block;
-                        font-size: 12px;
-                        font-weight: 700;
-                        margin-bottom: 7px;
-                    }
-
-                    .fc-textarea {
-                        min-height: 100px;
-                        resize: vertical;
-                    }
-
-                    .fc-modal-actions {
-                        display: flex;
-                        justify-content: flex-end;
-                        gap: 9px;
-                        margin-top: 18px;
-                    }
-
-                    @media(max-width:700px) {
-                        .fc-stats {
-                            grid-template-columns: repeat(2, 1fr);
-                        }
-
-                        .fc-grid {
-                            grid-template-columns: 1fr;
-                        }
-
-                        .fc-filter {
-                            width: 100%;
-                        }
-
-                        .fc-search {
-                            flex-basis: 100%;
-                        }
-
-                        .fc-title h2 {
-                            font-size: 22px;
-                        }
-
-                        .fc-face h3 {
-                            font-size: 18px;
-                        }
-                    }
-
-                    @media(prefers-reduced-motion: reduce) {
-                        .fc-app *,
-                        .fc-app *::before,
-                        .fc-app *::after {
-                            animation-duration: .01ms !important;
-                            transition-duration: .01ms !important;
-                        }
-                    }
-                </style>
-
-                <div class="fc-header">
-                    <div class="fc-title">
-                        <h2>🧠 Flashcards</h2>
-                        <p>Learn smarter, remember longer.</p>
+            <section class="focusly-fc">
+
+                <header class="ffc-header">
+                    <div>
+                        <span class="ffc-eyebrow">SMART LEARNING</span>
+                        <h2>Flashcards Center</h2>
+                        <p>Learn actively. Review regularly. Remember longer.</p>
                     </div>
 
-                    <button class="fc-btn fc-primary"
-                        data-action="add">
-                        + Create Flashcard
+                    <button class="ffc-primary" data-action="add">
+                        ＋ Create Flashcard
                     </button>
+                </header>
+
+                <div class="ffc-stats">
+                    <article class="ffc-stat">
+                        <span class="ffc-stat-icon">🗂️</span>
+                        <strong id="ffc-total">0</strong>
+                        <small>Total Cards</small>
+                    </article>
+
+                    <article class="ffc-stat">
+                        <span class="ffc-stat-icon">⏰</span>
+                        <strong id="ffc-due">0</strong>
+                        <small>Due Today</small>
+                    </article>
+
+                    <article class="ffc-stat">
+                        <span class="ffc-stat-icon">✨</span>
+                        <strong id="ffc-new">0</strong>
+                        <small>New Cards</small>
+                    </article>
+
+                    <article class="ffc-stat">
+                        <span class="ffc-stat-icon">🎯</span>
+                        <strong id="ffc-reviewed">0</strong>
+                        <small>Reviewed</small>
+                    </article>
                 </div>
 
-                <div class="fc-stats">
-                    <div class="fc-stat">
-                        <span>Total Cards</span>
-                        <strong id="fc-total">0</strong>
-                    </div>
-
-                    <div class="fc-stat">
-                        <span>Due Today</span>
-                        <strong id="fc-due">0</strong>
-                    </div>
-
-                    <div class="fc-stat">
-                        <span>New Cards</span>
-                        <strong id="fc-new">0</strong>
-                    </div>
-
-                    <div class="fc-stat">
-                        <span>Reviewed</span>
-                        <strong id="fc-reviewed">0</strong>
-                    </div>
-                </div>
-
-                <div class="fc-study-panel">
-
-                    <div class="fc-study-top">
+                <section class="ffc-study-panel">
+                    <div class="ffc-section-heading">
                         <div>
-                            <strong>Study Session</strong>
-                            <p style="font-size:12px;color:var(--fc-muted);margin:5px 0 0">
-                                Practice your knowledge.
-                            </p>
+                            <span class="ffc-eyebrow">DAILY PRACTICE</span>
+                            <h3>Study Session</h3>
+                            <p>Test your memory with active recall.</p>
                         </div>
 
-                        <button class="fc-btn fc-secondary"
+                        <button class="ffc-primary"
                             data-action="start-study">
                             ▶ Start Studying
                         </button>
                     </div>
 
-                    <div id="fc-study-area">
-                        <div class="fc-empty">
-                            <div style="font-size:35px">📚</div>
-                            <h3>Ready to Learn?</h3>
-                            <p>Start a study session to review your flashcards.</p>
+                    <div id="ffc-study-area">
+                        <div class="ffc-empty">
+                            <div class="ffc-empty-icon">📚</div>
+                            <h3>Ready to learn?</h3>
+                            <p>Start a session to practice your flashcards.</p>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="ffc-library">
+                    <div class="ffc-section-heading">
+                        <div>
+                            <span class="ffc-eyebrow">YOUR COLLECTION</span>
+                            <h3>My Flashcards</h3>
+                            <p>Create and organize your study material.</p>
                         </div>
                     </div>
 
-                </div>
+                    <div class="ffc-toolbar">
+                        <input id="ffc-search"
+                            type="search"
+                            placeholder="Search questions, answers or topics..."
+                            aria-label="Search flashcards">
 
-                <div class="fc-header">
-                    <div class="fc-title">
-                        <h2 style="font-size:19px">My Flashcards</h2>
-                        <p>Manage your learning collection.</p>
+                        <select id="ffc-subject-filter"
+                            aria-label="Filter by subject">
+                            <option value="all">All Subjects</option>
+                            ${subjectOptions()}
+                        </select>
                     </div>
-                </div>
 
-                <div class="fc-toolbar">
-                    <input
-                        class="fc-input fc-search"
-                        id="fc-search"
-                        placeholder="Search your flashcards..."
-                    >
+                    <div class="ffc-tabs">
+                        <button class="ffc-tab active" data-mode="all">
+                            All Cards
+                        </button>
+                        <button class="ffc-tab" data-mode="due">
+                            Due Today
+                        </button>
+                        <button class="ffc-tab" data-mode="new">
+                            New Cards
+                        </button>
+                        <button class="ffc-tab" data-mode="reviewed">
+                            Reviewed
+                        </button>
+                    </div>
 
-                    <select class="fc-select fc-filter"
-                        id="fc-subject-filter">
+                    <div id="ffc-card-list" class="ffc-grid"></div>
+                </section>
 
-                        <option value="all">All Subjects</option>
-                        ${getSubjectOptions()}
-                    </select>
-                </div>
+                <div class="ffc-modal" id="ffc-modal" hidden>
+                    <div class="ffc-backdrop" data-action="close-modal"></div>
 
-                <div class="fc-tabs">
-                    <button class="fc-tab active"
-                        data-mode="all">All Cards</button>
+                    <div class="ffc-modal-box"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="ffc-modal-title">
 
-                    <button class="fc-tab"
-                        data-mode="due">Due Today</button>
+                        <div class="ffc-modal-heading">
+                            <div>
+                                <span class="ffc-eyebrow">CARD DETAILS</span>
+                                <h3 id="ffc-modal-title">Create Flashcard</h3>
+                            </div>
+                            <button type="button"
+                                class="ffc-close"
+                                data-action="close-modal"
+                                aria-label="Close">×</button>
+                        </div>
 
-                    <button class="fc-tab"
-                        data-mode="new">New Cards</button>
-
-                    <button class="fc-tab"
-                        data-mode="reviewed">Reviewed</button>
-                </div>
-
-                <div id="fc-card-list" class="fc-grid"></div>
-
-                <div class="fc-modal" id="fc-modal">
-                    <div class="fc-modal-box">
-                        <h3 id="fc-modal-title">Create Flashcard</h3>
-
-                        <form id="fc-form">
-
-                            <div class="fc-form-group">
-                                <label for="fc-front">Question / Front</label>
-                                <textarea
-                                    class="fc-textarea"
-                                    id="fc-front"
-                                    required
+                        <form id="ffc-form">
+                            <label>
+                                Question / Front *
+                                <textarea id="ffc-front"
                                     maxlength="2000"
-                                    placeholder="Write your question..."
-                                ></textarea>
-                            </div>
-
-                            <div class="fc-form-group">
-                                <label for="fc-back">Answer / Back</label>
-                                <textarea
-                                    class="fc-textarea"
-                                    id="fc-back"
                                     required
+                                    placeholder="Write your question..."></textarea>
+                            </label>
+
+                            <label>
+                                Answer / Back *
+                                <textarea id="ffc-back"
                                     maxlength="4000"
-                                    placeholder="Write the answer..."
-                                ></textarea>
-                            </div>
+                                    required
+                                    placeholder="Write the answer..."></textarea>
+                            </label>
 
-                            <div class="fc-form-group">
-                                <label for="fc-subject">Subject</label>
-
-                                <select class="fc-select"
-                                    id="fc-subject">
-
+                            <label>
+                                Subject
+                                <select id="ffc-subject">
                                     <option value="">General</option>
-                                    ${getSubjectOptions()}
+                                    ${subjectOptions()}
                                 </select>
-                            </div>
+                            </label>
 
-                            <div class="fc-form-group">
-                                <label for="fc-category">Category / Topic</label>
-
-                                <input
-                                    class="fc-input"
-                                    id="fc-category"
+                            <label>
+                                Category / Topic
+                                <input id="ffc-category"
                                     maxlength="100"
-                                    placeholder="e.g. Biology"
-                                >
-                            </div>
+                                    placeholder="e.g. Biology, Algebra, History">
+                            </label>
 
-                            <div class="fc-modal-actions">
+                            <div class="ffc-modal-actions">
                                 <button type="button"
-                                    class="fc-btn fc-light"
+                                    class="ffc-secondary"
                                     data-action="close-modal">
                                     Cancel
                                 </button>
 
-                                <button type="submit"
-                                    class="fc-btn fc-primary">
+                                <button type="submit" class="ffc-primary">
                                     Save Flashcard
                                 </button>
                             </div>
-
                         </form>
                     </div>
                 </div>
 
-            </div>
+            </section>
         `;
 
+        injectStyles();
         return true;
     }
 
-    /* -----------------------------------------------------
-       RENDER STATISTICS
-    ----------------------------------------------------- */
+    /* STYLES */
+
+    function injectStyles() {
+        if ($("#focusly-flashcards-styles")) return;
+
+        const style = document.createElement("style");
+        style.id = "focusly-flashcards-styles";
+
+        style.textContent = `
+            .focusly-fc {
+                --ffc-primary:#5146e5;
+                --ffc-accent:#27b7a5;
+                --ffc-muted:var(--text-muted,#81899c);
+                --ffc-border:var(--border-color,#e8e9f1);
+                --ffc-card:var(--bg-card,var(--surface,#fff));
+                --ffc-bg:var(--bg-secondary,#f5f6fa);
+                color:var(--text-primary,#20243a);
+                padding:8px 0 35px;
+            }
+
+            .focusly-fc * { box-sizing:border-box; }
+
+            .ffc-header,.ffc-section-heading {
+                display:flex;align-items:center;
+                justify-content:space-between;gap:16px;
+            }
+
+            .ffc-header { margin-bottom:22px; }
+
+            .ffc-eyebrow {
+                display:block;color:var(--ffc-primary);
+                font-size:10px;font-weight:850;
+                letter-spacing:1.3px;margin-bottom:7px;
+            }
+
+            .ffc-header h2 {
+                margin:0 0 7px;font-size:clamp(23px,3vw,30px);
+                font-weight:850;letter-spacing:-.6px;
+            }
+
+            .ffc-header p,.ffc-section-heading p {
+                margin:0;color:var(--ffc-muted);
+                font-size:12px;line-height:1.6;
+            }
+
+            .ffc-primary,.ffc-secondary {
+                display:inline-flex;align-items:center;
+                justify-content:center;gap:7px;
+                min-height:41px;padding:10px 16px;
+                border:0;border-radius:11px;
+                font:inherit;font-size:12px;font-weight:750;
+                cursor:pointer;transition:transform .2s,box-shadow .2s;
+            }
+
+            .ffc-primary {
+                color:white;
+                background:linear-gradient(135deg,#6659ed,#5146d5);
+                box-shadow:0 5px 14px rgba(81,70,229,.16);
+            }
+
+            .ffc-primary:hover {
+                transform:translateY(-2px);
+                box-shadow:0 8px 20px rgba(81,70,229,.23);
+            }
+
+            .ffc-secondary {
+                color:inherit;background:var(--ffc-bg);
+            }
+
+            .ffc-stats {
+                display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+                gap:12px;margin-bottom:18px;
+            }
+
+            .ffc-stat {
+                display:grid;grid-template-columns:auto 1fr;
+                align-items:center;column-gap:12px;
+                padding:16px;border:1px solid var(--ffc-border);
+                border-radius:15px;background:var(--ffc-card);
+            }
+
+            .ffc-stat-icon {
+                grid-row:span 2;display:grid;place-items:center;
+                width:42px;height:42px;border-radius:12px;
+                background:rgba(101,88,223,.09);font-size:20px;
+            }
+
+            .ffc-stat strong { font-size:22px;font-weight:850; }
+            .ffc-stat small { color:var(--ffc-muted);font-size:10px; }
+
+            .ffc-study-panel,.ffc-library {
+                padding:19px;border:1px solid var(--ffc-border);
+                border-radius:16px;background:var(--ffc-card);
+                margin-bottom:18px;
+            }
+
+            .ffc-section-heading { margin-bottom:17px; }
+            .ffc-section-heading h3 { margin:0 0 5px;font-size:18px;font-weight:800; }
+
+            .ffc-toolbar {
+                display:grid;grid-template-columns:minmax(0,1fr) 190px;
+                gap:10px;margin:17px 0;
+            }
+
+            .ffc-toolbar input,.ffc-toolbar select,
+            .ffc-modal input,.ffc-modal select,.ffc-modal textarea {
+                width:100%;min-width:0;padding:12px 13px;
+                border:1px solid var(--ffc-border);border-radius:10px;
+                background:var(--ffc-card);color:inherit;
+                font:inherit;font-size:12px;
+            }
+
+            .ffc-tabs {
+                display:flex;gap:8px;overflow-x:auto;
+                padding-bottom:13px;margin-bottom:13px;
+            }
+
+            .ffc-tab {
+                flex:0 0 auto;padding:9px 14px;
+                border:1px solid var(--ffc-border);
+                border-radius:22px;background:var(--ffc-card);
+                color:inherit;font-size:11px;font-weight:700;cursor:pointer;
+            }
+
+            .ffc-tab.active {
+                background:var(--ffc-primary);
+                border-color:var(--ffc-primary);color:#fff;
+            }
+
+            .ffc-grid {
+                display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+                gap:13px;
+            }
+
+            .ffc-card {
+                min-width:0;padding:16px;border:1px solid var(--ffc-border);
+                border-radius:14px;background:var(--ffc-card);
+                transition:transform .2s,box-shadow .2s;
+            }
+
+            .ffc-card:hover {
+                transform:translateY(-2px);
+                box-shadow:0 8px 23px rgba(30,35,70,.06);
+            }
+
+            .ffc-card-top,.ffc-card-footer {
+                display:flex;align-items:center;
+                justify-content:space-between;gap:9px;
+            }
+
+            .ffc-tag {
+                padding:5px 9px;border-radius:20px;
+                background:rgba(101,88,223,.09);
+                color:var(--ffc-primary);font-size:10px;font-weight:750;
+            }
+
+            .ffc-card h4 {
+                margin:13px 0 8px;font-size:14px;
+                line-height:1.55;overflow-wrap:anywhere;
+            }
+
+            .ffc-answer {
+                color:var(--ffc-muted);font-size:12px;
+                line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere;
+            }
+
+            .ffc-card-footer {
+                flex-wrap:wrap;margin-top:14px;padding-top:12px;
+                border-top:1px solid var(--ffc-border);
+            }
+
+            .ffc-card-meta { color:var(--ffc-muted);font-size:10px;line-height:1.6; }
+
+            .ffc-card-actions { display:flex;flex-wrap:wrap;gap:5px; }
+
+            .ffc-card-actions button {
+                padding:7px 9px;border:0;border-radius:7px;
+                background:var(--ffc-bg);color:inherit;
+                font-size:10px;font-weight:700;cursor:pointer;
+            }
+
+            .ffc-card-actions button[data-action="delete"] { color:#dc5969; }
+
+            .ffc-empty {
+                padding:35px 14px;text-align:center;
+                border:1px dashed var(--ffc-border);border-radius:13px;
+            }
+
+            .ffc-empty-icon { font-size:34px; }
+            .ffc-empty h3 { margin:10px 0 6px;font-size:16px; }
+            .ffc-empty p { margin:0;color:var(--ffc-muted);font-size:12px;line-height:1.6; }
+
+            .ffc-study-card { max-width:680px;margin:0 auto; }
+            .ffc-study-top {
+                display:flex;align-items:center;
+                justify-content:space-between;gap:10px;margin-bottom:12px;
+                color:var(--ffc-muted);font-size:11px;
+            }
+
+            .ffc-progress {
+                height:6px;margin-bottom:18px;
+                overflow:hidden;border-radius:20px;background:var(--ffc-bg);
+            }
+
+            .ffc-progress div {
+                height:100%;border-radius:20px;
+                background:var(--ffc-accent);transition:width .25s;
+            }
+
+            .ffc-flip-card {
+                min-height:220px;perspective:1000px;cursor:pointer;
+            }
+
+            .ffc-flip-inner {
+                position:relative;min-height:220px;
+                transform-style:preserve-3d;transition:transform .5s;
+            }
+
+            .ffc-flip-card.flipped .ffc-flip-inner {
+                transform:rotateY(180deg);
+            }
+
+            .ffc-face {
+                position:absolute;inset:0;min-height:220px;
+                display:flex;flex-direction:column;
+                align-items:center;justify-content:center;
+                padding:25px;border-radius:16px;
+                text-align:center;color:white;
+                background:linear-gradient(135deg,#5146e5,#786cf3);
+                backface-visibility:hidden;
+            }
+
+            .ffc-face-back {
+                transform:rotateY(180deg);
+                background:linear-gradient(135deg,#159c91,#27b7a5);
+            }
+
+            .ffc-face small { opacity:.78;font-size:10px;letter-spacing:1px; }
+            .ffc-face h3 {
+                font-size:clamp(17px,3vw,22px);
+                line-height:1.55;overflow-wrap:anywhere;
+            }
+
+            .ffc-study-controls,.ffc-rating {
+                display:flex;justify-content:center;
+                flex-wrap:wrap;gap:8px;margin-top:15px;
+            }
+
+            .ffc-rating button {
+                padding:10px 13px;border:0;border-radius:9px;
+                font-size:11px;font-weight:750;cursor:pointer;
+            }
+
+            .ffc-modal[hidden] { display:none!important; }
+
+            .ffc-modal {
+                position:fixed;inset:0;z-index:9999;
+                display:grid;place-items:center;padding:15px;
+            }
+
+            .ffc-backdrop {
+                position:absolute;inset:0;
+                background:rgba(15,20,38,.58);backdrop-filter:blur(4px);
+            }
+
+            .ffc-modal-box {
+                position:relative;width:min(100%,490px);
+                max-height:90vh;overflow-y:auto;padding:22px;
+                border:1px solid var(--ffc-border);border-radius:17px;
+                background:var(--ffc-card);color:inherit;
+                box-shadow:0 20px 60px rgba(0,0,0,.2);
+            }
+
+            .ffc-modal-heading {
+                display:flex;align-items:flex-start;
+                justify-content:space-between;gap:12px;margin-bottom:19px;
+            }
+
+            .ffc-modal-heading h3 { margin:0;font-size:19px; }
+            .ffc-close {
+                width:34px;height:34px;border:0;border-radius:9px;
+                background:var(--ffc-bg);color:inherit;font-size:22px;cursor:pointer;
+            }
+
+            .ffc-modal form { display:grid;gap:13px; }
+            .ffc-modal label { display:grid;gap:7px;font-size:11px;font-weight:750; }
+            .ffc-modal textarea { min-height:95px;resize:vertical; }
+            .ffc-modal-actions { display:flex;justify-content:flex-end;gap:8px;margin-top:7px; }
+
+            .focusly-fc button:focus-visible,
+            .focusly-fc input:focus-visible,
+            .focusly-fc select:focus-visible,
+            .focusly-fc textarea:focus-visible {
+                outline:2px solid var(--ffc-primary);outline-offset:3px;
+            }
+
+            @media(max-width:760px) {
+                .ffc-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
+                .ffc-grid { grid-template-columns:1fr; }
+            }
+
+            @media(max-width:520px) {
+                .ffc-header,.ffc-section-heading {
+                    align-items:flex-start;flex-direction:column;
+                }
+                .ffc-toolbar { grid-template-columns:1fr; }
+                .ffc-study-panel,.ffc-library { padding:14px; }
+                .ffc-stat { padding:11px;column-gap:8px; }
+                .ffc-stat-icon { width:34px;height:34px;font-size:17px; }
+                .ffc-stat strong { font-size:19px; }
+                .ffc-stat small { font-size:9px; }
+                .ffc-modal-box { padding:16px; }
+            }
+
+            @media(prefers-reduced-motion:reduce) {
+                .focusly-fc *,
+                .focusly-fc *::before,
+                .focusly-fc *::after {
+                    animation-duration:.01ms!important;
+                    transition-duration:.01ms!important;
+                }
+            }
+        `;
+
+        document.head.appendChild(style);
+    }
+
+    /* RENDER */
 
     function renderStats() {
         const stats = getStats();
 
-        $("#fc-total").textContent = stats.total;
-        $("#fc-due").textContent = stats.due;
-        $("#fc-new").textContent = stats.new;
-        $("#fc-reviewed").textContent = stats.reviewed;
+        $("#ffc-total").textContent = stats.total;
+        $("#ffc-due").textContent = stats.due;
+        $("#ffc-new").textContent = stats.fresh;
+        $("#ffc-reviewed").textContent = stats.reviewed;
     }
 
-    /* -----------------------------------------------------
-       RENDER CARD LIST
-    ----------------------------------------------------- */
-
     function renderCards() {
-        const container = $("#fc-card-list");
-
+        const container = $("#ffc-card-list");
         if (!container) return;
 
         const cards = getFilteredCards();
 
         if (!cards.length) {
             container.innerHTML = `
-                <div class="fc-empty"
-                    style="grid-column:1/-1">
-
-                    <div style="font-size:35px">🗂️</div>
-
-                    <h3>No Flashcards Found</h3>
-
-                    <p>
-                        Create a flashcard or change your search filters.
-                    </p>
-
-                    <button class="fc-btn fc-primary"
-                        data-action="add">
-                        Create Your First Card
+                <div class="ffc-empty" style="grid-column:1/-1">
+                    <div class="ffc-empty-icon">🗂️</div>
+                    <h3>No flashcards found</h3>
+                    <p>Create a card or adjust your search and filters.</p>
+                    <button class="ffc-primary" data-action="add">
+                        Create Flashcard
                     </button>
                 </div>
             `;
-
             return;
         }
 
         container.innerHTML = cards.map(card => `
-            <article class="fc-card">
-
-                <div class="fc-card-top">
-                    <span class="fc-tag">
-                        ${escapeHTML(
-                            card.category || getSubjectName(card.subjectId)
-                        )}
+            <article class="ffc-card">
+                <div class="ffc-card-top">
+                    <span class="ffc-tag">
+                        ${escapeHTML(card.category || getSubjectName(card.subjectId))}
                     </span>
-
-                    <span style="font-size:11px;color:var(--fc-muted)">
+                    <span class="ffc-card-meta">
                         ${card.lastReviewed ? "Reviewed" : "New"}
                     </span>
                 </div>
 
-                <h3>${escapeHTML(card.front)}</h3>
+                <h4>${escapeHTML(card.front)}</h4>
 
-                <div class="fc-answer">
-                    ${escapeHTML(card.back)}
-                </div>
+                <div class="ffc-answer">${escapeHTML(card.back)}</div>
 
-                <div class="fc-card-footer">
-
-                    <span style="font-size:11px;color:var(--fc-muted)">
+                <div class="ffc-card-footer">
+                    <span class="ffc-card-meta">
                         ${escapeHTML(getSubjectName(card.subjectId))}
-                        <br>
-                        Due: ${formatDate(card.nextReview)}
+                        <br>Next review: ${formatDate(card.nextReview)}
                     </span>
 
-                    <div class="fc-card-actions">
-
-                        <button class="fc-small-btn"
-                            data-action="edit"
-                            data-id="${escapeHTML(card.id)}">
-                            Edit
-                        </button>
-
-                        <button class="fc-small-btn"
-                            data-action="study-one"
-                            data-id="${escapeHTML(card.id)}">
-                            Study
-                        </button>
-
-                        <button class="fc-small-btn"
-                            data-action="delete"
-                            data-id="${escapeHTML(card.id)}">
-                            Delete
-                        </button>
-
+                    <div class="ffc-card-actions">
+                        <button data-action="study-one"
+                            data-id="${escapeHTML(card.id)}">Study</button>
+                        <button data-action="edit"
+                            data-id="${escapeHTML(card.id)}">Edit</button>
+                        <button data-action="delete"
+                            data-id="${escapeHTML(card.id)}">Delete</button>
                     </div>
                 </div>
-
             </article>
         `).join("");
     }
 
-    /* -----------------------------------------------------
-       CREATE / EDIT CARD
-    ----------------------------------------------------- */
+    function renderAll() {
+        renderStats();
+        renderCards();
+    }
+
+    /* MODAL */
 
     function openModal(card = null) {
+        const modal = $("#ffc-modal");
+        const form = $("#ffc-form");
+
+        if (!modal || !form) return;
+
+        state.previousFocus = document.activeElement;
         state.editingId = card ? card.id : null;
 
-        $("#fc-modal-title").textContent = card
-            ? "Edit Flashcard"
-            : "Create Flashcard";
+        form.reset();
 
-        $("#fc-front").value = card ? card.front : "";
-        $("#fc-back").value = card ? card.back : "";
-        $("#fc-subject").value = card
-            ? card.subjectId || ""
-            : "";
+        $("#ffc-modal-title").textContent =
+            card ? "Edit Flashcard" : "Create Flashcard";
 
-        $("#fc-category").value = card
-            ? card.category || ""
-            : "";
+        $("#ffc-front").value = card?.front || "";
+        $("#ffc-back").value = card?.back || "";
+        $("#ffc-subject").value = card?.subjectId || "";
+        $("#ffc-category").value = card?.category || "";
 
-        $("#fc-modal").classList.add("open");
+        modal.hidden = false;
+        document.body.style.overflow = "hidden";
+
+        setTimeout(() => $("#ffc-front")?.focus(), 40);
     }
 
     function closeModal() {
-        $("#fc-modal").classList.remove("open");
-        $("#fc-form").reset();
+        const modal = $("#ffc-modal");
+        if (!modal || modal.hidden) return;
+
+        modal.hidden = true;
+        document.body.style.overflow = "";
+
+        if (
+            state.previousFocus &&
+            document.contains(state.previousFocus)
+        ) {
+            state.previousFocus.focus();
+        }
+
+        state.previousFocus = null;
         state.editingId = null;
     }
 
     function saveCard(event) {
         event.preventDefault();
 
-        const front = $("#fc-front").value.trim();
-        const back = $("#fc-back").value.trim();
+        const front = $("#ffc-front").value.trim();
+        const back = $("#ffc-back").value.trim();
 
         if (!front || !back) {
-            notify("Please fill in both question and answer.", "error");
+            notify("Please enter both a question and an answer.", "error");
             return;
         }
 
@@ -1003,36 +872,21 @@
         );
 
         const card = {
-            id: existing ? existing.id : uid(),
+            id: existing?.id || uid(),
             front,
             back,
-            subjectId: $("#fc-subject").value,
-            category: $("#fc-category").value.trim(),
-
-            createdAt: existing
-                ? existing.createdAt
-                : new Date().toISOString(),
-
-            lastReviewed: existing
-                ? existing.lastReviewed || null
-                : null,
-
-            nextReview: existing
-                ? existing.nextReview || null
-                : null,
-
-            reviewCount: existing
-                ? Number(existing.reviewCount || 0)
-                : 0,
-
-            interval: existing
-                ? Number(existing.interval || 0)
-                : 0,
-
-            ease: existing
-                ? Number(existing.ease || 2.5)
-                : 2.5
+            subjectId: $("#ffc-subject").value,
+            category: $("#ffc-category").value.trim(),
+            createdAt: existing?.createdAt || new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+            lastReviewed: existing?.lastReviewed || null,
+            nextReview: existing?.nextReview || null,
+            reviewCount: Number(existing?.reviewCount || 0),
+            interval: Number(existing?.interval || 0),
+            ease: Number(existing?.ease || 2.5)
         };
+
+        const previous = [...state.cards];
 
         if (existing) {
             state.cards = state.cards.map(item =>
@@ -1042,228 +896,189 @@
             state.cards.unshift(card);
         }
 
-        if (!saveCards()) return;
+        if (!saveCards()) {
+            state.cards = previous;
+            return;
+        }
 
         closeModal();
         renderAll();
 
-        notify(
-            existing
-                ? "Flashcard updated successfully."
-                : "Flashcard created successfully."
+        notify(existing
+            ? "Flashcard updated successfully."
+            : "Flashcard created successfully."
         );
     }
 
-    /* -----------------------------------------------------
-       DELETE CARD
-    ----------------------------------------------------- */
-
     function deleteCard(id) {
-        const card = state.cards.find(item =>
-            item.id === id
-        );
-
+        const card = state.cards.find(item => item.id === id);
         if (!card) return;
 
-        const confirmed = window.confirm(
-            "Are you sure you want to delete this flashcard?"
-        );
+        if (!window.confirm("Delete this flashcard permanently?")) return;
 
-        if (!confirmed) return;
+        const previous = [...state.cards];
 
-        state.cards = state.cards.filter(item =>
-            item.id !== id
-        );
+        state.cards = state.cards.filter(item => item.id !== id);
 
-        saveCards();
+        if (!saveCards()) {
+            state.cards = previous;
+            return;
+        }
+
+        state.studyCards = state.studyCards.filter(item => item.id !== id);
 
         renderAll();
+        renderStudy();
 
         notify("Flashcard deleted.");
     }
 
-    /* -----------------------------------------------------
-       STUDY SESSION
-    ----------------------------------------------------- */
+    /* STUDY SESSION */
 
     function startStudy(cards = null) {
         const selected = cards || getDueCards();
 
         if (!selected.length) {
-            notify("No cards available for this study session.", "info");
+            notify("No cards are due for review right now.", "info");
             return;
         }
 
         state.studyCards = selected.map(card => ({ ...card }));
-        state.currentCard = 0;
+        state.currentIndex = 0;
         state.isFlipped = false;
 
         renderStudy();
+
+        $("#ffc-study-area")?.scrollIntoView({
+            behavior: "smooth",
+            block: "center"
+        });
     }
 
     function renderStudy() {
-        const container = $("#fc-study-area");
-
+        const container = $("#ffc-study-area");
         if (!container) return;
 
         if (!state.studyCards.length) {
             container.innerHTML = `
-                <div class="fc-empty">
-                    <div style="font-size:35px">🎉</div>
-                    <h3>Session Completed!</h3>
-                    <p>You have finished this study session.</p>
-
-                    <button class="fc-btn fc-primary"
-                        data-action="show-all">
-                        View All Cards
-                    </button>
+                <div class="ffc-empty">
+                    <div class="ffc-empty-icon">📚</div>
+                    <h3>Ready to learn?</h3>
+                    <p>Start a session to practice your flashcards.</p>
                 </div>
             `;
-
             return;
         }
 
-        const card = state.studyCards[state.currentCard];
+        const card = state.studyCards[state.currentIndex];
 
         if (!card) return;
 
         const progress =
-            ((state.currentCard + 1) / state.studyCards.length) * 100;
+            ((state.currentIndex + 1) / state.studyCards.length) * 100;
 
         container.innerHTML = `
-            <div class="fc-study-top">
-                <span>
-                    Card ${state.currentCard + 1}
-                    of ${state.studyCards.length}
-                </span>
-
-                <button class="fc-small-btn"
-                    data-action="end-study">
-                    End Session
-                </button>
-            </div>
-
-            <div class="fc-progress">
-                <div style="width:${progress}%"></div>
-            </div>
-
-            <div class="fc-flip-card"
-                id="fc-flip-card"
-                data-action="flip">
-
-                <div class="fc-flip-inner">
-
-                    <div class="fc-face">
-                        <small>QUESTION</small>
-                        <h3>${escapeHTML(card.front)}</h3>
-                        <small>Tap to reveal answer</small>
-                    </div>
-
-                    <div class="fc-face fc-face-back">
-                        <small>ANSWER</small>
-                        <h3>${escapeHTML(card.back)}</h3>
-                        <small>Tap to return</small>
-                    </div>
-
+            <div class="ffc-study-card">
+                <div class="ffc-study-top">
+                    <span>Card ${state.currentIndex + 1}
+                        of ${state.studyCards.length}</span>
+                    <button class="ffc-secondary"
+                        data-action="end-study">End Session</button>
                 </div>
-            </div>
 
-            <div class="fc-study-controls">
-                <button class="fc-btn fc-light"
-                    data-action="previous">
-                    ← Previous
-                </button>
+                <div class="ffc-progress">
+                    <div style="width:${progress}%"></div>
+                </div>
 
-                <button class="fc-btn fc-light"
-                    data-action="flip">
-                    Flip Card
-                </button>
+                <div class="ffc-flip-card ${state.isFlipped ? "flipped" : ""}"
+                    data-action="flip" role="button" tabindex="0"
+                    aria-label="Flip flashcard">
 
-                <button class="fc-btn fc-light"
-                    data-action="next">
-                    Next →
-                </button>
-            </div>
+                    <div class="ffc-flip-inner">
+                        <div class="ffc-face">
+                            <small>QUESTION</small>
+                            <h3>${escapeHTML(card.front)}</h3>
+                            <small>Tap to reveal the answer</small>
+                        </div>
 
-            <div id="fc-rating-area" style="display:none">
+                        <div class="ffc-face ffc-face-back">
+                            <small>ANSWER</small>
+                            <h3>${escapeHTML(card.back)}</h3>
+                            <small>Tap to return</small>
+                        </div>
+                    </div>
+                </div>
 
-                <p style="text-align:center;font-size:12px">
-                    How well did you remember?
-                </p>
-
-                <div class="fc-rating">
-
-                    <button style="background:#FFE3E3;color:#B42318"
-                        data-action="rate"
-                        data-rating="again">
-                        Again
+                <div class="ffc-study-controls">
+                    <button class="ffc-secondary"
+                        data-action="previous"
+                        ${state.currentIndex === 0 ? "disabled" : ""}>
+                        ← Previous
                     </button>
 
-                    <button style="background:#FFF0D5;color:#9A6500"
-                        data-action="rate"
-                        data-rating="hard">
-                        Hard
-                    </button>
+                    <button class="ffc-secondary"
+                        data-action="flip">Flip Card</button>
 
-                    <button style="background:#DDF7EC;color:#087A50"
-                        data-action="rate"
-                        data-rating="good">
-                        Good
+                    <button class="ffc-secondary"
+                        data-action="next">
+                        Next →
                     </button>
+                </div>
 
-                    <button style="background:#E4E5FF;color:#5146E5"
-                        data-action="rate"
-                        data-rating="easy">
-                        Easy
-                    </button>
+                <div id="ffc-rating-area"
+                    style="display:${state.isFlipped ? "block" : "none"}">
 
+                    <p style="text-align:center;font-size:12px">
+                        How well did you remember?
+                    </p>
+
+                    <div class="ffc-rating">
+                        <button style="background:#ffe2e2;color:#ad3030"
+                            data-action="rate" data-rating="again">Again</button>
+
+                        <button style="background:#fff0d6;color:#966000"
+                            data-action="rate" data-rating="hard">Hard</button>
+
+                        <button style="background:#dcf5e9;color:#08774c"
+                            data-action="rate" data-rating="good">Good</button>
+
+                        <button style="background:#e6e5ff;color:#5146e5"
+                            data-action="rate" data-rating="easy">Easy</button>
+                    </div>
                 </div>
             </div>
         `;
-
-        state.isFlipped = false;
     }
 
     function flipCard() {
         if (!state.studyCards.length) return;
 
-        const cardElement = $("#fc-flip-card");
-
-        if (!cardElement) return;
-
         state.isFlipped = !state.isFlipped;
 
-        cardElement.classList.toggle(
-            "flipped",
-            state.isFlipped
-        );
+        const card = $(".ffc-flip-card");
+        const rating = $("#ffc-rating-area");
 
-        const ratingArea = $("#fc-rating-area");
+        card?.classList.toggle("flipped", state.isFlipped);
 
-        if (ratingArea) {
-            ratingArea.style.display =
-                state.isFlipped ? "block" : "none";
+        if (rating) {
+            rating.style.display = state.isFlipped ? "block" : "none";
         }
     }
 
     function moveCard(direction) {
-        const next = state.currentCard + direction;
+        const next = state.currentIndex + direction;
 
-        if (next < 0 || next >= state.studyCards.length) {
-            return;
-        }
+        if (next < 0 || next >= state.studyCards.length) return;
 
-        state.currentCard = next;
+        state.currentIndex = next;
+        state.isFlipped = false;
         renderStudy();
     }
 
-    /* -----------------------------------------------------
-       SPACED REPETITION
-    ----------------------------------------------------- */
+    /* SPACED REPETITION */
 
     function rateCard(rating) {
-        const current = state.studyCards[state.currentCard];
-
+        const current = state.studyCards[state.currentIndex];
         if (!current) return;
 
         const original = state.cards.find(card =>
@@ -1271,6 +1086,8 @@
         );
 
         if (!original) return;
+
+        const previous = { ...original };
 
         let interval = Number(original.interval || 0);
         let ease = Number(original.ease || 2.5);
@@ -1298,7 +1115,6 @@
                 interval = interval === 0
                     ? 3
                     : Math.max(3, Math.ceil(interval * ease * 1.3));
-
                 ease += 0.1;
                 break;
 
@@ -1307,42 +1123,38 @@
         }
 
         const nextDate = today();
-
-        nextDate.setDate(
-            nextDate.getDate() + interval
-        );
+        nextDate.setDate(nextDate.getDate() + interval);
 
         original.interval = interval;
         original.ease = ease;
-        original.reviewCount =
-            Number(original.reviewCount || 0) + 1;
-
+        original.reviewCount = Number(original.reviewCount || 0) + 1;
         original.lastReviewed = new Date().toISOString();
-        original.nextReview = nextDate.toISOString();
+        original.nextReview = dateKey(nextDate);
 
-        saveCards();
+        if (!saveCards()) {
+            Object.assign(original, previous);
+            return;
+        }
 
-        state.currentCard++;
+        state.currentIndex++;
+        state.isFlipped = false;
 
-        if (state.currentCard >= state.studyCards.length) {
+        if (state.currentIndex >= state.studyCards.length) {
             state.studyCards = [];
-            state.currentCard = 0;
+            state.currentIndex = 0;
 
             renderStudy();
             renderAll();
 
-            notify("Study session completed!");
+            notify("Study session completed. Great work!");
             return;
         }
 
         renderStudy();
-        renderStats();
-        renderCards();
+        renderAll();
     }
 
-    /* -----------------------------------------------------
-       EVENT HANDLERS
-    ----------------------------------------------------- */
+    /* EVENT HANDLING */
 
     function handleAction(action, element) {
         const id = element.dataset.id;
@@ -1357,10 +1169,7 @@
                 break;
 
             case "edit": {
-                const card = state.cards.find(item =>
-                    item.id === id
-                );
-
+                const card = state.cards.find(item => item.id === id);
                 if (card) openModal(card);
                 break;
             }
@@ -1369,18 +1178,15 @@
                 deleteCard(id);
                 break;
 
-            case "start-study":
-                startStudy();
-                break;
-
             case "study-one": {
-                const card = state.cards.find(item =>
-                    item.id === id
-                );
-
+                const card = state.cards.find(item => item.id === id);
                 if (card) startStudy([card]);
                 break;
             }
+
+            case "start-study":
+                startStudy();
+                break;
 
             case "flip":
                 flipCard();
@@ -1400,11 +1206,8 @@
 
             case "end-study":
                 state.studyCards = [];
-                state.currentCard = 0;
-                renderStudy();
-                break;
-
-            case "show-all":
+                state.currentIndex = 0;
+                state.isFlipped = false;
                 renderStudy();
                 break;
         }
@@ -1413,25 +1216,15 @@
     function bindEvents() {
         const container = $("#flashcards-container");
 
-        if (!container || container.dataset.bound === "true") {
-            return;
-        }
+        if (!container || container.dataset.bound === "true") return;
 
         container.dataset.bound = "true";
 
         container.addEventListener("click", event => {
-            const actionElement = event.target.closest(
-                "[data-action]"
-            );
+            const actionElement = event.target.closest("[data-action]");
 
-            if (actionElement &&
-                container.contains(actionElement)) {
-
-                handleAction(
-                    actionElement.dataset.action,
-                    actionElement
-                );
-
+            if (actionElement && container.contains(actionElement)) {
+                handleAction(actionElement.dataset.action, actionElement);
                 return;
             }
 
@@ -1440,92 +1233,125 @@
             if (tab) {
                 state.mode = tab.dataset.mode;
 
-                $$(".fc-tab", container).forEach(button => {
-                    button.classList.toggle(
-                        "active",
-                        button === tab
-                    );
+                $$(".ffc-tab", container).forEach(button => {
+                    button.classList.toggle("active", button === tab);
                 });
 
                 renderCards();
             }
         });
 
-        $("#fc-form").addEventListener(
-            "submit",
-            saveCard
-        );
+        container.addEventListener("keydown", event => {
+            if (
+                event.target.matches(".ffc-flip-card") &&
+                (event.key === "Enter" || event.key === " ")
+            ) {
+                event.preventDefault();
+                flipCard();
+            }
 
-        $("#fc-search").addEventListener("input", event => {
+            if (
+                event.key === "Escape" &&
+                !$("#ffc-modal").hidden
+            ) {
+                closeModal();
+            }
+        });
+
+        $("#ffc-form").addEventListener("submit", saveCard);
+
+        $("#ffc-search").addEventListener("input", event => {
             state.search = event.target.value;
             renderCards();
         });
 
-        $("#fc-subject-filter").addEventListener(
-            "change",
-            event => {
-                state.selectedSubject = event.target.value;
-                renderCards();
-            }
-        );
-
-        $("#fc-modal").addEventListener("click", event => {
-            if (event.target.id === "fc-modal") {
-                closeModal();
-            }
+        $("#ffc-subject-filter").addEventListener("change", event => {
+            state.subject = event.target.value;
+            renderCards();
         });
     }
 
-    /* -----------------------------------------------------
-       RENDER ALL
-    ----------------------------------------------------- */
-
-    function renderAll() {
-        renderStats();
-        renderCards();
-    }
-
-    /* -----------------------------------------------------
-       INITIALIZATION
-    ----------------------------------------------------- */
+    /* INITIALIZATION */
 
     function init() {
-        if (!window.FocuslyStorage) {
-            console.warn(
-                "FocuslyStorage is not ready. Flashcards initialization postponed."
-            );
-
-            setTimeout(init, 500);
-            return;
+        if (state.initialized) {
+            refresh();
+            return true;
         }
 
-        if (!createInterface()) return;
+        if (!window.FocuslyStorage) return false;
+
+        if (!createInterface()) return false;
 
         loadCards();
         bindEvents();
         renderAll();
         renderStudy();
 
+        state.initialized = true;
+
         console.log("Focusly Flashcards initialized.");
+        return true;
     }
 
-    /* -----------------------------------------------------
-       PUBLIC API
-    ----------------------------------------------------- */
+    function refresh() {
+        if (!state.initialized) return init();
+
+        loadCards();
+
+        const subjectFilter = $("#ffc-subject-filter");
+
+        if (subjectFilter) {
+            const current = state.subject;
+
+            subjectFilter.innerHTML = `
+                <option value="all">All Subjects</option>
+                ${subjectOptions()}
+            `;
+
+            subjectFilter.value = current;
+        }
+
+        renderAll();
+        renderStudy();
+        return true;
+    }
 
     window.FocuslyFlashcards = {
         init,
-        refresh: renderAll,
+        refresh,
         getCards: () => [...state.cards],
         getDueCards,
         getStats,
         startStudy
     };
 
-    if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", init);
-    } else {
-        init();
+    function initialize() {
+        if (init()) return;
+
+        let attempts = 0;
+
+        const retry = setInterval(() => {
+            attempts++;
+
+            if (init() || attempts >= 15) {
+                clearInterval(retry);
+            }
+        }, 300);
     }
+
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", initialize, {
+            once: true
+        });
+    } else {
+        initialize();
+    }
+
+    document.addEventListener("focusly:page-changed", event => {
+        if (event.detail?.page === "flashcards") {
+            refresh();
+        }
+    });
 
 })();
