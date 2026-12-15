@@ -1,20 +1,22 @@
 /* =========================================================
-   FOCUSLY - HABIT TRACKER
+   FOCUSLY — HABIT TRACKER
    File: js/habits.js
-   Storage: LocalStorage through FocuslyStorage
-   Version: 2.0
+   Storage: FocuslyStorage
+   Version: 3.0
 ========================================================= */
 
 (function () {
     "use strict";
 
     const STORAGE_KEY = "habits";
+    const PAGE_SELECTOR = "#page-habits";
 
     const state = {
         habits: [],
         filter: "all",
         search: "",
-        editingId: null
+        editingId: null,
+        initialized: false
     };
 
     const $ = (selector, root = document) =>
@@ -25,7 +27,7 @@
 
     const uid = () =>
         "habit_" + Date.now().toString(36) +
-        Math.random().toString(36).slice(2, 8);
+        Math.random().toString(36).slice(2, 9);
 
     const escapeHTML = value =>
         String(value ?? "").replace(/[&<>"']/g, char => ({
@@ -75,24 +77,33 @@
         }
     }
 
-    function confirmAction(message) {
+    async function confirmAction(message) {
         if (
             window.FocuslyApp &&
             typeof window.FocuslyApp.confirmAction === "function"
         ) {
-            return window.FocuslyApp.confirmAction(message);
+            return await window.FocuslyApp.confirmAction(message);
         }
 
-        return Promise.resolve(window.confirm(message));
+        return window.confirm(message);
+    }
+
+    function getPage() {
+        return $(PAGE_SELECTOR);
+    }
+
+    function getContainer() {
+        const page = getPage();
+        return page ? $("#habits-container", page) : null;
     }
 
     /* =====================================================
        DATA NORMALIZATION
     ===================================================== */
 
-    function normalizeHabit(habit) {
-        const source = habit && typeof habit === "object"
-            ? habit
+    function normalizeHabit(item) {
+        const source = item && typeof item === "object"
+            ? item
             : {};
 
         const validDays = [0, 1, 2, 3, 4, 5, 6];
@@ -107,7 +118,7 @@
                 .filter(date => Boolean(parseDate(date)))
             : [];
 
-        const allowedFrequencies = [
+        const frequencies = [
             "daily",
             "weekdays",
             "weekends",
@@ -120,11 +131,11 @@
             name: String(source.name || "Untitled Habit"),
             description: String(source.description || ""),
             category: String(source.category || "Personal"),
-            frequency: allowedFrequencies.includes(source.frequency)
+            frequency: frequencies.includes(source.frequency)
                 ? source.frequency
                 : "daily",
             targetDays: targetDays.length ? targetDays : validDays,
-            color: String(source.color || "#5146E5"),
+            color: String(source.color || "#6759D8"),
             icon: String(source.icon || "✨"),
             createdAt: source.createdAt || new Date().toISOString(),
             completedDates,
@@ -139,7 +150,7 @@
     function loadHabits() {
         try {
             if (!window.FocuslyStorage) {
-                throw new Error("FocuslyStorage is not available.");
+                throw new Error("FocuslyStorage is unavailable.");
             }
 
             const saved = window.FocuslyStorage.get(STORAGE_KEY);
@@ -148,34 +159,52 @@
                 ? saved.map(normalizeHabit)
                 : [];
 
+            return true;
         } catch (error) {
-            console.error("Habit loading error:", error);
+            console.error("[Focusly Habits] Load error:", error);
+            notify("Unable to load habit data.", "error");
             state.habits = [];
+            return false;
         }
     }
 
     function saveHabits() {
         try {
             if (!window.FocuslyStorage) {
-                throw new Error("FocuslyStorage is not available.");
+                throw new Error("FocuslyStorage is unavailable.");
             }
 
             window.FocuslyStorage.set(STORAGE_KEY, state.habits);
             return true;
-
         } catch (error) {
-            console.error("Habit saving error:", error);
+            console.error("[Focusly Habits] Save error:", error);
             notify("Unable to save habit data. Please try again.", "error");
             return false;
         }
     }
 
+    function updateHabit(id, updater) {
+        const index = state.habits.findIndex(item => item.id === id);
+
+        if (index < 0) return false;
+
+        const previous = state.habits[index];
+        state.habits[index] = updater({ ...previous });
+
+        if (!saveHabits()) {
+            state.habits[index] = previous;
+            return false;
+        }
+
+        return true;
+    }
+
     /* =====================================================
-       FREQUENCY
+       SCHEDULE
     ===================================================== */
 
     function isScheduled(habit, date = new Date()) {
-        if (!habit || !date) return false;
+        if (!habit || !(date instanceof Date)) return false;
 
         const day = date.getDay();
 
@@ -207,7 +236,10 @@
 
         cursor.setHours(0, 0, 0, 0);
 
-        while (cursor <= endDate) {
+        const end = new Date(endDate);
+        end.setHours(0, 0, 0, 0);
+
+        while (cursor <= end) {
             if (isScheduled(habit, cursor)) {
                 dates.push(dateKey(cursor));
             }
@@ -223,9 +255,11 @@
     ===================================================== */
 
     function getCurrentStreak(habit) {
-        const completed = new Set(habit.completedDates);
+        if (!habit) return 0;
 
+        const completed = new Set(habit.completedDates);
         const cursor = new Date();
+
         cursor.setHours(0, 0, 0, 0);
 
         if (!completed.has(dateKey(cursor))) {
@@ -234,7 +268,7 @@
 
         let streak = 0;
 
-        for (let i = 0; i < 3650; i++) {
+        for (let index = 0; index < 3650; index++) {
             if (!isScheduled(habit, cursor)) {
                 cursor.setDate(cursor.getDate() - 1);
                 continue;
@@ -252,7 +286,9 @@
     }
 
     function getBestStreak(habit) {
-        const completed = habit.completedDates
+        if (!habit) return 0;
+
+        const completed = [...new Set(habit.completedDates)]
             .map(parseDate)
             .filter(Boolean)
             .sort((a, b) => a - b);
@@ -279,11 +315,9 @@
                     next.setDate(next.getDate() + 1);
                 }
 
-                if (dateKey(next) === dateKey(date)) {
-                    current++;
-                } else {
-                    current = 1;
-                }
+                current = dateKey(next) === dateKey(date)
+                    ? current + 1
+                    : 1;
             }
 
             previous = date;
@@ -302,7 +336,6 @@
         today.setHours(0, 0, 0, 0);
 
         const start = new Date(today);
-
         start.setDate(
             start.getDate() - ((start.getDay() + 6) % 7)
         );
@@ -311,7 +344,6 @@
         end.setDate(end.getDate() + 6);
 
         const scheduled = getScheduledDates(habit, start, end);
-
         const completed = scheduled.filter(date =>
             isCompleted(habit, date)
         );
@@ -326,29 +358,20 @@
     }
 
     function getStats() {
-        const today = dateKey();
-        const now = new Date();
+        const today = new Date();
+        const todayKey = dateKey();
 
-        const active = state.habits.filter(habit =>
-            !habit.archived
+        const active = state.habits.filter(item => !item.archived);
+
+        const scheduled = active.filter(item =>
+            isScheduled(item, today)
         );
 
-        const scheduled = active.filter(habit =>
-            isScheduled(habit, now)
-        );
-
-        const completed = scheduled.filter(habit =>
-            isCompleted(habit, today)
+        const completed = scheduled.filter(item =>
+            isCompleted(item, todayKey)
         );
 
         const streaks = active.map(getCurrentStreak);
-
-        const averageStreak = streaks.length
-            ? Math.round(
-                streaks.reduce((sum, value) => sum + value, 0) /
-                streaks.length
-            )
-            : 0;
 
         return {
             total: active.length,
@@ -358,42 +381,39 @@
             percentage: scheduled.length
                 ? Math.round(completed.length / scheduled.length * 100)
                 : 0,
-            averageStreak
+            averageStreak: streaks.length
+                ? Math.round(
+                    streaks.reduce((sum, value) => sum + value, 0) /
+                    streaks.length
+                )
+                : 0
         };
     }
 
-    /* =====================================================
-       FILTERING
-    ===================================================== */
-
     function getFilteredHabits() {
-        let habits = state.habits.filter(habit =>
-            !habit.archived
-        );
+        let habits = state.habits.filter(item => !item.archived);
 
         if (state.filter === "completed") {
-            habits = habits.filter(habit =>
-                isCompleted(habit)
-            );
+            habits = habits.filter(item => isCompleted(item));
         }
 
         if (state.filter === "pending") {
-            habits = habits.filter(habit =>
-                isScheduled(habit) && !isCompleted(habit)
+            habits = habits.filter(item =>
+                isScheduled(item) && !isCompleted(item)
             );
         }
 
         if (state.filter === "daily") {
-            habits = habits.filter(habit =>
-                habit.frequency === "daily"
+            habits = habits.filter(item =>
+                item.frequency === "daily"
             );
         }
 
         if (state.search.trim()) {
-            const query = state.search.toLowerCase();
+            const query = state.search.trim().toLowerCase();
 
-            habits = habits.filter(habit =>
-                `${habit.name} ${habit.description} ${habit.category}`
+            habits = habits.filter(item =>
+                `${item.name} ${item.description} ${item.category}`
                     .toLowerCase()
                     .includes(query)
             );
@@ -409,7 +429,7 @@
     ===================================================== */
 
     function createInterface() {
-        const page = $("#page-habits");
+        const page = getPage();
 
         if (!page) return false;
 
@@ -426,24 +446,27 @@
 
                 <style>
                     .habit-app {
-                        --hb-primary: #5146E5;
+                        --hb-primary: #6759D8;
                         --hb-secondary: #27B7A5;
                         --hb-card: var(--bg-card, #FFFFFF);
                         --hb-bg: var(--bg-primary, #F5F6FA);
                         --hb-text: var(--text-primary, #20243A);
                         --hb-muted: var(--text-muted, #777E91);
+                        --hb-border: var(--border-color, #E8EAF0);
                         color: var(--hb-text);
                         padding: 8px 0 35px;
                     }
 
-                    .habit-app * {
+                    .habit-app *,
+                    .habit-app *::before,
+                    .habit-app *::after {
                         box-sizing: border-box;
                     }
 
                     .hb-header {
                         display: flex;
-                        justify-content: space-between;
                         align-items: center;
+                        justify-content: space-between;
                         flex-wrap: wrap;
                         gap: 15px;
                         margin-bottom: 22px;
@@ -465,36 +488,47 @@
                         border: 0;
                         border-radius: 11px;
                         padding: 11px 16px;
+                        font: inherit;
                         font-size: 12px;
                         font-weight: 700;
                         cursor: pointer;
-                        transition: .2s;
+                        transition: transform .2s, opacity .2s;
                     }
 
                     .hb-btn:hover {
                         transform: translateY(-2px);
                     }
 
+                    .hb-btn:focus-visible,
+                    .hb-input:focus-visible,
+                    .hb-select:focus-visible,
+                    .hb-textarea:focus-visible {
+                        outline: 3px solid rgba(103,89,216,.22);
+                        outline-offset: 2px;
+                    }
+
                     .hb-primary {
                         background: var(--hb-primary);
-                        color: white;
+                        color: #FFFFFF;
                     }
 
                     .hb-light {
                         background: var(--hb-bg);
                         color: var(--hb-text);
+                        border: 1px solid var(--hb-border);
                     }
 
                     .hb-stats {
                         display: grid;
-                        grid-template-columns: repeat(4, 1fr);
+                        grid-template-columns: repeat(4, minmax(0, 1fr));
                         gap: 12px;
                         margin-bottom: 20px;
                     }
 
                     .hb-stat {
+                        min-width: 0;
                         background: var(--hb-card);
-                        border: 1px solid var(--border-color, #E8EAF0);
+                        border: 1px solid var(--hb-border);
                         border-radius: 16px;
                         padding: 17px;
                     }
@@ -508,11 +542,12 @@
                         display: block;
                         margin-top: 9px;
                         font-size: 25px;
+                        font-weight: 800;
                     }
 
                     .hb-progress-panel {
                         background: var(--hb-card);
-                        border: 1px solid var(--border-color, #E8EAF0);
+                        border: 1px solid var(--hb-border);
                         border-radius: 17px;
                         padding: 19px;
                         margin-bottom: 20px;
@@ -523,6 +558,7 @@
                         justify-content: space-between;
                         gap: 10px;
                         margin-bottom: 12px;
+                        font-size: 13px;
                     }
 
                     .hb-progress-track {
@@ -534,13 +570,14 @@
 
                     .hb-progress-fill {
                         height: 100%;
+                        width: 0;
                         background: linear-gradient(
                             90deg,
                             var(--hb-primary),
                             var(--hb-secondary)
                         );
                         border-radius: 20px;
-                        transition: width .3s;
+                        transition: width .35s ease;
                     }
 
                     .hb-toolbar {
@@ -554,13 +591,14 @@
                     .hb-select,
                     .hb-textarea {
                         width: 100%;
+                        min-width: 0;
                         padding: 12px;
-                        border: 1px solid var(--border-color, #DDD);
+                        border: 1px solid var(--hb-border);
                         border-radius: 11px;
                         background: var(--hb-card);
                         color: var(--hb-text);
                         font: inherit;
-                        outline: none;
+                        font-size: 13px;
                     }
 
                     .hb-search {
@@ -569,7 +607,7 @@
                     }
 
                     .hb-filter {
-                        width: 160px;
+                        width: 170px;
                     }
 
                     .hb-tabs {
@@ -582,18 +620,19 @@
 
                     .hb-tab {
                         white-space: nowrap;
-                        border: 1px solid var(--border-color, #DDD);
+                        border: 1px solid var(--hb-border);
                         background: var(--hb-card);
                         color: var(--hb-text);
                         border-radius: 20px;
                         padding: 9px 14px;
                         font-size: 11px;
+                        font-weight: 700;
                         cursor: pointer;
                     }
 
                     .hb-tab.active {
                         background: var(--hb-primary);
-                        color: white;
+                        color: #FFFFFF;
                         border-color: var(--hb-primary);
                     }
 
@@ -604,11 +643,17 @@
                     }
 
                     .hb-card {
+                        min-width: 0;
                         background: var(--hb-card);
-                        border: 1px solid var(--border-color, #E8EAF0);
+                        border: 1px solid var(--hb-border);
                         border-radius: 17px;
                         padding: 17px;
-                        min-width: 0;
+                        transition: transform .2s, box-shadow .2s;
+                    }
+
+                    .hb-card:hover {
+                        transform: translateY(-2px);
+                        box-shadow: 0 9px 25px rgba(35, 35, 70, .07);
                     }
 
                     .hb-card-top {
@@ -621,6 +666,7 @@
                     .hb-icon {
                         width: 43px;
                         height: 43px;
+                        flex-shrink: 0;
                         border-radius: 13px;
                         display: grid;
                         place-items: center;
@@ -628,9 +674,18 @@
                         background: var(--hb-bg);
                     }
 
+                    .hb-category {
+                        padding: 6px 9px;
+                        border-radius: 20px;
+                        background: var(--hb-bg);
+                        color: var(--hb-muted);
+                        font-size: 10px;
+                    }
+
                     .hb-card h3 {
                         font-size: 16px;
                         margin: 14px 0 6px;
+                        overflow-wrap: anywhere;
                     }
 
                     .hb-description {
@@ -638,6 +693,7 @@
                         color: var(--hb-muted);
                         line-height: 1.6;
                         min-height: 20px;
+                        overflow-wrap: anywhere;
                     }
 
                     .hb-streak {
@@ -653,20 +709,58 @@
                         color: var(--hb-text);
                     }
 
+                    .hb-week {
+                        display: grid;
+                        grid-template-columns: repeat(7, minmax(0, 1fr));
+                        gap: 5px;
+                        margin: 14px 0;
+                        text-align: center;
+                    }
+
+                    .hb-day {
+                        min-width: 0;
+                        color: var(--hb-muted);
+                        font-size: 9px;
+                    }
+
+                    .hb-day-dot {
+                        width: 27px;
+                        height: 27px;
+                        margin: 6px auto 0;
+                        display: grid;
+                        place-items: center;
+                        border-radius: 50%;
+                        background: var(--hb-bg);
+                        color: var(--hb-muted);
+                        font-size: 10px;
+                    }
+
+                    .hb-day-dot.done {
+                        background: rgba(39,183,165,.16);
+                        color: #159A87;
+                        font-weight: 800;
+                    }
+
+                    .hb-day-dot.today {
+                        outline: 2px solid var(--hb-primary);
+                        outline-offset: 2px;
+                    }
+
                     .hb-checkin {
                         width: 100%;
                         padding: 11px;
                         border: 0;
                         border-radius: 10px;
                         background: var(--hb-primary);
-                        color: white;
+                        color: #FFFFFF;
+                        font-size: 12px;
                         font-weight: 700;
                         cursor: pointer;
                     }
 
                     .hb-checkin.done {
-                        background: #DDF7EC;
-                        color: #087A50;
+                        background: rgba(39,183,165,.16);
+                        color: #128675;
                     }
 
                     .hb-checkin:disabled {
@@ -676,90 +770,96 @@
 
                     .hb-card-actions {
                         display: flex;
-                        justify-content: flex-end;
+                        flex-wrap: wrap;
                         gap: 7px;
                         margin-top: 12px;
                     }
 
                     .hb-small {
-                        border: 0;
+                        flex: 1;
+                        min-width: 55px;
+                        padding: 8px 9px;
+                        border: 1px solid var(--hb-border);
+                        border-radius: 9px;
                         background: var(--hb-bg);
                         color: var(--hb-text);
-                        padding: 7px 10px;
-                        border-radius: 8px;
-                        font-size: 11px;
+                        font-size: 10px;
+                        font-weight: 700;
                         cursor: pointer;
                     }
 
-                    .hb-week {
-                        display: grid;
-                        grid-template-columns: repeat(7, 1fr);
-                        gap: 6px;
-                        margin-top: 14px;
-                    }
-
-                    .hb-day {
-                        text-align: center;
-                        font-size: 10px;
-                        color: var(--hb-muted);
-                    }
-
-                    .hb-day-dot {
-                        width: 24px;
-                        height: 24px;
-                        display: grid;
-                        place-items: center;
-                        border-radius: 50%;
-                        margin: 6px auto 0;
-                        background: var(--hb-bg);
-                        font-size: 10px;
-                    }
-
-                    .hb-day-dot.done {
-                        background: #DDF7EC;
-                        color: #087A50;
-                    }
-
-                    .hb-day-dot.today {
-                        outline: 2px solid var(--hb-primary);
+                    .hb-small.danger {
+                        color: #D34C5B;
                     }
 
                     .hb-empty {
+                        grid-column: 1 / -1;
+                        padding: 42px 20px;
                         text-align: center;
-                        padding: 40px 15px;
                         background: var(--hb-card);
-                        border: 1px dashed var(--border-color, #DDD);
+                        border: 1px dashed var(--hb-border);
                         border-radius: 17px;
+                    }
+
+                    .hb-empty h3 {
+                        margin: 12px 0 7px;
                     }
 
                     .hb-empty p {
                         color: var(--hb-muted);
                         font-size: 12px;
+                        margin-bottom: 18px;
                     }
 
                     .hb-modal {
-                        display: none;
                         position: fixed;
                         inset: 0;
                         z-index: 9999;
-                        background: rgba(0,0,0,.55);
+                        display: none;
                         align-items: center;
                         justify-content: center;
-                        padding: 15px;
+                        padding: 16px;
+                        background: rgba(15, 18, 35, .58);
+                        backdrop-filter: blur(5px);
                     }
 
                     .hb-modal.open {
                         display: flex;
                     }
 
-                    .hb-modal-box {
-                        width: min(100%, 460px);
+                    .hb-modal-content {
+                        width: min(100%, 480px);
                         max-height: 90vh;
                         overflow-y: auto;
                         background: var(--hb-card);
                         color: var(--hb-text);
-                        border-radius: 17px;
+                        border-radius: 19px;
                         padding: 22px;
+                        box-shadow: 0 20px 70px rgba(0,0,0,.2);
+                    }
+
+                    .hb-modal-head {
+                        display: flex;
+                        justify-content: space-between;
+                        align-items: center;
+                        gap: 12px;
+                        margin-bottom: 18px;
+                    }
+
+                    .hb-modal-head h3 {
+                        margin: 0;
+                        font-size: 19px;
+                    }
+
+                    .hb-close {
+                        width: 34px;
+                        height: 34px;
+                        border: 0;
+                        border-radius: 10px;
+                        background: var(--hb-bg);
+                        color: var(--hb-text);
+                        cursor: pointer;
+                        font-size: 18px;
                     }
 
                     .hb-field {
@@ -768,13 +868,13 @@
 
                     .hb-field label {
                         display: block;
+                        margin-bottom: 7px;
                         font-size: 12px;
                         font-weight: 700;
-                        margin-bottom: 7px;
                     }
 
                     .hb-textarea {
-                        min-height: 75px;
+                        min-height: 85px;
                         resize: vertical;
                     }
 
@@ -785,30 +885,31 @@
                     }
 
                     .hb-day-option {
-                        border: 1px solid var(--border-color, #DDD);
+                        padding: 8px 11px;
+                        border: 1px solid var(--hb-border);
+                        border-radius: 9px;
                         background: var(--hb-bg);
                         color: var(--hb-text);
-                        border-radius: 9px;
-                        padding: 8px 10px;
-                        font-size: 11px;
                         cursor: pointer;
+                        font-size: 11px;
                     }
 
                     .hb-day-option.selected {
                         background: var(--hb-primary);
-                        color: white;
+                        border-color: var(--hb-primary);
+                        color: #FFFFFF;
                     }
 
                     .hb-modal-actions {
                         display: flex;
                         justify-content: flex-end;
-                        gap: 8px;
-                        margin-top: 18px;
+                        gap: 9px;
+                        margin-top: 20px;
                     }
 
-                    @media(max-width:700px) {
+                    @media (max-width: 760px) {
                         .hb-stats {
-                            grid-template-columns: repeat(2, 1fr);
+                            grid-template-columns: repeat(2, minmax(0, 1fr));
                         }
 
                         .hb-list {
@@ -818,30 +919,50 @@
                         .hb-filter {
                             width: 100%;
                         }
+                    }
 
+                    @media (max-width: 420px) {
                         .hb-header h2 {
-                            font-size: 22px;
+                            font-size: 21px;
+                        }
+
+                        .hb-header .hb-btn {
+                            width: 100%;
+                        }
+
+                        .hb-stat {
+                            padding: 13px;
+                        }
+
+                        .hb-stat strong {
+                            font-size: 21px;
+                        }
+
+                        .hb-modal-content {
+                            padding: 17px;
                         }
                     }
 
-                    @media(prefers-reduced-motion: reduce) {
+                    @media (prefers-reduced-motion: reduce) {
                         .habit-app *,
                         .habit-app *::before,
                         .habit-app *::after {
-                            animation-duration: .01ms !important;
                             transition-duration: .01ms !important;
+                            animation-duration: .01ms !important;
                         }
                     }
                 </style>
 
                 <div class="hb-header">
                     <div>
-                        <h2>🌱 Habit Tracker</h2>
-                        <p>Build better habits, one day at a time.</p>
+                        <h2>Habit Tracker</h2>
+                        <p>Build consistent routines, one day at a time.</p>
                     </div>
 
-                    <button class="hb-btn hb-primary" data-action="add">
-                        + New Habit
+                    <button type="button"
+                        class="hb-btn hb-primary"
+                        data-action="add">
+                        + Create Habit
                     </button>
                 </div>
 
@@ -875,46 +996,41 @@
 
                     <div class="hb-progress-track">
                         <div class="hb-progress-fill"
-                            id="hb-progress-fill"
-                            style="width:0%">
-                        </div>
+                            id="hb-progress-fill"></div>
                     </div>
 
                     <p id="hb-progress-message"
-                        style="font-size:11px;color:var(--hb-muted);margin:10px 0 0">
-                        Start completing your habits today.
+                        style="font-size:12px;color:var(--hb-muted);margin:12px 0 0">
+                        Create your first habit to begin.
                     </p>
                 </div>
 
-                <div class="hb-header">
-                    <div>
-                        <h2 style="font-size:19px">My Habits</h2>
-                        <p>Track your routines and consistency.</p>
-                    </div>
-                </div>
-
                 <div class="hb-toolbar">
-                    <input class="hb-input hb-search"
+                    <input type="search"
+                        class="hb-input hb-search"
                         id="hb-search"
-                        placeholder="Search habits..."
-                        aria-label="Search habits">
+                        placeholder="Search habits...">
 
-                    <select class="hb-select hb-filter"
-                        id="hb-filter"
-                        aria-label="Filter habits">
-
+                    <select class="hb-select hb-filter" id="hb-filter">
                         <option value="all">All Habits</option>
-                        <option value="completed">Completed</option>
-                        <option value="pending">Pending</option>
+                        <option value="completed">Completed Today</option>
+                        <option value="pending">Pending Today</option>
                         <option value="daily">Daily Habits</option>
                     </select>
                 </div>
 
                 <div class="hb-tabs">
-                    <button class="hb-tab active" data-filter="all">All</button>
-                    <button class="hb-tab" data-filter="completed">Completed</button>
-                    <button class="hb-tab" data-filter="pending">Pending</button>
-                    <button class="hb-tab" data-filter="daily">Daily</button>
+                    <button type="button" class="hb-tab active"
+                        data-filter="all">All</button>
+
+                    <button type="button" class="hb-tab"
+                        data-filter="completed">Completed</button>
+
+                    <button type="button" class="hb-tab"
+                        data-filter="pending">Pending</button>
+
+                    <button type="button" class="hb-tab"
+                        data-filter="daily">Daily</button>
                 </div>
 
                 <div class="hb-list" id="hb-list"></div>
@@ -922,20 +1038,28 @@
                 <div class="hb-modal" id="hb-modal"
                     aria-hidden="true">
 
-                    <div class="hb-modal-box"
+                    <div class="hb-modal-content"
                         role="dialog"
                         aria-modal="true"
                         aria-labelledby="hb-modal-title">
 
-                        <h3 id="hb-modal-title">Create New Habit</h3>
+                        <div class="hb-modal-head">
+                            <h3 id="hb-modal-title">Create New Habit</h3>
+
+                            <button type="button"
+                                class="hb-close"
+                                data-action="close"
+                                aria-label="Close dialog">
+                                ×
+                            </button>
+                        </div>
 
                         <form id="hb-form">
-
                             <div class="hb-field">
-                                <label for="hb-name">Habit Name</label>
+                                <label for="hb-name">Habit Name *</label>
                                 <input class="hb-input"
                                     id="hb-name"
-                                    maxlength="100"
+                                    maxlength="70"
                                     required
                                     placeholder="e.g. Read for 30 minutes">
                             </div>
@@ -944,19 +1068,19 @@
                                 <label for="hb-description">Description</label>
                                 <textarea class="hb-textarea"
                                     id="hb-description"
-                                    maxlength="500"
+                                    maxlength="250"
                                     placeholder="Add a short description..."></textarea>
                             </div>
 
                             <div class="hb-field">
                                 <label for="hb-category">Category</label>
                                 <select class="hb-select" id="hb-category">
-                                    <option>Study</option>
-                                    <option>Health</option>
-                                    <option>Personal</option>
-                                    <option>Reading</option>
-                                    <option>Productivity</option>
-                                    <option>Other</option>
+                                    <option value="Study">Study</option>
+                                    <option value="Health">Health</option>
+                                    <option value="Personal">Personal</option>
+                                    <option value="Reading">Reading</option>
+                                    <option value="Productivity">Productivity</option>
+                                    <option value="Other">Other</option>
                                 </select>
                             </div>
 
@@ -977,13 +1101,20 @@
                                 <label>Select Days</label>
 
                                 <div class="hb-days">
-                                    <button type="button" class="hb-day-option" data-day="1">Mon</button>
-                                    <button type="button" class="hb-day-option" data-day="2">Tue</button>
-                                    <button type="button" class="hb-day-option" data-day="3">Wed</button>
-                                    <button type="button" class="hb-day-option" data-day="4">Thu</button>
-                                    <button type="button" class="hb-day-option" data-day="5">Fri</button>
-                                    <button type="button" class="hb-day-option" data-day="6">Sat</button>
-                                    <button type="button" class="hb-day-option" data-day="0">Sun</button>
+                                    <button type="button" class="hb-day-option"
+                                        data-day="1">Mon</button>
+                                    <button type="button" class="hb-day-option"
+                                        data-day="2">Tue</button>
+                                    <button type="button" class="hb-day-option"
+                                        data-day="3">Wed</button>
+                                    <button type="button" class="hb-day-option"
+                                        data-day="4">Thu</button>
+                                    <button type="button" class="hb-day-option"
+                                        data-day="5">Fri</button>
+                                    <button type="button" class="hb-day-option"
+                                        data-day="6">Sat</button>
+                                    <button type="button" class="hb-day-option"
+                                        data-day="0">Sun</button>
                                 </div>
                             </div>
 
@@ -1008,7 +1139,6 @@
                                     Save Habit
                                 </button>
                             </div>
-
                         </form>
                     </div>
                 </div>
@@ -1028,7 +1158,6 @@
         today.setHours(0, 0, 0, 0);
 
         const monday = new Date(today);
-
         monday.setDate(
             monday.getDate() - ((monday.getDay() + 6) % 7)
         );
@@ -1043,14 +1172,14 @@
 
                     const key = dateKey(date);
                     const done = isCompleted(habit, key);
-                    const isToday = key === dateKey();
+                    const todayClass = key === dateKey() ? "today" : "";
 
                     return `
                         <div class="hb-day">
                             ${day}
                             <div class="hb-day-dot
                                 ${done ? "done" : ""}
-                                ${isToday ? "today" : ""}">
+                                ${todayClass}">
                                 ${done ? "✓" : date.getDate()}
                             </div>
                         </div>
@@ -1066,18 +1195,20 @@
 
     function renderHabits() {
         const container = $("#hb-list");
-
         if (!container) return;
 
         const habits = getFilteredHabits();
 
         if (!habits.length) {
             container.innerHTML = `
-                <div class="hb-empty" style="grid-column:1/-1">
-                    <div style="font-size:35px">🌱</div>
+                <div class="hb-empty">
+                    <div style="font-size:38px">🌱</div>
                     <h3>No Habits Found</h3>
-                    <p>Create a habit or change your filters.</p>
-                    <button class="hb-btn hb-primary" data-action="add">
+                    <p>Create a habit or change your search and filters.</p>
+
+                    <button type="button"
+                        class="hb-btn hb-primary"
+                        data-action="add">
                         Create Your First Habit
                     </button>
                 </div>
@@ -1095,14 +1226,13 @@
 
             return `
                 <article class="hb-card">
-
                     <div class="hb-card-top">
                         <div class="hb-icon"
                             style="color:${escapeHTML(habit.color)}">
                             ${escapeHTML(habit.icon)}
                         </div>
 
-                        <span style="font-size:10px;color:var(--hb-muted)">
+                        <span class="hb-category">
                             ${escapeHTML(habit.category)}
                         </span>
                     </div>
@@ -1110,7 +1240,9 @@
                     <h3>${escapeHTML(habit.name)}</h3>
 
                     <div class="hb-description">
-                        ${escapeHTML(habit.description || "No description added.")}
+                        ${escapeHTML(
+                            habit.description || "No description added."
+                        )}
                     </div>
 
                     <div class="hb-streak">
@@ -1121,7 +1253,7 @@
 
                         <span>
                             🏆 <strong>${getBestStreak(habit)}</strong>
-                            Best
+                            Best Streak
                         </span>
                     </div>
 
@@ -1135,7 +1267,7 @@
                         (${weekly.percentage}%)
                     </div>
 
-                    <button
+                    <button type="button"
                         class="hb-checkin ${completed ? "done" : ""}"
                         data-action="toggle"
                         data-id="${escapeHTML(habit.id)}"
@@ -1145,38 +1277,40 @@
                             !scheduled
                                 ? "Not Scheduled Today"
                                 : completed
-                                    ? "✓ Completed Today"
+                                    ? "✓ Completed Today — Undo"
                                     : "Mark as Complete"
                         }
                     </button>
 
                     <div class="hb-card-actions">
-                        <button class="hb-small"
+                        <button type="button"
+                            class="hb-small"
                             data-action="edit"
                             data-id="${escapeHTML(habit.id)}">
                             Edit
                         </button>
 
-                        <button class="hb-small"
+                        <button type="button"
+                            class="hb-small"
                             data-action="archive"
                             data-id="${escapeHTML(habit.id)}">
                             Archive
                         </button>
 
-                        <button class="hb-small"
+                        <button type="button"
+                            class="hb-small danger"
                             data-action="delete"
                             data-id="${escapeHTML(habit.id)}">
                             Delete
                         </button>
                     </div>
-
                 </article>
             `;
         }).join("");
     }
 
     /* =====================================================
-       RENDER DASHBOARD STATISTICS
+       RENDER STATISTICS
     ===================================================== */
 
     function renderStats() {
@@ -1205,13 +1339,17 @@
 
         if (message) {
             if (!stats.scheduledToday) {
-                message.textContent = "Create your first habit to begin.";
+                message.textContent =
+                    "Create your first habit to begin.";
             } else if (stats.percentage === 100) {
-                message.textContent = "Excellent! All scheduled habits completed.";
+                message.textContent =
+                    "Excellent! All scheduled habits completed.";
             } else if (stats.percentage >= 50) {
-                message.textContent = "Great progress. Keep going!";
+                message.textContent =
+                    "Great progress. Keep going!";
             } else {
-                message.textContent = "Every small step counts. Keep building consistency.";
+                message.textContent =
+                    "Every small step counts. Keep building consistency.";
             }
         }
     }
@@ -1229,6 +1367,11 @@
 
         const filter = $("#hb-filter");
         if (filter) filter.value = state.filter;
+
+        const search = $("#hb-search");
+        if (search && search.value !== state.search) {
+            search.value = state.search;
+        }
     }
 
     /* =====================================================
@@ -1271,12 +1414,11 @@
         modal.classList.add("open");
         modal.setAttribute("aria-hidden", "false");
 
-        setTimeout(() => $("#hb-name")?.focus(), 50);
+        window.setTimeout(() => $("#hb-name")?.focus(), 50);
     }
 
     function closeModal() {
         const modal = $("#hb-modal");
-
         if (!modal) return;
 
         modal.classList.remove("open");
@@ -1301,14 +1443,15 @@
     function saveHabit(event) {
         event.preventDefault();
 
-        const name = $("#hb-name").value.trim();
+        const name = $("#hb-name")?.value.trim() || "";
 
         if (!name) {
             notify("Please enter a habit name.", "error");
+            $("#hb-name")?.focus();
             return;
         }
 
-        const frequency = $("#hb-frequency").value;
+        const frequency = $("#hb-frequency")?.value || "daily";
 
         const selectedDays = $$(".hb-day-option.selected")
             .map(button => Number(button.dataset.day));
@@ -1318,30 +1461,32 @@
             return;
         }
 
-        const existing = state.habits.find(habit =>
-            habit.id === state.editingId
+        const existing = state.habits.find(item =>
+            item.id === state.editingId
         );
 
         const habitData = normalizeHabit({
             ...(existing || {}),
             id: existing?.id || uid(),
             name,
-            description: $("#hb-description").value.trim(),
-            category: $("#hb-category").value,
+            description: $("#hb-description")?.value.trim() || "",
+            category: $("#hb-category")?.value || "Personal",
             frequency,
             targetDays: frequency === "weekly"
                 ? selectedDays
                 : [0, 1, 2, 3, 4, 5, 6],
-            icon: $("#hb-icon").value.trim() || "✨",
-            color: existing?.color || "#5146E5",
+            icon: $("#hb-icon")?.value.trim() || "✨",
+            color: existing?.color || "#6759D8",
             createdAt: existing?.createdAt || new Date().toISOString(),
             completedDates: existing?.completedDates || [],
             archived: false
         });
 
+        const previousHabits = [...state.habits];
+
         if (existing) {
-            const index = state.habits.findIndex(habit =>
-                habit.id === existing.id
+            const index = state.habits.findIndex(item =>
+                item.id === existing.id
             );
 
             state.habits[index] = habitData;
@@ -1349,16 +1494,19 @@
             state.habits.unshift(habitData);
         }
 
-        if (saveHabits()) {
-            closeModal();
-            render();
-
-            notify(
-                existing
-                    ? "Habit updated successfully."
-                    : "New habit created successfully."
-            );
+        if (!saveHabits()) {
+            state.habits = previousHabits;
+            return;
         }
+
+        closeModal();
+        render();
+
+        notify(
+            existing
+                ? "Habit updated successfully."
+                : "New habit created successfully."
+        );
     }
 
     /* =====================================================
@@ -1372,29 +1520,31 @@
 
         if (!habit) return;
 
-        const today = dateKey();
-
         if (!isScheduled(habit)) {
             notify("This habit is not scheduled for today.", "error");
             return;
         }
 
-        const completed = isCompleted(habit, today);
+        const today = dateKey();
+        const wasCompleted = isCompleted(habit, today);
 
-        if (completed) {
-            habit.completedDates = habit.completedDates.filter(
-                date => date !== today
-            );
+        const success = updateHabit(id, item => {
+            item.completedDates = wasCompleted
+                ? item.completedDates.filter(date => date !== today)
+                : [...item.completedDates, today];
 
-            notify("Today's completion has been undone.");
-        } else {
-            habit.completedDates.push(today);
-            notify("Great work! Habit completed for today.");
-        }
+            return item;
+        });
 
-        if (saveHabits()) {
-            render();
-        }
+        if (!success) return;
+
+        render();
+
+        notify(
+            wasCompleted
+                ? "Today's completion has been undone."
+                : "Great work! Habit completed for today."
+        );
     }
 
     /* =====================================================
@@ -1402,18 +1552,13 @@
     ===================================================== */
 
     function editHabit(id) {
-        const habit = state.habits.find(item =>
-            item.id === id
-        );
+        const habit = state.habits.find(item => item.id === id);
 
         if (habit) openModal(habit);
     }
 
     async function deleteHabit(id) {
-        const habit = state.habits.find(item =>
-            item.id === id
-        );
-
+        const habit = state.habits.find(item => item.id === id);
         if (!habit) return;
 
         const confirmed = await confirmAction(
@@ -1422,44 +1567,60 @@
 
         if (!confirmed) return;
 
+        const previousHabits = [...state.habits];
+
         state.habits = state.habits.filter(item =>
             item.id !== id
         );
 
-        if (saveHabits()) {
-            render();
-            notify("Habit deleted.");
+        if (!saveHabits()) {
+            state.habits = previousHabits;
+            return;
         }
+
+        render();
+        notify("Habit deleted.");
     }
 
     function archiveHabit(id) {
-        const habit = state.habits.find(item =>
-            item.id === id
-        );
-
+        const habit = state.habits.find(item => item.id === id);
         if (!habit) return;
 
-        habit.archived = true;
+        const success = updateHabit(id, item => {
+            item.archived = true;
+            return item;
+        });
 
-        if (saveHabits()) {
-            render();
-            notify("Habit archived.");
-        }
+        if (!success) return;
+
+        render();
+        notify("Habit archived.");
     }
 
     /* =====================================================
        EVENT HANDLERS
     ===================================================== */
 
-    function bindEvents() {
-        const page = $("#page-habits");
+    function getEventElement(event) {
+        return event.target instanceof Element
+            ? event.target
+            : event.target?.parentElement;
+    }
 
-        if (!page || page.dataset.habitsBound === "true") return;
+    function bindEvents() {
+        const page = getPage();
+
+        if (!page || page.dataset.habitsBound === "true") {
+            return;
+        }
 
         page.dataset.habitsBound = "true";
 
         page.addEventListener("click", event => {
-            const actionButton = event.target.closest("[data-action]");
+            const target = getEventElement(event);
+            if (!target) return;
+
+            const actionButton = target.closest("[data-action]");
 
             if (actionButton && page.contains(actionButton)) {
                 const action = actionButton.dataset.action;
@@ -1494,17 +1655,28 @@
                 return;
             }
 
-            const dayButton = event.target.closest(".hb-day-option");
+            const dayButton = target.closest(".hb-day-option");
 
             if (dayButton && page.contains(dayButton)) {
                 dayButton.classList.toggle("selected");
+                return;
             }
 
-            const tab = event.target.closest(".hb-tab");
+            const tab = target.closest(".hb-tab");
 
             if (tab && page.contains(tab)) {
                 state.filter = tab.dataset.filter || "all";
+
+                const filter = $("#hb-filter");
+                if (filter) filter.value = state.filter;
+
                 render();
+            }
+
+            const modal = $("#hb-modal");
+
+            if (modal && target === modal) {
+                closeModal();
             }
         });
 
@@ -1532,22 +1704,15 @@
             }
         });
 
-        page.addEventListener("click", event => {
-            const modal = $("#hb-modal");
+        if (!state.escapeBound) {
+            state.escapeBound = true;
 
-            if (
-                modal &&
-                event.target === modal
-            ) {
-                closeModal();
-            }
-        });
-
-        document.addEventListener("keydown", event => {
-            if (event.key === "Escape") {
-                closeModal();
-            }
-        });
+            document.addEventListener("keydown", event => {
+                if (event.key === "Escape") {
+                    closeModal();
+                }
+            });
+        }
     }
 
     /* =====================================================
@@ -1555,33 +1720,46 @@
     ===================================================== */
 
     function init() {
+        if (state.initialized) {
+            refresh();
+            return true;
+        }
+
         if (!window.FocuslyStorage) {
-            console.warn("FocuslyStorage is not ready for Habit Tracker.");
+            console.warn(
+                "[Focusly Habits] FocuslyStorage is not ready."
+            );
             return false;
         }
 
-        if (!$("#page-habits")) {
-            return false;
-        }
-
+        if (!getPage()) return false;
         if (!createInterface()) return false;
 
         loadHabits();
         bindEvents();
         render();
 
+        state.initialized = true;
         return true;
     }
 
     function refresh() {
+        if (!getPage()) return false;
+
+        if (!getContainer()) {
+            createInterface();
+        }
+
         loadHabits();
         render();
+
+        return true;
     }
 
     window.FocuslyHabits = {
         init,
         refresh,
-        getHabits: () => [...state.habits],
+        getHabits: () => state.habits.map(item => ({ ...item })),
         getStats,
         getCurrentStreak,
         getBestStreak,
