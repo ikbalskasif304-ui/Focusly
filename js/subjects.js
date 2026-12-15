@@ -1,15 +1,6 @@
 /* =========================================================
    FOCUSLY — SUBJECT MANAGEMENT
    File: js/subjects.js
-
-   Features:
-   - Create, Edit, Delete Subjects
-   - Archive / Restore Subjects
-   - Create, Edit, Delete Chapters
-   - Subject-wise Study Statistics
-   - Subject-wise Progress Tracking
-   - Search and Filter Subjects
-   - LocalStorage Database Integration
 ========================================================= */
 
 (function () {
@@ -18,16 +9,9 @@
     const STORAGE = window.FocuslyStorage;
 
     const SUBJECT_COLORS = [
-        "#5146E5",
-        "#27B7A5",
-        "#FFB45B",
-        "#E85D75",
-        "#3987D8",
-        "#8B5CF6",
-        "#16A34A",
-        "#D97706",
-        "#0891B2",
-        "#DB2777"
+        "#5146E5", "#27B7A5", "#FFB45B", "#E85D75",
+        "#3987D8", "#8B5CF6", "#16A34A", "#D97706",
+        "#0891B2", "#DB2777"
     ];
 
     const state = {
@@ -51,8 +35,7 @@
 
     function createId(prefix = "item") {
         return `${prefix}_${Date.now()}_${Math.random()
-            .toString(36)
-            .slice(2, 9)}`;
+            .toString(36).slice(2, 9)}`;
     }
 
     function escapeHTML(value) {
@@ -70,9 +53,7 @@
 
         const parsed = new Date(date);
 
-        if (Number.isNaN(parsed.getTime())) {
-            return "Not set";
-        }
+        if (Number.isNaN(parsed.getTime())) return "Not set";
 
         return parsed.toLocaleDateString("en-IN", {
             day: "numeric",
@@ -82,17 +63,13 @@
     }
 
     function formatMinutes(minutes) {
-        const total = Math.max(0, Math.floor(minutes || 0));
+        const total = Math.max(0, Math.floor(Number(minutes) || 0));
         const hours = Math.floor(total / 60);
         const remaining = total % 60;
 
-        if (hours === 0) {
-            return `${remaining} min`;
-        }
+        if (!hours) return `${remaining} min`;
 
-        return remaining
-            ? `${hours}h ${remaining}m`
-            : `${hours}h`;
+        return remaining ? `${hours}h ${remaining}m` : `${hours}h`;
     }
 
     function notify(message, type = "success") {
@@ -125,22 +102,15 @@
 
     function loadData() {
         if (!STORAGE) {
-            console.error(
-                "FocuslyStorage is unavailable. Check script loading order."
-            );
+            console.error("FocuslyStorage is unavailable.");
             return;
         }
 
-        state.subjects = STORAGE.get("subjects") || [];
-        state.chapters = STORAGE.get("chapters") || [];
+        const subjects = STORAGE.get("subjects");
+        const chapters = STORAGE.get("chapters");
 
-        if (!Array.isArray(state.subjects)) {
-            state.subjects = [];
-        }
-
-        if (!Array.isArray(state.chapters)) {
-            state.chapters = [];
-        }
+        state.subjects = Array.isArray(subjects) ? subjects : [];
+        state.chapters = Array.isArray(chapters) ? chapters : [];
     }
 
     function saveSubjects() {
@@ -183,7 +153,9 @@
             );
 
             return total + (
-                Number.isFinite(minutes) ? minutes : 0
+                Number.isFinite(minutes) && minutes > 0
+                    ? minutes
+                    : 0
             );
         }, 0);
 
@@ -194,9 +166,11 @@
             )
             : 0;
 
-        const manualProgress = Number(
-            state.subjects.find(s => s.id === subjectId)?.progress || 0
+        const subject = state.subjects.find(
+            item => item.id === subjectId
         );
+
+        const manualProgress = Number(subject?.progress || 0);
 
         return {
             totalChapters: subjectChapters.length,
@@ -214,7 +188,7 @@
        SUBJECT CRUD
     ===================================================== */
 
-    function createSubject(data) {
+    function createSubject(data = {}) {
         const name = String(data.name || "").trim();
 
         if (!name) {
@@ -233,6 +207,8 @@
             return false;
         }
 
+        const now = new Date().toISOString();
+
         const subject = {
             id: createId("subject"),
             name,
@@ -242,13 +218,12 @@
             targetHours: Number(data.targetHours) || 0,
             progress: 0,
             archived: false,
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString()
+            createdAt: now,
+            updatedAt: now
         };
 
         state.subjects.push(subject);
         saveSubjects();
-
         render();
 
         notify("Subject created successfully.");
@@ -256,7 +231,7 @@
         return subject;
     }
 
-    function updateSubject(subjectId, data) {
+    function updateSubject(subjectId, data = {}) {
         const subject = state.subjects.find(
             item => item.id === subjectId
         );
@@ -335,7 +310,6 @@
         }
 
         render();
-
         notify("Subject deleted successfully.");
 
         return true;
@@ -354,10 +328,9 @@
         saveSubjects();
         render();
 
-        notify(
-            subject.archived
-                ? "Subject archived."
-                : "Subject restored."
+        notify(subject.archived
+            ? "Subject archived."
+            : "Subject restored."
         );
 
         return true;
@@ -367,7 +340,7 @@
        CHAPTER CRUD
     ===================================================== */
 
-    function createChapter(subjectId, data) {
+    function createChapter(subjectId, data = {}) {
         const subject = state.subjects.find(
             item => item.id === subjectId
         );
@@ -395,19 +368,20 @@
             return false;
         }
 
+        const now = new Date().toISOString();
+
         const chapter = {
             id: createId("chapter"),
             subjectId,
             title,
             description: String(data.description || "").trim(),
             completed: false,
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString()
+            createdAt: now,
+            updatedAt: now
         };
 
         state.chapters.push(chapter);
         saveChapters();
-
         render();
 
         notify("Chapter added successfully.");
@@ -415,7 +389,7 @@
         return chapter;
     }
 
-    function updateChapter(chapterId, data) {
+    function updateChapter(chapterId, data = {}) {
         const chapter = state.chapters.find(
             item => item.id === chapterId
         );
@@ -429,11 +403,20 @@
             return false;
         }
 
-        chapter.title = title;
-        chapter.description = String(
-            data.description || ""
-        ).trim();
+        const duplicate = state.chapters.some(
+            item =>
+                item.id !== chapterId &&
+                item.subjectId === chapter.subjectId &&
+                item.title.toLowerCase() === title.toLowerCase()
+        );
 
+        if (duplicate) {
+            notify("This chapter already exists.", "error");
+            return false;
+        }
+
+        chapter.title = title;
+        chapter.description = String(data.description || "").trim();
         chapter.updatedAt = new Date().toISOString();
 
         saveChapters();
@@ -461,18 +444,16 @@
         );
 
         if (subject) {
-            const stats = getSubjectStats(subject.id);
-            subject.progress = stats.chapterProgress;
+            subject.progress = getSubjectStats(subject.id).chapterProgress;
             subject.updatedAt = new Date().toISOString();
             saveSubjects();
         }
 
         render();
 
-        notify(
-            chapter.completed
-                ? "Chapter completed!"
-                : "Chapter marked as incomplete."
+        notify(chapter.completed
+            ? "Chapter completed!"
+            : "Chapter marked as incomplete."
         );
 
         return true;
@@ -494,7 +475,6 @@
         );
 
         saveChapters();
-
         render();
 
         notify("Chapter deleted.");
@@ -638,7 +618,6 @@
                 place-items: center;
                 border-radius: 14px;
                 font-size: 23px;
-                background: var(--subject-color, #5146E5);
                 background: color-mix(
                     in srgb,
                     var(--subject-color, #5146E5) 13%,
@@ -711,7 +690,7 @@
                 grid-column: 1 / -1;
             }
 
-            .fs-empty-state .fs-empty-icon {
+            .fs-empty-icon {
                 font-size: 42px;
                 margin-bottom: 12px;
             }
@@ -925,8 +904,7 @@
                         <p>Organize your learning, chapters and progress.</p>
                     </div>
 
-                    <button
-                        class="fs-primary-btn"
+                    <button class="fs-primary-btn"
                         type="button"
                         data-action="add-subject">
                         + Add Subject
@@ -951,8 +929,7 @@
                 </div>
 
                 <div class="fs-subject-toolbar">
-                    <input
-                        type="search"
+                    <input type="search"
                         id="fs-subject-search"
                         placeholder="Search your subjects..."
                         aria-label="Search subjects">
@@ -990,22 +967,28 @@
             0
         );
 
-        $("#fs-total-subjects").textContent =
-            activeSubjects.length;
+        const totalSubjectsElement = $("#fs-total-subjects");
+        const totalChaptersElement = $("#fs-total-chapters");
+        const totalTimeElement = $("#fs-total-study-time");
 
-        $("#fs-total-chapters").textContent =
-            state.chapters.length;
+        if (totalSubjectsElement) {
+            totalSubjectsElement.textContent = activeSubjects.length;
+        }
 
-        $("#fs-total-study-time").textContent =
-            formatMinutes(totalMinutes);
+        if (totalChaptersElement) {
+            totalChaptersElement.textContent = state.chapters.length;
+        }
+
+        if (totalTimeElement) {
+            totalTimeElement.textContent = formatMinutes(totalMinutes);
+        }
     }
 
     function getFilteredSubjects() {
         return state.subjects.filter(subject => {
-            const matchesSearch =
-                subject.name.toLowerCase().includes(
-                    state.searchQuery.toLowerCase()
-                );
+            const matchesSearch = subject.name.toLowerCase().includes(
+                state.searchQuery.toLowerCase()
+            );
 
             const matchesFilter =
                 state.filter === "all" ||
@@ -1027,10 +1010,8 @@
                 <div class="fs-empty-state">
                     <div class="fs-empty-icon">📚</div>
                     <h3>No subjects found</h3>
-                    <p>
-                        Create a subject to start organizing
-                        your learning.
-                    </p>
+                    <p>Create a subject to start organizing your learning.</p>
+
                     ${
                         state.filter !== "archived"
                             ? `<button class="fs-primary-btn"
@@ -1041,18 +1022,16 @@
                     }
                 </div>
             `;
-
             return;
         }
 
         grid.innerHTML = subjects.map(subject => {
             const stats = getSubjectStats(subject.id);
-            const color = escapeHTML(subject.color);
+            const color = escapeHTML(subject.color || SUBJECT_COLORS[0]);
             const progress = stats.progress;
 
             return `
-                <article
-                    class="fs-subject-card"
+                <article class="fs-subject-card"
                     data-subject-card="${escapeHTML(subject.id)}"
                     style="--subject-color:${color}">
 
@@ -1066,9 +1045,7 @@
                                 type="button"
                                 title="Edit subject"
                                 data-action="edit-subject"
-                                data-id="${escapeHTML(subject.id)}">
-                                ✎
-                            </button>
+                                data-id="${escapeHTML(subject.id)}">✎</button>
 
                             <button class="fs-icon-btn"
                                 type="button"
@@ -1082,9 +1059,7 @@
                                 type="button"
                                 title="Delete subject"
                                 data-action="delete-subject"
-                                data-id="${escapeHTML(subject.id)}">
-                                ×
-                            </button>
+                                data-id="${escapeHTML(subject.id)}">×</button>
                         </div>
                     </div>
 
@@ -1109,10 +1084,7 @@
                             ${stats.completedChapters}/${stats.totalChapters}
                             Chapters
                         </span>
-
-                        <span>
-                            ${formatMinutes(stats.totalMinutes)}
-                        </span>
+                        <span>${formatMinutes(stats.totalMinutes)}</span>
                     </div>
 
                 </article>
@@ -1152,7 +1124,6 @@
                             ${escapeHTML(subject.icon || "📚")}
                             ${escapeHTML(subject.name)}
                         </h3>
-
                         <div class="fs-muted">
                             Created ${formatDate(subject.createdAt)}
                         </div>
@@ -1179,9 +1150,7 @@
                 <div class="fs-subject-stats">
                     <div class="fs-stat-card">
                         <span>Completed Chapters</span>
-                        <strong>
-                            ${stats.completedChapters}/${stats.totalChapters}
-                        </strong>
+                        <strong>${stats.completedChapters}/${stats.totalChapters}</strong>
                     </div>
 
                     <div class="fs-stat-card">
@@ -1198,14 +1167,12 @@
                 <h3>Chapter List</h3>
 
                 <div class="fs-chapter-list">
-
                     ${
                         chapters.length
                             ? chapters.map(chapter => `
                                 <div class="fs-chapter-item">
 
-                                    <input
-                                        type="checkbox"
+                                    <input type="checkbox"
                                         ${chapter.completed ? "checked" : ""}
                                         ${subject.archived ? "disabled" : ""}
                                         data-action="toggle-chapter"
@@ -1235,16 +1202,12 @@
                                                 <button class="fs-icon-btn"
                                                     data-action="edit-chapter"
                                                     data-id="${escapeHTML(chapter.id)}"
-                                                    title="Edit chapter">
-                                                    ✎
-                                                </button>
+                                                    title="Edit chapter">✎</button>
 
                                                 <button class="fs-icon-btn"
                                                     data-action="delete-chapter"
                                                     data-id="${escapeHTML(chapter.id)}"
-                                                    title="Delete chapter">
-                                                    ×
-                                                </button>
+                                                    title="Delete chapter">×</button>
                                             `
                                             : ""
                                     }
@@ -1259,7 +1222,6 @@
                                 </div>
                             `
                     }
-
                 </div>
 
             </section>
@@ -1273,19 +1235,58 @@
     }
 
     /* =====================================================
-       FORM MODAL
+       FORM HELPERS
     ===================================================== */
 
     function closeForm() {
-        $(".fs-form-overlay")?.remove();
+        $$(".fs-form-overlay").forEach(overlay => overlay.remove());
     }
+
+    function handleFormOverlayClick(event, overlay) {
+        if (event.target === overlay) {
+            closeForm();
+            return;
+        }
+
+        const button = event.target.closest("[data-action]");
+        if (!button || !overlay.contains(button)) return;
+
+        const action = button.dataset.action;
+
+        if (action === "cancel-form") {
+            event.preventDefault();
+            closeForm();
+            return;
+        }
+
+        if (action === "choose-color") {
+            event.preventDefault();
+
+            const form = button.closest("form");
+            if (!form) return;
+
+            const colorInput = $('input[name="color"]', form);
+
+            if (colorInput) {
+                colorInput.value = button.dataset.color;
+            }
+
+            $$(".fs-color-choice", form).forEach(item => {
+                item.classList.toggle("selected", item === button);
+            });
+        }
+    }
+
+    /* =====================================================
+       SUBJECT FORM
+    ===================================================== */
 
     function openSubjectForm(subject = null) {
         closeForm();
 
         const editing = Boolean(subject);
-
         const overlay = document.createElement("div");
+
         overlay.className = "fs-form-overlay";
 
         const selectedColor = subject?.color || SUBJECT_COLORS[0];
@@ -1297,8 +1298,7 @@
 
                 <div class="fs-form-group">
                     <label for="fs-subject-name">Subject Name *</label>
-                    <input
-                        id="fs-subject-name"
+                    <input id="fs-subject-name"
                         name="name"
                         maxlength="60"
                         required
@@ -1308,8 +1308,7 @@
 
                 <div class="fs-form-group">
                     <label for="fs-subject-description">Description</label>
-                    <textarea
-                        id="fs-subject-description"
+                    <textarea id="fs-subject-description"
                         name="description"
                         maxlength="250"
                         placeholder="What will you learn?">${escapeHTML(
@@ -1319,8 +1318,7 @@
 
                 <div class="fs-form-group">
                     <label for="fs-subject-icon">Subject Icon / Emoji</label>
-                    <input
-                        id="fs-subject-icon"
+                    <input id="fs-subject-icon"
                         name="icon"
                         maxlength="8"
                         value="${escapeHTML(subject?.icon || "📚")}"
@@ -1332,8 +1330,7 @@
 
                     <div class="fs-color-options">
                         ${SUBJECT_COLORS.map(color => `
-                            <button
-                                type="button"
+                            <button type="button"
                                 class="fs-color-choice ${
                                     color === selectedColor ? "selected" : ""
                                 }"
@@ -1345,16 +1342,14 @@
                         `).join("")}
                     </div>
 
-                    <input
-                        type="hidden"
+                    <input type="hidden"
                         name="color"
                         value="${escapeHTML(selectedColor)}">
                 </div>
 
                 <div class="fs-form-group">
                     <label for="fs-subject-target">Weekly Target (Hours)</label>
-                    <input
-                        id="fs-subject-target"
+                    <input id="fs-subject-target"
                         type="number"
                         name="targetHours"
                         min="0"
@@ -1365,9 +1360,7 @@
                 <div class="fs-modal-actions">
                     <button type="button"
                         class="fs-secondary-btn"
-                        data-action="cancel-form">
-                        Cancel
-                    </button>
+                        data-action="cancel-form">Cancel</button>
 
                     <button type="submit" class="fs-primary-btn">
                         ${editing ? "Save Changes" : "Create Subject"}
@@ -1379,11 +1372,10 @@
 
         document.body.appendChild(overlay);
 
+        // FIX: Modal is in document.body, so events are handled here.
         overlay.addEventListener("click", event => {
-            if (event.target === overlay) closeForm();
+            handleFormOverlayClick(event, overlay);
         });
-
-        $("#fs-subject-name", overlay).focus();
 
         $("#fs-subject-form", overlay).addEventListener(
             "submit",
@@ -1407,14 +1399,20 @@
                 if (success) closeForm();
             }
         );
+
+        $("#fs-subject-name", overlay).focus();
     }
+
+    /* =====================================================
+       CHAPTER FORM
+    ===================================================== */
 
     function openChapterForm(subjectId, chapter = null) {
         closeForm();
 
         const editing = Boolean(chapter);
-
         const overlay = document.createElement("div");
+
         overlay.className = "fs-form-overlay";
 
         overlay.innerHTML = `
@@ -1425,8 +1423,7 @@
                 <div class="fs-form-group">
                     <label for="fs-chapter-title">Chapter Name *</label>
 
-                    <input
-                        id="fs-chapter-title"
+                    <input id="fs-chapter-title"
                         name="title"
                         maxlength="100"
                         required
@@ -1437,8 +1434,7 @@
                 <div class="fs-form-group">
                     <label for="fs-chapter-description">Description</label>
 
-                    <textarea
-                        id="fs-chapter-description"
+                    <textarea id="fs-chapter-description"
                         name="description"
                         maxlength="250"
                         placeholder="Optional chapter details">${escapeHTML(
@@ -1449,9 +1445,7 @@
                 <div class="fs-modal-actions">
                     <button type="button"
                         class="fs-secondary-btn"
-                        data-action="cancel-form">
-                        Cancel
-                    </button>
+                        data-action="cancel-form">Cancel</button>
 
                     <button type="submit" class="fs-primary-btn">
                         ${editing ? "Save Changes" : "Add Chapter"}
@@ -1463,11 +1457,10 @@
 
         document.body.appendChild(overlay);
 
+        // FIX: Chapter modal also handles its own body-level events.
         overlay.addEventListener("click", event => {
-            if (event.target === overlay) closeForm();
+            handleFormOverlayClick(event, overlay);
         });
-
-        $("#fs-chapter-title", overlay).focus();
 
         $("#fs-chapter-form", overlay).addEventListener(
             "submit",
@@ -1488,6 +1481,8 @@
                 if (success) closeForm();
             }
         );
+
+        $("#fs-chapter-title", overlay).focus();
     }
 
     /* =====================================================
@@ -1495,9 +1490,7 @@
     ===================================================== */
 
     function bindEvents(container) {
-        if (container.dataset.subjectEventsBound === "true") {
-            return;
-        }
+        if (container.dataset.subjectEventsBound === "true") return;
 
         container.dataset.subjectEventsBound = "true";
 
@@ -1553,29 +1546,6 @@
                         state.selectedSubjectId = null;
                         renderSubjectDetails();
                         return;
-
-                    case "cancel-form":
-                        closeForm();
-                        return;
-
-                    case "choose-color": {
-                        const form = button.closest("form");
-                        if (!form) return;
-
-                        const colorInput = $('input[name="color"]', form);
-                        if (colorInput) {
-                            colorInput.value = button.dataset.color;
-                        }
-
-                        $$(".fs-color-choice", form).forEach(item => {
-                            item.classList.toggle(
-                                "selected",
-                                item === button
-                            );
-                        });
-
-                        return;
-                    }
                 }
             }
 
@@ -1611,9 +1581,7 @@
         });
 
         document.addEventListener("keydown", event => {
-            if (event.key === "Escape") {
-                closeForm();
-            }
+            if (event.key === "Escape") closeForm();
         });
     }
 
