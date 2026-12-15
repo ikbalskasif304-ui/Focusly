@@ -1,7 +1,7 @@
 /* =========================================================
    FOCUSLY — MAIN APPLICATION CONTROLLER
    File: js/app.js
-   Version: 1.1.0
+   Version: 1.2.0
    ========================================================= */
 
 (function (window, document) {
@@ -9,7 +9,7 @@
 
     const APP_CONFIG = {
         name: "Focusly",
-        version: "1.1.0",
+        version: "1.2.0",
         defaultPage: "dashboard",
         defaultTheme: "light"
     };
@@ -64,9 +64,7 @@
     }
 
     function $$(selector, parent = document) {
-        return Array.from(
-            parent.querySelectorAll(selector)
-        );
+        return Array.from(parent.querySelectorAll(selector));
     }
 
     function createElement(tag, className, text) {
@@ -877,7 +875,10 @@
             overlay.addEventListener("click", function (event) {
                 if (
                     event.target === overlay ||
-                    event.target.closest("#search-modal-backdrop")
+                    (
+                        event.target instanceof Element &&
+                        event.target.closest("#search-modal-backdrop")
+                    )
                 ) {
                     closeSearch();
                 }
@@ -1034,13 +1035,13 @@
             },
             {
                 key: "studySchedule",
-                page: "study-hub",
+                page: "study-schedule",
                 title: ["title", "name", "subject"],
                 detail: ["description"]
             },
             {
                 key: "distractions",
-                page: "timer",
+                page: "distractions",
                 title: ["title", "name"],
                 detail: ["description"]
             }
@@ -1104,7 +1105,14 @@
     function getSearchPageItems() {
         const pages = new Map();
 
-        $$(".sidebar .nav-link[data-page]").forEach(function (item) {
+        const navigationItems = $$(
+            ".sidebar .nav-link[data-page], " +
+            ".mobile-bottom-nav [data-page], " +
+            "#mobile-more-menu [data-page], " +
+            ".mobile-more-menu [data-page]"
+        );
+
+        navigationItems.forEach(function (item) {
             const page = normalizePageName(item.dataset.page);
 
             if (!page || pages.has(page) || !getPageElement(page)) {
@@ -1220,10 +1228,17 @@
     function handleSearchEnter(query) {
         const results = performSearch(query);
 
-        if (results.length) {
+        if (!results.length) {
+            return;
+        }
+
+        const firstResult = $(
+            ".search-result-item",
             $(SELECTORS.searchResults)
-                ?.querySelector(".search-result-item")
-                ?.click();
+        );
+
+        if (firstResult instanceof HTMLButtonElement) {
+            firstResult.click();
         }
     }
 
@@ -1467,7 +1482,15 @@
 
             document.body.appendChild(overlay);
 
+            let finished = false;
+
             function finish(result) {
+                if (finished) {
+                    return;
+                }
+
+                finished = true;
+
                 overlay.remove();
 
                 document.removeEventListener(
@@ -1613,11 +1636,15 @@
             );
         });
 
-        document.addEventListener(
+        /*
+         * FocuslyStorage dispatches storage-updated
+         * on window, so this listener must also use window.
+         */
+        window.addEventListener(
             "focusly:storage-updated",
             function (event) {
                 emitEvent("data-updated", {
-                    ...event.detail
+                    ...(event.detail || {})
                 });
             }
         );
@@ -1673,11 +1700,14 @@
     function getPageTitle(pageName) {
         const page = normalizePageName(pageName);
 
-        const navigationItem = $$(".sidebar .nav-link[data-page]").find(
-            function (item) {
-                return normalizePageName(item.dataset.page) === page;
-            }
-        );
+        const navigationItem = $$(
+            ".sidebar .nav-link[data-page], " +
+            ".mobile-bottom-nav [data-page], " +
+            "#mobile-more-menu [data-page], " +
+            ".mobile-more-menu [data-page]"
+        ).find(function (item) {
+            return normalizePageName(item.dataset.page) === page;
+        });
 
         const label = (
             navigationItem?.querySelector("span")?.textContent ||
