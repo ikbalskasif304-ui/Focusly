@@ -1,13 +1,23 @@
 /* =========================================================
-   FOCUSLY — COMPONENTS CSS
-   File: css/components.css
-   Version: 2.0
-   Purpose: Professional reusable UI components
-   ========================================================= */
+   FOCUSLY — PREMIUM COMPONENTS
+   Complete component design system
+========================================================= */
 
-/* =========================
-   1. BUTTONS
-   ========================= */
+/* ---------- COMPONENT TOKENS ---------- */
+
+:root {
+    --bg-secondary: var(--surface-soft);
+    --bg-primary: var(--background);
+    --card-bg: var(--surface);
+    --input-bg: var(--surface);
+    --primary-color: var(--primary);
+    --secondary-color: var(--secondary);
+    --text-color: var(--text-primary);
+    --muted-color: var(--text-muted);
+    --border-color: var(--border);
+}
+
+/* ---------- BUTTONS ---------- */
 
 .btn {
     display: inline-flex;
@@ -23,21 +33,17 @@
     font-weight: 700;
     line-height: 1.3;
     cursor: pointer;
-    transition:
-        transform 0.2s ease,
-        background 0.2s ease,
-        color 0.2s ease,
-        box-shadow 0.2s ease,
-        border-color 0.2s ease;
+    transition: transform .2s ease, background .2s ease,
+        color .2s ease, box-shadow .2s ease, border-color .2s ease;
     -webkit-tap-highlight-color: transparent;
 }
 
 .btn:active {
-    transform: scale(0.97);
+    transform: scale(.97);
 }
 
 .btn:disabled {
-    opacity: 0.55;
+    opacity: .55;
     cursor: not-allowed;
     transform: none;
     box-shadow: none;
@@ -88,7 +94,7 @@
 }
 
 .btn-success:hover:not(:disabled) {
-    filter: brightness(0.94);
+    filter: brightness(.94);
     transform: translateY(-1px);
 }
 
@@ -99,7 +105,7 @@
 }
 
 .btn-danger:hover:not(:disabled) {
-    filter: brightness(0.94);
+    filter: brightness(.94);
     transform: translateY(-1px);
 }
 
@@ -144,11 +150,8 @@
     color: var(--text-secondary);
     background: var(--surface);
     cursor: pointer;
-    transition:
-        color 0.2s ease,
-        background 0.2s ease,
-        border-color 0.2s ease,
-        transform 0.2s ease;
+    transition: color .2s ease, background .2s ease,
+        border-color .2s ease, transform .2s ease;
 }
 
 .icon-btn:hover {
@@ -158,12 +161,10 @@
 }
 
 .icon-btn:active {
-    transform: scale(0.94);
+    transform: scale(.94);
 }
 
-/* =========================
-   2. BADGES & LABELS
-   ========================= */
+/* ---------- BADGES ---------- */
 
 .badge {
     display: inline-flex;
@@ -175,7 +176,7 @@
     font-size: 10px;
     font-weight: 800;
     line-height: 1.3;
-    letter-spacing: 0.2px;
+    letter-spacing: .2px;
 }
 
 .badge-primary {
@@ -190,7 +191,7 @@
 
 .badge-warning {
     color: #a96b13;
-    background: rgba(255, 180, 91, 0.18);
+    background: rgba(255, 180, 91, .18);
 }
 
 .badge-danger {
@@ -212,9 +213,7 @@
     background: currentColor;
 }
 
-/* =========================
-   3. FORM ELEMENTS
-   ========================= */
+/* ---------- FORMS ---------- */
 
 .form-group {
     display: flex;
@@ -252,15 +251,13 @@
     background: var(--surface);
     font-family: inherit;
     font-size: 13px;
-    transition:
-        border-color 0.2s ease,
-        box-shadow 0.2s ease,
-        background 0.2s ease;
+    transition: border-color .2s ease, box-shadow .2s ease,
+        background .2s ease;
 }
 
 .form-control::placeholder {
     color: var(--text-muted);
-    opacity: 0.85;
+    opacity: .85;
 }
 
 .form-control:hover:not(:disabled):not(:focus) {
@@ -273,7 +270,7 @@
 }
 
 .form-control:disabled {
-    opacity: 0.6;
+    opacity: .6;
     cursor: not-allowed;
     background: var(--bg-secondary);
 }
@@ -336,9 +333,7 @@ select.form-control option {
     cursor: pointer;
 }
 
-/* =========================
-   4. SUBJECT NOTEBOOK CARDS
-   ========================= */
+/* ---------- SUBJECT CARDS ---------- */
 
 .subject-grid {
     display: grid;
@@ -357,10 +352,8 @@ select.form-control option {
     border-radius: 17px;
     background: var(--surface);
     cursor: pointer;
-    transition:
-        transform 0.25s ease,
-        box-shadow 0.25s ease,
-        border-color 0.25s ease;
+    transition: transform .25s ease, box-shadow .25s ease,
+        border-color .25s ease;
 }
 
 .subject-card::before {
@@ -445,12 +438,10 @@ select.form-control option {
     width: var(--progress, 0%);
     border-radius: inherit;
     background: var(--subject-color, var(--primary));
-    transition: width 0.5s ease;
+    transition: width .5s ease;
 }
 
-/* =========================
-   5. CHAPTER CARDS
-   ========================= */
+/* ---------- CHAPTERS ---------- */
 
 .chapter-list {
     display: flex;
@@ -466,10 +457,8 @@ select.form-control option {
     border: 1px solid var(--border);
     border-radius: 13px;
     background: var(--surface);
-    transition:
-        border-color 0.2s ease,
-        background 0.2s ease,
-        transform 0.2s ease;
+    transition: border-color .2s ease, background .2s ease,
+        transform .2s ease;
 }
 
 .chapter-card:hover {
@@ -513,9 +502,7 @@ select.form-control option {
     flex-shrink: 0;
 }
 
-/* =========================
-   6. TASK CARDS
-   ========================= */
+/* ---------- TASKS ---------- */
 
 .task-list {
     display: flex;
@@ -531,9 +518,7 @@ select.form-control option {
     border: 1px solid var(--border);
     border-radius: 13px;
     background: var(--surface);
-    transition:
-        background 0.2s ease,
-        border-color 0.2s ease;
+    transition: background .2s ease, border-color .2s ease;
 }
 
 .task-card:hover {
@@ -597,9 +582,7 @@ select.form-control option {
     color: var(--success);
 }
 
-/* =========================
-   7. NOTEBOOK / NOTES
-   ========================= */
+/* ---------- NOTES ---------- */
 
 .notebook-grid {
     display: grid;
@@ -621,12 +604,10 @@ select.form-control option {
             color-mix(in srgb, var(--border) 75%, transparent) 28px
         ),
         var(--surface);
-    box-shadow: 0 4px 12px rgba(20, 30, 50, 0.04);
+    box-shadow: 0 4px 12px rgba(20, 30, 50, .04);
     cursor: pointer;
-    transition:
-        transform 0.2s ease,
-        box-shadow 0.2s ease,
-        border-color 0.2s ease;
+    transition: transform .2s ease, box-shadow .2s ease,
+        border-color .2s ease;
 }
 
 .notebook-card::before {
@@ -640,7 +621,7 @@ select.form-control option {
 }
 
 .notebook-card:hover {
-    transform: translateY(-3px) rotate(-0.4deg);
+    transform: translateY(-3px) rotate(-.4deg);
     box-shadow: var(--shadow-md);
 }
 
@@ -668,9 +649,7 @@ select.form-control option {
     font-size: 10px;
 }
 
-/* =========================
-   8. FLASHCARDS
-   ========================= */
+/* ---------- FLASHCARDS ---------- */
 
 .flashcard {
     position: relative;
@@ -690,7 +669,7 @@ select.form-control option {
 
 .flashcard-inner {
     width: 100%;
-    transition: transform 0.45s ease;
+    transition: transform .45s ease;
     transform-style: preserve-3d;
 }
 
@@ -725,9 +704,7 @@ select.form-control option {
     text-align: center;
 }
 
-/* =========================
-   9. CALENDAR COMPONENTS
-   ========================= */
+/* ---------- CALENDAR ---------- */
 
 .calendar-container {
     padding: 18px;
@@ -784,10 +761,8 @@ select.form-control option {
     font-family: inherit;
     font-size: 11px;
     cursor: pointer;
-    transition:
-        color 0.2s ease,
-        background 0.2s ease,
-        border-color 0.2s ease;
+    transition: color .2s ease, background .2s ease,
+        border-color .2s ease;
 }
 
 .calendar-day:hover {
@@ -807,7 +782,7 @@ select.form-control option {
 
 .calendar-day.muted {
     color: var(--text-muted);
-    opacity: 0.5;
+    opacity: .5;
 }
 
 .calendar-day.has-event::after {
@@ -820,9 +795,7 @@ select.form-control option {
     background: var(--accent);
 }
 
-/* =========================
-   10. ACHIEVEMENT BADGES
-   ========================= */
+/* ---------- ACHIEVEMENTS ---------- */
 
 .achievement-grid {
     display: grid;
@@ -840,10 +813,8 @@ select.form-control option {
     border-radius: 15px;
     background: var(--surface);
     text-align: center;
-    transition:
-        transform 0.2s ease,
-        box-shadow 0.2s ease,
-        border-color 0.2s ease;
+    transition: transform .2s ease, box-shadow .2s ease,
+        border-color .2s ease;
 }
 
 .achievement-card:hover {
@@ -859,12 +830,12 @@ select.form-control option {
     height: 52px;
     border-radius: 50%;
     color: #bd811f;
-    background: rgba(255, 180, 91, 0.18);
+    background: rgba(255, 180, 91, .18);
     font-size: 23px;
 }
 
 .achievement-card.locked {
-    opacity: 0.48;
+    opacity: .48;
     filter: grayscale(1);
 }
 
@@ -880,9 +851,7 @@ select.form-control option {
     line-height: 1.5;
 }
 
-/* =========================
-   11. NOTIFICATIONS
-   ========================= */
+/* ---------- NOTIFICATIONS ---------- */
 
 .notification-list {
     display: flex;
@@ -898,9 +867,7 @@ select.form-control option {
     border: 1px solid var(--border);
     border-radius: 13px;
     background: var(--surface);
-    transition:
-        background 0.2s ease,
-        border-color 0.2s ease;
+    transition: background .2s ease, border-color .2s ease;
 }
 
 .notification-item.unread {
@@ -944,9 +911,7 @@ select.form-control option {
     font-size: 9px;
 }
 
-/* =========================
-   12. DIGITAL LIBRARY CARDS
-   ========================= */
+/* ---------- LIBRARY ---------- */
 
 .library-grid {
     display: grid;
@@ -964,10 +929,8 @@ select.form-control option {
     border-radius: 14px;
     background: var(--surface);
     cursor: pointer;
-    transition:
-        border-color 0.2s ease,
-        box-shadow 0.2s ease,
-        transform 0.2s ease;
+    transition: border-color .2s ease, box-shadow .2s ease,
+        transform .2s ease;
 }
 
 .library-card:hover {
@@ -1009,9 +972,7 @@ select.form-control option {
     font-size: 10px;
 }
 
-/* =========================
-   13. MODAL COMPONENTS
-   ========================= */
+/* ---------- MODALS ---------- */
 
 .modal-content {
     width: min(520px, calc(100% - 30px));
@@ -1064,9 +1025,7 @@ select.form-control option {
     border-top: 1px solid var(--border);
 }
 
-/* =========================
-   14. EMPTY STATES
-   ========================= */
+/* ---------- EMPTY STATES ---------- */
 
 .empty-state {
     display: flex;
@@ -1111,9 +1070,7 @@ select.form-control option {
     margin-top: 17px;
 }
 
-/* =========================
-   15. TOOLTIP
-   ========================= */
+/* ---------- TOOLTIPS ---------- */
 
 [data-tooltip] {
     position: relative;
@@ -1128,7 +1085,7 @@ select.form-control option {
     width: max-content;
     max-width: 190px;
     padding: 7px 10px;
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, .08);
     border-radius: 7px;
     color: #fff;
     background: #25263a;
@@ -1140,7 +1097,7 @@ select.form-control option {
     visibility: hidden;
     pointer-events: none;
     transform: translate(-50%, 4px);
-    transition: 0.2s ease;
+    transition: .2s ease;
 }
 
 [data-tooltip]:hover::after,
@@ -1150,9 +1107,7 @@ select.form-control option {
     transform: translate(-50%, 0);
 }
 
-/* =========================
-   16. AVATARS
-   ========================= */
+/* ---------- AVATARS ---------- */
 
 .avatar {
     display: inline-flex;
@@ -1188,9 +1143,7 @@ select.form-control option {
     font-size: 17px;
 }
 
-/* =========================
-   17. DIVIDERS & UTILITIES
-   ========================= */
+/* ---------- DIVIDERS & UTILITIES ---------- */
 
 .divider {
     width: 100%;
@@ -1284,16 +1237,14 @@ select.form-control option {
     display: none !important;
 }
 
-/* =========================
-   18. DARK THEME SUPPORT
-   ========================= */
+/* ---------- DARK THEME ---------- */
 
 [data-theme="dark"] .notebook-card {
     background:
         repeating-linear-gradient(
             transparent,
             transparent 27px,
-            rgba(255, 255, 255, 0.08) 28px
+            rgba(255, 255, 255, .08) 28px
         ),
         var(--surface);
     box-shadow: none;
@@ -1334,9 +1285,7 @@ select.form-control option {
     background: color-mix(in srgb, var(--primary) 18%, var(--surface));
 }
 
-/* =========================
-   19. ACCESSIBILITY
-   ========================= */
+/* ---------- ACCESSIBILITY ---------- */
 
 .btn:focus-visible,
 .icon-btn:focus-visible,
@@ -1365,9 +1314,7 @@ select.form-control option {
     outline-color: color-mix(in srgb, var(--primary) 65%, transparent);
 }
 
-/* =========================
-   20. RESPONSIVE COMPONENTS
-   ========================= */
+/* ---------- RESPONSIVE ---------- */
 
 @media (max-width: 1024px) {
     .subject-grid,
@@ -1465,9 +1412,7 @@ select.form-control option {
     }
 }
 
-/* =========================
-   21. TOUCH DEVICE SUPPORT
-   ========================= */
+/* ---------- TOUCH DEVICES ---------- */
 
 @media (hover: none) {
     .subject-card:hover,
@@ -1484,18 +1429,16 @@ select.form-control option {
     }
 }
 
-/* =========================
-   22. REDUCED MOTION
-   ========================= */
+/* ---------- REDUCED MOTION ---------- */
 
 @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
     *::after {
         scroll-behavior: auto !important;
-        animation-duration: 0.01ms !important;
+        animation-duration: .01ms !important;
         animation-iteration-count: 1 !important;
-        transition-duration: 0.01ms !important;
+        transition-duration: .01ms !important;
     }
 
     .subject-card:hover,
