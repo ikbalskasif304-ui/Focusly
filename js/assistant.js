@@ -1,13 +1,26 @@
 /* ============================================================
-   FOCUSLY — STUDY ASSISTANT
+   FOCUSLY — SMART OFFLINE STUDY ASSISTANT
    File: js/assistant.js
-   Version: 3.0.0
-   Mode: Offline Study Assistant
-   Storage: FocuslyStorage + LocalStorage
+   Version: 4.0.0
+
+   Features:
+   - Offline rule-based study assistant
+   - FocuslyStorage integration
+   - Study progress overview
+   - Subject and task suggestions
+   - Exam and revision reminders
+   - Persistent chat history
+   - Quick questions
+   - Responsive interface
+   - Safe text rendering
    ============================================================ */
 
 (function (window, document) {
     "use strict";
+
+    const STORAGE_KEY = "focusly_assistant_conversations";
+    const MAX_MESSAGES = 100;
+    const MAX_MESSAGE_LENGTH = 1000;
 
     const Assistant = {
         initialized: false,
@@ -20,8 +33,6 @@
         revisions: [],
 
         conversations: [],
-
-        conversationKey: "focusly_assistant_conversations",
 
         quickQuestions: [
             {
@@ -58,38 +69,38 @@
 
         /* =====================================================
            INITIALIZATION
-        ===================================================== */
+           ===================================================== */
 
         init() {
-            if (this.initialized) {
-                this.refresh();
-                return true;
-            }
-
-            if (!window.FocuslyStorage) {
-                console.warn(
-                    "[Focusly Assistant] Storage is unavailable."
-                );
-                return false;
-            }
-
             const page = document.getElementById(
                 "page-assistant"
             );
 
-            if (!page) {
-                return false;
-            }
+            if (!page) return false;
 
             const layout = page.querySelector(
                 ".assistant-layout"
             );
 
             if (!layout) {
-                console.error(
+                console.warn(
                     "[Focusly Assistant] Assistant layout not found."
                 );
+
                 return false;
+            }
+
+            if (!window.FocuslyStorage) {
+                console.warn(
+                    "[Focusly Assistant] Storage is unavailable."
+                );
+
+                return false;
+            }
+
+            if (this.initialized) {
+                this.refresh();
+                return true;
             }
 
             this.loadData();
@@ -97,8 +108,8 @@
 
             this.createInterface(layout);
             this.injectStyles();
-
             this.bindEvents();
+
             this.renderHistory();
             this.renderSnapshot();
             this.renderRecommendations();
@@ -114,59 +125,77 @@
 
         /* =====================================================
            STORAGE
-        ===================================================== */
+           ===================================================== */
 
-        safeGet(key, fallback = []) {
+        safeGetCollection(name) {
             try {
-                const value = FocuslyStorage.get(key);
+                const storage = window.FocuslyStorage;
 
-                return value === undefined || value === null
-                    ? fallback
-                    : value;
+                if (
+                    !storage ||
+                    typeof storage.getAllItems !== "function"
+                ) {
+                    return [];
+                }
+
+                const result = storage.getAllItems(name);
+
+                return Array.isArray(result)
+                    ? result
+                    : [];
 
             } catch (error) {
                 console.warn(
-                    "[Focusly Assistant] Could not read:",
-                    key,
+                    "[Focusly Assistant] Could not load:",
+                    name,
                     error
                 );
 
-                return fallback;
+                return [];
+            }
+        },
+
+        getSettings() {
+            try {
+                return (
+                    window.FocuslyStorage?.getSettings?.() || {}
+                );
+            } catch (error) {
+                console.warn(
+                    "[Focusly Assistant] Settings unavailable.",
+                    error
+                );
+
+                return {};
             }
         },
 
         loadData() {
-            this.sessions = this.safeGet("studySessions");
-            this.subjects = this.safeGet("subjects");
-            this.tasks = this.safeGet("tasks");
-            this.exams = this.safeGet("exams");
-            this.revisions = this.safeGet("revision");
+            this.sessions = this.safeGetCollection(
+                "studySessions"
+            );
 
-            if (!Array.isArray(this.sessions)) {
-                this.sessions = [];
-            }
+            this.subjects = this.safeGetCollection(
+                "subjects"
+            );
 
-            if (!Array.isArray(this.subjects)) {
-                this.subjects = [];
-            }
+            this.tasks = this.safeGetCollection(
+                "tasks"
+            );
 
-            if (!Array.isArray(this.tasks)) {
-                this.tasks = [];
-            }
+            this.exams = this.safeGetCollection(
+                "exams"
+            );
 
-            if (!Array.isArray(this.exams)) {
-                this.exams = [];
-            }
-
-            if (!Array.isArray(this.revisions)) {
-                this.revisions = [];
-            }
+            this.revisions = this.safeGetCollection(
+                "revision"
+            );
         },
 
         loadConversations() {
             try {
                 const saved = localStorage.getItem(
-                    this.conversationKey
+                    STORAGE_KEY
                 );
 
                 const parsed = saved
@@ -174,12 +203,18 @@
                     : [];
 
                 this.conversations = Array.isArray(parsed)
-                    ? parsed.slice(-100)
+                    ? parsed
+                        .filter(item =>
+                            item &&
+                            typeof item.content === "string" &&
+                            ["user", "assistant"].includes(item.role)
+                        )
+                        .slice(-MAX_MESSAGES)
                     : [];
 
             } catch (error) {
                 console.warn(
-                    "[Focusly Assistant] Conversation history unavailable.",
+                    "[Focusly Assistant] Chat history unavailable.",
                     error
                 );
 
@@ -189,18 +224,20 @@
 
         saveConversations() {
             try {
+                this.conversations = this.conversations.slice(
+                    -MAX_MESSAGES
+                );
+
                 localStorage.setItem(
-                    this.conversationKey,
-                    JSON.stringify(
-                        this.conversations.slice(-100)
-                    )
+                    STORAGE_KEY,
+                    JSON.stringify(this.conversations)
                 );
 
                 return true;
 
             } catch (error) {
                 console.error(
-                    "[Focusly Assistant] Could not save conversation.",
+                    "[Focusly Assistant] Could not save chat history.",
                     error
                 );
 
@@ -210,22 +247,7 @@
 
         /* =====================================================
            UTILITIES
-        ===================================================== */
-
-        createId() {
-            if (
-                window.crypto &&
-                typeof window.crypto.randomUUID === "function"
-            ) {
-                return window.crypto.randomUUID();
-            }
-
-            return (
-                "assistant_" +
-                Date.now().toString(36) +
-                Math.random().toString(36).slice(2, 9)
-            );
-        },
+           ===================================================== */
 
         normalize(value) {
             return String(value || "")
@@ -280,7 +302,7 @@
         formatTime(minutes) {
             const total = Math.max(
                 0,
-                Math.floor(Number(minutes) || 0)
+                Math.round(Number(minutes) || 0)
             );
 
             const hours = Math.floor(total / 60);
@@ -290,16 +312,10 @@
                 return `${hours}h ${remaining}m`;
             }
 
-            if (hours) {
-                return `${hours}h`;
-            }
+            if (hours) return `${hours}h`;
 
             return `${remaining}m`;
         },
-
-        /* =====================================================
-           STUDY DATA
-        ===================================================== */
 
         getSessionDate(session) {
             const value =
@@ -338,15 +354,17 @@
                 0
             );
 
-            if (
+            return (
                 Number.isFinite(seconds) &&
                 seconds > 0
-            ) {
-                return seconds / 60;
-            }
-
-            return 0;
+            )
+                ? seconds / 60
+                : 0;
         },
+
+        /* =====================================================
+           STUDY DATA
+           ===================================================== */
 
         getTodaySessions() {
             const today = this.getDateKey();
@@ -354,8 +372,10 @@
             return this.sessions.filter(session => {
                 const date = this.getSessionDate(session);
 
-                return date &&
-                    this.getDateKey(date) === today;
+                return (
+                    date &&
+                    this.getDateKey(date) === today
+                );
             });
         },
 
@@ -376,8 +396,8 @@
         },
 
         getSubjectName(id) {
-            const subject = this.subjects.find(
-                item => String(item.id) === String(id)
+            const subject = this.subjects.find(item =>
+                String(item.id) === String(id)
             );
 
             return subject
@@ -389,25 +409,35 @@
             const result = {};
 
             this.sessions.forEach(session => {
-                const id =
+                const subjectId =
                     session.subjectId ||
                     session.subjectID ||
-                    session.subject ||
-                    "general";
+                    null;
 
-                if (!result[id]) {
-                    result[id] = {
-                        id,
-                        name: this.getSubjectName(id),
+                const subjectName = subjectId
+                    ? this.getSubjectName(subjectId)
+                    : (
+                        session.subject ||
+                        "General Study"
+                    );
+
+                const key = subjectId
+                    ? String(subjectId)
+                    : subjectName;
+
+                if (!result[key]) {
+                    result[key] = {
+                        id: key,
+                        name: subjectName,
                         minutes: 0,
                         sessions: 0
                     };
                 }
 
-                result[id].minutes +=
+                result[key].minutes +=
                     this.getSessionMinutes(session);
 
-                result[id].sessions++;
+                result[key].sessions++;
             });
 
             return Object.values(result).sort(
@@ -433,13 +463,13 @@
 
             return this.exams
                 .map(exam => {
-                    const dateValue =
+                    const value =
                         exam.examDate ||
                         exam.date ||
                         exam.startDate;
 
-                    const date = dateValue
-                        ? new Date(dateValue)
+                    const date = value
+                        ? new Date(value)
                         : null;
 
                     return {
@@ -447,15 +477,13 @@
                         parsedDate: date
                     };
                 })
-                .filter(exam => {
-                    return (
-                        exam.parsedDate &&
-                        !Number.isNaN(
-                            exam.parsedDate.getTime()
-                        ) &&
-                        exam.parsedDate >= today
-                    );
-                })
+                .filter(exam =>
+                    exam.parsedDate &&
+                    !Number.isNaN(
+                        exam.parsedDate.getTime()
+                    ) &&
+                    exam.parsedDate >= today
+                )
                 .sort(
                     (a, b) =>
                         a.parsedDate - b.parsedDate
@@ -467,25 +495,25 @@
                 return !(
                     item.completed === true ||
                     item.status === "completed" ||
+                    item.status === "done" ||
                     Boolean(item.completedAt)
                 );
             });
         },
 
         getDailyGoal() {
-            try {
-                const settings =
-                    FocuslyStorage.getSettings() || {};
+            const settings = this.getSettings();
 
-                const goal = Number(
-                    settings.dailyStudyGoal || 240
-                );
+            const value = Number(
+                settings.dailyStudyGoal || 240
+            );
 
-                return goal > 0 ? goal : 240;
-
-            } catch (error) {
-                return 240;
-            }
+            return (
+                Number.isFinite(value) &&
+                value > 0
+            )
+                ? value
+                : 240;
         },
 
         getSummary() {
@@ -495,10 +523,12 @@
             return {
                 today,
                 goal,
+
                 percentage: Math.min(
                     100,
                     Math.round((today / goal) * 100)
                 ),
+
                 total: this.getTotalMinutes(),
                 sessions: this.sessions.length,
                 subjects: this.subjects.length,
@@ -509,8 +539,8 @@
         },
 
         /* =====================================================
-           STUDY PLANNER
-        ===================================================== */
+           STUDY PLAN
+           ===================================================== */
 
         createStudyPlan() {
             const plan = [];
@@ -520,32 +550,32 @@
             const tasks = this.getPendingTasks();
             const subjects = this.getSubjectPerformance();
 
-            if (revisions.length) {
-                const item = revisions[0];
-
-                plan.push({
-                    title: "Revision Session",
-                    detail:
-                        item.title ||
-                        item.topic ||
-                        "Review a pending topic",
-                    duration: "20 minutes",
-                    icon: "🔄"
-                });
-            }
-
             if (exams.length) {
                 const exam = exams[0];
 
                 plan.push({
+                    icon: "🎯",
                     title: "Exam Preparation",
                     detail:
                         exam.title ||
                         exam.name ||
                         exam.subject ||
                         "Prepare for your upcoming exam",
-                    duration: "30 minutes",
-                    icon: "🎯"
+                    duration: "30 minutes"
+                });
+            }
+
+            if (revisions.length) {
+                const revision = revisions[0];
+
+                plan.push({
+                    icon: "🔄",
+                    title: "Revision Session",
+                    detail:
+                        revision.title ||
+                        revision.topic ||
+                        "Review a pending topic",
+                    duration: "20 minutes"
                 });
             }
 
@@ -553,72 +583,42 @@
                 const task = tasks[0];
 
                 plan.push({
-                    title: "Task Completion",
+                    icon: "📝",
+                    title: "Complete a Task",
                     detail:
                         task.title ||
                         task.name ||
-                        "Complete a pending task",
-                    duration: "25 minutes",
-                    icon: "📝"
+                        "Work on a pending task",
+                    duration: "25 minutes"
                 });
             }
 
             if (subjects.length) {
                 plan.push({
+                    icon: "📚",
                     title: "Subject Practice",
                     detail:
-                        `Spend some time with ${subjects[0].name}`,
-                    duration: "25 minutes",
-                    icon: "📚"
+                        `Review ${subjects[0].name}`,
+                    duration: "25 minutes"
                 });
             }
 
             if (!plan.length) {
                 plan.push({
-                    title: "Start a Study Session",
+                    icon: "🌱",
+                    title: "Start Learning",
                     detail:
-                        "Choose a subject and set one small learning goal.",
-                    duration: "25 minutes",
-                    icon: "🌱"
+                        "Choose a subject and one small learning goal.",
+                    duration: "25 minutes"
                 });
             }
 
             return plan;
         },
 
-        getFocusTips() {
-            return [
-                {
-                    title: "Set a clear goal",
-                    detail:
-                        "Decide what you want to finish before starting."
-                },
-                {
-                    title: "Use focus sessions",
-                    detail:
-                        "Try a comfortable study period followed by a short break."
-                },
-                {
-                    title: "Reduce distractions",
-                    detail:
-                        "Keep unrelated apps and tabs away while studying."
-                },
-                {
-                    title: "Practice active recall",
-                    detail:
-                        "Try explaining a topic without looking at your notes."
-                },
-                {
-                    title: "Review regularly",
-                    detail:
-                        "Return to important topics over several sessions."
-                }
-            ];
-        },
-
         /* =====================================================
            RESPONSE ENGINE
-        ===================================================== */
+           ===================================================== */
 
         getResponse(message) {
             const text = this.normalize(message);
@@ -627,7 +627,9 @@
                 return "Please enter a question.";
             }
 
-            if (/^(hi|hello|hey|good morning|good afternoon|good evening)$/.test(text)) {
+            if (
+                /^(hi|hello|hey|good morning|good afternoon|good evening)$/.test(text)
+            ) {
                 return (
                     `${this.getGreeting()}! Welcome to Focusly.\n\n` +
                     "I can help you organize your study routine, " +
@@ -696,8 +698,7 @@
 
             if (
                 text.includes("motivation") ||
-                text.includes("motivate") ||
-                text.includes("lazy")
+                text.includes("motivate")
             ) {
                 return this.buildMotivationResponse();
             }
@@ -730,26 +731,21 @@
             });
 
             response +=
-                "Adjust this plan according to your school schedule and available time.";
+                "Adjust this plan according to your school schedule, available time and energy.";
 
             return response;
         },
 
         buildFocusResponse() {
-            const tips = this.getFocusTips();
-
-            let response =
-                "Here are some practical focus suggestions:\n\n";
-
-            tips.forEach((tip, index) => {
-                response +=
-                    `${index + 1}. ${tip.title}\n`;
-
-                response +=
-                    `${tip.detail}\n\n`;
-            });
-
-            return response;
+            return (
+                "Here are some practical ways to support your focus:\n\n" +
+                "1. Set one clear and manageable study goal.\n" +
+                "2. Keep unrelated apps and tabs away while studying.\n" +
+                "3. Try a comfortable focus session followed by a break.\n" +
+                "4. Keep your study materials ready before starting.\n" +
+                "5. Take breaks when you need them.\n\n" +
+                "A consistent and realistic routine is more useful than an exhausting one."
+            );
         },
 
         buildRevisionResponse() {
@@ -771,7 +767,7 @@
             });
 
             response +=
-                "\nStart with one topic and test your understanding.";
+                "\nStart with one topic and check your understanding.";
 
             return response;
         },
@@ -851,13 +847,17 @@
             });
 
             response +=
-                "\nChoose one task and break it into smaller steps.";
+                "\nChoose one task and divide it into smaller steps.";
 
             return response;
         },
 
         buildSubjectResponse() {
-            if (!this.subjects.length) {
+            const subjects = this.subjects.filter(
+                subject => !subject.archived
+            );
+
+            if (!subjects.length) {
                 return (
                     "You haven't added any subjects yet.\n\n" +
                     "Open My Subjects to add your subjects."
@@ -869,25 +869,25 @@
             let response =
                 "Here are your subjects:\n\n";
 
-            this.subjects.forEach((subject, index) => {
-                const performanceItem = performance.find(
-                    item =>
-                        String(item.id) === String(subject.id)
+            subjects.forEach((subject, index) => {
+                const item = performance.find(
+                    entry =>
+                        String(entry.id) === String(subject.id)
                 );
 
                 response +=
                     `${index + 1}. ${subject.name || "Unnamed Subject"}`;
 
-                if (performanceItem) {
+                if (item) {
                     response +=
-                        ` — ${this.formatTime(performanceItem.minutes)} recorded`;
+                        ` — ${this.formatTime(item.minutes)} recorded`;
                 }
 
                 response += "\n";
             });
 
             response +=
-                "\nTime-based suggestions do not measure your actual understanding.";
+                "\nRecorded study time does not measure your actual understanding.";
 
             return response;
         },
@@ -930,50 +930,62 @@
         buildGeneralResponse() {
             return (
                 "I'm your Focusly offline study assistant.\n\n" +
-                "You can ask me about:\n\n" +
+                "I can help you with:\n" +
                 "• Study planning\n" +
-                "• Focus and concentration\n" +
-                "• Revision suggestions\n" +
-                "• Exam preparation\n" +
                 "• Study progress\n" +
+                "• Focus suggestions\n" +
+                "• Subject recommendations\n" +
                 "• Pending tasks\n" +
-                "• Subject suggestions\n" +
-                "• Time management\n\n" +
-                "I use predefined guidance and your locally stored Focusly data. " +
-                "I do not connect to an online generative AI service."
+                "• Exam preparation\n" +
+                "• Revision reminders\n" +
+                "• Daily study goals\n\n" +
+                "Try asking: \"Show my study progress\" or \"Plan my study day\"."
             );
         },
 
         /* =====================================================
-           CONVERSATIONS
-        ===================================================== */
+           MESSAGES
+           ===================================================== */
 
         addMessage(role, content) {
-            const message = {
+            this.conversations.push({
                 id: this.createId(),
                 role,
                 content: String(content || ""),
                 createdAt: new Date().toISOString()
-            };
+            });
 
-            this.conversations.push(message);
-
-            this.conversations =
-                this.conversations.slice(-100);
+            this.conversations = this.conversations.slice(
+                -MAX_MESSAGES
+            );
 
             this.saveConversations();
+        },
 
-            return message;
+        createId() {
+            if (
+                window.crypto &&
+                typeof window.crypto.randomUUID === "function"
+            ) {
+                return window.crypto.randomUUID();
+            }
+
+            return (
+                "assistant_" +
+                Date.now().toString(36) +
+                "_" +
+                Math.random().toString(36).slice(2, 9)
+            );
         },
 
         async sendMessage(message) {
-            const text = String(message || "").trim();
+            if (this.sending) return;
 
-            if (!text || this.sending) {
-                return;
-            }
+            const cleanMessage = String(
+                message || ""
+            ).trim().slice(0, MAX_MESSAGE_LENGTH);
 
-            this.sending = true;
+            if (!cleanMessage) return;
 
             const input = document.getElementById(
                 "assistant-input"
@@ -983,33 +995,41 @@
                 "#assistant-form button[type='submit']"
             );
 
+            this.sending = true;
+
             if (input) input.disabled = true;
             if (sendButton) sendButton.disabled = true;
 
-            this.addMessage("user", text);
+            this.addMessage("user", cleanMessage);
             this.renderHistory();
+
             this.showTyping();
 
             try {
                 await new Promise(resolve =>
-                    setTimeout(resolve, 350)
+                    window.setTimeout(resolve, 350)
                 );
 
-                const response = this.getResponse(text);
+                this.loadData();
 
-                this.hideTyping();
+                const response = this.getResponse(
+                    cleanMessage
+                );
 
-                this.addMessage("assistant", response);
+                this.addMessage(
+                    "assistant",
+                    response
+                );
 
                 this.renderHistory();
+                this.renderSnapshot();
+                this.renderRecommendations();
 
             } catch (error) {
                 console.error(
                     "[Focusly Assistant] Response error:",
                     error
                 );
-
-                this.hideTyping();
 
                 this.addMessage(
                     "assistant",
@@ -1019,6 +1039,8 @@
                 this.renderHistory();
 
             } finally {
+                this.hideTyping();
+
                 this.sending = false;
 
                 if (input) {
@@ -1050,14 +1072,9 @@
 
         /* =====================================================
            INTERFACE
-        ===================================================== */
+           ===================================================== */
 
         createInterface(layout) {
-            /*
-             * Replace only the Assistant layout.
-             * Keep the existing page heading and other pages intact.
-             */
-
             layout.innerHTML = `
                 <div class="fa3-layout">
 
@@ -1065,9 +1082,7 @@
 
                         <header class="fa3-chat-header">
 
-                            <div class="fa3-avatar">
-                                ✨
-                            </div>
+                            <div class="fa3-avatar">✨</div>
 
                             <div class="fa3-chat-title">
                                 <h3>Focusly Assistant</h3>
@@ -1080,8 +1095,7 @@
                             <button
                                 type="button"
                                 id="fa3-clear"
-                                class="fa3-clear"
-                            >
+                                class="fa3-clear">
                                 Clear Chat
                             </button>
 
@@ -1091,14 +1105,13 @@
                             id="assistant-messages"
                             class="fa3-messages"
                             aria-live="polite"
-                            aria-label="Assistant conversation"
-                        ></div>
+                            aria-label="Assistant conversation">
+                        </div>
 
                         <div
                             id="fa3-typing"
                             class="fa3-typing"
-                            hidden
-                        >
+                            hidden>
                             <span></span>
                             <span></span>
                             <span></span>
@@ -1107,22 +1120,19 @@
 
                         <form
                             id="assistant-form"
-                            class="fa3-input-area"
-                        >
+                            class="fa3-input-area">
 
                             <input
                                 type="text"
                                 id="assistant-input"
                                 placeholder="Ask me about your studies..."
                                 autocomplete="off"
-                                maxlength="1000"
-                                required
-                            >
+                                maxlength="${MAX_MESSAGE_LENGTH}"
+                                required>
 
                             <button
                                 type="submit"
-                                aria-label="Send message"
-                            >
+                                aria-label="Send message">
                                 ➤
                             </button>
 
@@ -1140,9 +1150,7 @@
 
                             <div class="fa3-card-heading">
                                 <div>
-                                    <span class="fa3-label">
-                                        YOUR ACTIVITY
-                                    </span>
+                                    <span class="fa3-label">YOUR ACTIVITY</span>
                                     <h3>Study Overview</h3>
                                 </div>
                                 <span class="fa3-heading-icon">📊</span>
@@ -1164,8 +1172,7 @@
 
                             <div
                                 id="fa3-progress-label"
-                                class="fa3-progress-label"
-                            >
+                                class="fa3-progress-label">
                                 0% completed
                             </div>
 
@@ -1194,9 +1201,7 @@
 
                             <div class="fa3-card-heading">
                                 <div>
-                                    <span class="fa3-label">
-                                        QUICK ACCESS
-                                    </span>
+                                    <span class="fa3-label">QUICK ACCESS</span>
                                     <h3>Ask Assistant</h3>
                                 </div>
                                 <span class="fa3-heading-icon">💡</span>
@@ -1204,8 +1209,8 @@
 
                             <div
                                 id="fa3-quick-questions"
-                                class="fa3-quick-questions"
-                            ></div>
+                                class="fa3-quick-questions">
+                            </div>
 
                         </section>
 
@@ -1213,9 +1218,7 @@
 
                             <div class="fa3-card-heading">
                                 <div>
-                                    <span class="fa3-label">
-                                        SMART SUGGESTIONS
-                                    </span>
+                                    <span class="fa3-label">SMART SUGGESTIONS</span>
                                     <h3>Study Recommendations</h3>
                                 </div>
                                 <span class="fa3-heading-icon">🎯</span>
@@ -1223,8 +1226,8 @@
 
                             <div
                                 id="fa3-recommendations"
-                                class="fa3-recommendations"
-                            ></div>
+                                class="fa3-recommendations">
+                            </div>
 
                         </section>
 
@@ -1249,11 +1252,13 @@
 
         /* =====================================================
            STYLES
-        ===================================================== */
+           ===================================================== */
 
         injectStyles() {
             if (
-                document.getElementById("fa3-assistant-styles")
+                document.getElementById(
+                    "fa3-assistant-styles"
+                )
             ) {
                 return;
             }
@@ -1263,7 +1268,6 @@
             style.id = "fa3-assistant-styles";
 
             style.textContent = `
-
                 #page-assistant .fa3-layout {
                     display: grid;
                     grid-template-columns:
@@ -1704,6 +1708,10 @@
                     #page-assistant .fa3-chat-header {
                         padding: 13px;
                     }
+
+                    #page-assistant .fa3-clear {
+                        padding: 7px;
+                    }
                 }
 
                 @media (prefers-reduced-motion: reduce) {
@@ -1723,7 +1731,6 @@
                     border-color: #3b3e55;
                     color: #f0f0fa;
                 }
-
             `;
 
             document.head.appendChild(style);
@@ -1731,7 +1738,7 @@
 
         /* =====================================================
            RENDERING
-        ===================================================== */
+           ===================================================== */
 
         renderHistory() {
             const container = document.getElementById(
@@ -1755,12 +1762,10 @@
         },
 
         renderWelcome(container) {
-            const welcome = document.createElement("div");
-
-            welcome.className = "fa3-message assistant";
+            const wrapper = document.createElement("div");
+            wrapper.className = "fa3-message assistant";
 
             const bubble = document.createElement("div");
-
             bubble.className = "fa3-bubble";
 
             bubble.textContent =
@@ -1769,9 +1774,8 @@
                 "review your progress and prepare a manageable study plan.\n\n" +
                 "Choose a quick question or type your own question below.";
 
-            welcome.appendChild(bubble);
-
-            container.appendChild(welcome);
+            wrapper.appendChild(bubble);
+            container.appendChild(wrapper);
         },
 
         renderMessage(message, container) {
@@ -1784,14 +1788,12 @@
                     : "assistant");
 
             const bubble = document.createElement("div");
-
             bubble.className = "fa3-bubble";
 
             // textContent prevents HTML injection.
             bubble.textContent = message.content || "";
 
             const time = document.createElement("span");
-
             time.className = "fa3-time";
 
             const date = new Date(message.createdAt);
@@ -1844,8 +1846,7 @@
             );
 
             if (fill) {
-                fill.style.width =
-                    `${data.percentage}%`;
+                fill.style.width = `${data.percentage}%`;
             }
         },
 
@@ -1863,7 +1864,6 @@
 
                 button.type = "button";
                 button.className = "fa3-quick-button";
-
                 button.dataset.prompt = item.prompt;
 
                 const icon = document.createElement("span");
@@ -1912,8 +1912,7 @@
                     icon: "🔄",
                     title: "Revision Reminder",
                     detail:
-                        revisions.length +
-                        " pending revision topics."
+                        `${revisions.length} pending revision topics.`
                 });
             }
 
@@ -1922,8 +1921,7 @@
                     icon: "📝",
                     title: "Pending Tasks",
                     detail:
-                        tasks.length +
-                        " tasks still need your attention."
+                        `${tasks.length} tasks still need your attention.`
                 });
             }
 
@@ -1932,9 +1930,7 @@
                     icon: "📚",
                     title: "Subject Practice",
                     detail:
-                        "Consider reviewing " +
-                        subjects[0].name +
-                        "."
+                        `Consider reviewing ${subjects[0].name}.`
                 });
             }
 
@@ -1949,7 +1945,6 @@
 
             recommendations.forEach(item => {
                 const row = document.createElement("div");
-
                 row.className = "fa3-recommendation";
 
                 const icon = document.createElement("span");
@@ -1997,7 +1992,7 @@
 
         /* =====================================================
            EVENTS
-        ===================================================== */
+           ===================================================== */
 
         bindEvents() {
             const layout = document.querySelector(
@@ -2073,7 +2068,7 @@
 
         /* =====================================================
            REFRESH
-        ===================================================== */
+           ===================================================== */
 
         refresh() {
             if (!this.initialized) {
@@ -2087,18 +2082,17 @@
 
             return true;
         }
-
     };
 
     /* =========================================================
        GLOBAL ACCESS
-    ========================================================= */
+       ========================================================= */
 
     window.FocuslyAssistant = Assistant;
 
     /* =========================================================
        INITIALIZATION
-    ========================================================= */
+       ========================================================= */
 
     function initializeAssistant() {
         if (Assistant.init()) {
@@ -2116,7 +2110,6 @@
             ) {
                 window.clearInterval(timer);
             }
-
         }, 300);
     }
 
@@ -2132,7 +2125,7 @@
 
     /* =========================================================
        NAVIGATION EVENT
-    ========================================================= */
+       ========================================================= */
 
     document.addEventListener(
         "focusly:page-changed",
@@ -2148,7 +2141,7 @@
 
     /* =========================================================
        STORAGE UPDATE EVENT
-    ========================================================= */
+       ========================================================= */
 
     window.addEventListener(
         "focusly:storage-updated",
