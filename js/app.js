@@ -16,7 +16,6 @@
 
     const SELECTORS = {
         sidebar: ".sidebar",
-
         navigation: "[data-page]",
 
         mobileMoreButton:
@@ -33,6 +32,9 @@
 
         searchInput:
             "#global-search-input, #search-input, .search-input",
+
+        searchResults:
+            "#global-search-results, #search-results, .search-results",
 
         modal:
             "#global-modal, .global-modal, .modal",
@@ -312,6 +314,10 @@
         });
 
         updateNavigationState(targetPage);
+
+        setPageTitle(
+            getPageTitle(targetPage)
+        );
 
         if (options.updateHistory !== false) {
             const hash = "#" + targetPage;
@@ -853,13 +859,13 @@
 
     function initializeSearch() {
         $$(
-            "[data-search-open], #search-button, .search-trigger"
+            "[data-search-open], #global-search-button, #search-button, .search-trigger"
         ).forEach(function (button) {
             button.addEventListener("click", openSearch);
         });
 
         $$(
-            "[data-search-close], #close-search-modal"
+            "[data-search-close], #close-search-modal, #search-modal-backdrop"
         ).forEach(function (button) {
             button.addEventListener("click", closeSearch);
         });
@@ -869,7 +875,10 @@
 
         if (overlay) {
             overlay.addEventListener("click", function (event) {
-                if (event.target === overlay) {
+                if (
+                    event.target === overlay ||
+                    event.target.closest("#search-modal-backdrop")
+                ) {
                     closeSearch();
                 }
             });
@@ -924,14 +933,209 @@
         emitEvent("search-closed");
     }
 
+    function getSearchRecords() {
+        const storage = getStorage();
+
+        if (!storage || typeof storage.getDatabase !== "function") {
+            return [];
+        }
+
+        let database;
+
+        try {
+            database = storage.getDatabase() || {};
+        } catch (error) {
+            console.warn(
+                "[Focusly] Search data could not be loaded:",
+                error
+            );
+
+            return [];
+        }
+
+        const collections = [
+            {
+                key: "subjects",
+                page: "subjects",
+                title: ["name", "title"],
+                detail: ["description"]
+            },
+            {
+                key: "chapters",
+                page: "subjects",
+                title: ["title", "name"],
+                detail: ["description"]
+            },
+            {
+                key: "notes",
+                page: "notes",
+                title: ["title", "name"],
+                detail: ["content", "subjectName"]
+            },
+            {
+                key: "tasks",
+                page: "tasks",
+                title: ["title", "name"],
+                detail: ["description", "subjectName"]
+            },
+            {
+                key: "calendarEvents",
+                page: "calendar",
+                title: ["title", "name"],
+                detail: ["description"]
+            },
+            {
+                key: "exams",
+                page: "exams",
+                title: ["title", "name"],
+                detail: ["description", "subjectName"]
+            },
+            {
+                key: "revision",
+                page: "revision",
+                title: ["title", "name", "topic"],
+                detail: ["description", "content"]
+            },
+            {
+                key: "flashcards",
+                page: "flashcards",
+                title: ["front", "question", "title"],
+                detail: ["back", "answer"]
+            },
+            {
+                key: "habits",
+                page: "habits",
+                title: ["title", "name"],
+                detail: ["description"]
+            },
+            {
+                key: "journal",
+                page: "journal",
+                title: ["title", "name"],
+                detail: ["content", "entry"]
+            },
+            {
+                key: "achievements",
+                page: "achievements",
+                title: ["title", "name"],
+                detail: ["description"]
+            },
+            {
+                key: "library",
+                page: "library",
+                title: ["title", "name", "fileName"],
+                detail: ["description"]
+            },
+            {
+                key: "goals",
+                page: "dashboard",
+                title: ["title", "name"],
+                detail: ["description"]
+            },
+            {
+                key: "studySchedule",
+                page: "study-hub",
+                title: ["title", "name", "subject"],
+                detail: ["description"]
+            },
+            {
+                key: "distractions",
+                page: "timer",
+                title: ["title", "name"],
+                detail: ["description"]
+            }
+        ];
+
+        const results = [];
+
+        collections.forEach(function (collection) {
+            const records = database[collection.key];
+
+            if (!Array.isArray(records)) {
+                return;
+            }
+
+            records.forEach(function (record) {
+                if (!record || typeof record !== "object") {
+                    return;
+                }
+
+                const title = collection.title
+                    .map(function (field) {
+                        return record[field];
+                    })
+                    .find(function (value) {
+                        return typeof value === "string" && value.trim();
+                    });
+
+                if (!title) {
+                    return;
+                }
+
+                const details = collection.detail
+                    .map(function (field) {
+                        return record[field];
+                    })
+                    .filter(function (value) {
+                        return typeof value === "string" && value.trim();
+                    })
+                    .join(" ");
+
+                results.push({
+                    title: title.trim(),
+
+                    description: details
+                        .replace(/<[^>]*>/g, " ")
+                        .replace(/\s+/g, " ")
+                        .trim(),
+
+                    page: collection.page,
+
+                    searchText: (
+                        title + " " + details + " " + collection.page
+                    ).toLowerCase()
+                });
+            });
+        });
+
+        return results;
+    }
+
+    function getSearchPageItems() {
+        const pages = new Map();
+
+        $$(".sidebar .nav-link[data-page]").forEach(function (item) {
+            const page = normalizePageName(item.dataset.page);
+
+            if (!page || pages.has(page) || !getPageElement(page)) {
+                return;
+            }
+
+            const label = (
+                item.querySelector("span")?.textContent ||
+                item.textContent ||
+                page
+            ).replace(/\s+/g, " ").trim();
+
+            if (label) {
+                pages.set(page, {
+                    title: label,
+                    description: "Open page",
+                    page,
+                    searchText: (label + " " + page).toLowerCase()
+                });
+            }
+        });
+
+        return Array.from(pages.values());
+    }
+
     function performSearch(query) {
         const normalized = String(query || "")
             .trim()
             .toLowerCase();
 
-        const container = $(
-            "#search-results, .search-results"
-        );
+        const container = $(SELECTORS.searchResults);
 
         if (!container) {
             return [];
@@ -940,50 +1144,61 @@
         container.innerHTML = "";
 
         if (!normalized) {
+            container.appendChild(
+                createElement(
+                    "p",
+                    "search-hint",
+                    "Search subjects, notes, tasks and more."
+                )
+            );
+
             return [];
         }
 
-        const results = $$("[data-searchable]").filter(
-            function (element) {
-                const text = (
-                    element.dataset.searchable +
-                    " " +
-                    element.textContent
-                ).toLowerCase();
+        const allItems = [
+            ...getSearchPageItems(),
+            ...getSearchRecords()
+        ];
 
-                return text.includes(normalized);
-            }
-        );
+        const results = allItems
+            .filter(function (item) {
+                return item.searchText.includes(normalized);
+            })
+            .sort(function (first, second) {
+                return (
+                    Number(second.title.toLowerCase() === normalized) -
+                    Number(first.title.toLowerCase() === normalized)
+                );
+            })
+            .slice(0, 12);
 
-        results.slice(0, 10).forEach(function (element) {
+        results.forEach(function (item) {
             const result = createElement(
                 "button",
-                "search-result-item",
-                element.dataset.searchable ||
-                element.textContent.trim()
+                "search-result-item"
             );
 
             result.type = "button";
 
+            result.appendChild(
+                createElement(
+                    "span",
+                    "search-result-title",
+                    item.title
+                )
+            );
+
+            result.appendChild(
+                createElement(
+                    "small",
+                    "search-result-meta",
+                    item.description || item.page
+                )
+            );
+
             result.addEventListener("click", function () {
-                const page = element.closest(
-                    ".page-section, [data-section], [id^='page-']"
-                );
-
-                if (page) {
-                    const name =
-                        page.dataset.section ||
-                        page.id.replace(/^page-/, "");
-
-                    navigateTo(name);
-                }
-
+                navigateTo(item.page);
                 closeSearch();
-
-                element.scrollIntoView({
-                    behavior: "smooth",
-                    block: "center"
-                });
             });
 
             container.appendChild(result);
@@ -992,7 +1207,7 @@
         if (!results.length) {
             container.appendChild(
                 createElement(
-                    "div",
+                    "p",
                     "search-empty",
                     "No results found."
                 )
@@ -1006,7 +1221,9 @@
         const results = performSearch(query);
 
         if (results.length) {
-            results[0].click();
+            $(SELECTORS.searchResults)
+                ?.querySelector(".search-result-item")
+                ?.click();
         }
     }
 
@@ -1141,6 +1358,7 @@
         );
 
         closeButton.type = "button";
+
         closeButton.setAttribute(
             "aria-label",
             "Dismiss notification"
@@ -1452,20 +1670,50 @@
        14. PAGE TITLE
        ===================================================== */
 
+    function getPageTitle(pageName) {
+        const page = normalizePageName(pageName);
+
+        const navigationItem = $$(".sidebar .nav-link[data-page]").find(
+            function (item) {
+                return normalizePageName(item.dataset.page) === page;
+            }
+        );
+
+        const label = (
+            navigationItem?.querySelector("span")?.textContent ||
+            navigationItem?.textContent ||
+            ""
+        ).replace(/\s+/g, " ").trim();
+
+        if (label) {
+            return label;
+        }
+
+        const heading = getPageElement(page)?.querySelector("h1, h2, h3");
+
+        return (
+            heading?.textContent.replace(/\s+/g, " ").trim() ||
+            page.replace(/-/g, " ").replace(/\b\w/g, function (letter) {
+                return letter.toUpperCase();
+            })
+        );
+    }
+
     function setPageTitle(title) {
         if (!title) {
             return;
         }
 
-        document.title =
-            title + " | " + APP_CONFIG.name;
+        const cleanTitle = String(title).trim();
+
+        document.title = cleanTitle + " | " + APP_CONFIG.name;
 
         const element = $(
-            "#current-page-title, .current-page-title"
+            "#header-page-title, #current-page-title, .current-page-title"
         );
 
         if (element) {
-            element.textContent = title;
+            element.textContent = cleanTitle;
         }
     }
 
