@@ -1,16 +1,14 @@
 /* =========================================================
-   FOCUSLY — DASHBOARD MODULE
-   File: js/dashboard.js
+   FOCUSLY — DASHBOARD ANALYSIS
+   File: js/dashboard-analysis.js
 
    Features:
-   - Daily study progress
-   - Study statistics
-   - Weekly activity chart
-   - Subject overview
-   - Today's tasks
-   - Upcoming events
-   - Study streak
-   - Automatic dashboard refresh
+   - Weekly study comparison
+   - Daily study activity
+   - Subject-wise study time
+   - Daily goal completion
+   - Task completion rate
+   - Automatic refresh
    ========================================================= */
 
 (function (window, document) {
@@ -18,39 +16,17 @@
 
     const CONFIG = {
         refreshInterval: 60000,
-        subjectsLimit: 6,
-        tasksLimit: 5,
-        eventsLimit: 5
+        daysToShow: 7,
+        subjectsLimit: 5
     };
 
     const state = {
         initialized: false,
-        refreshTimer: null,
-        chart: null,
-        lastUpdated: null
+        refreshTimer: null
     };
 
-    /* =====================================================
-       1. HELPERS
-       ===================================================== */
-
-    function $(selector, parent = document) {
-        return parent.querySelector(selector);
-    }
-
-    function createElement(tag, className, text) {
-        const element = document.createElement(tag);
-
-        if (className) {
-            element.className = className;
-        }
-
-        if (text !== undefined) {
-            element.textContent = String(text);
-        }
-
-        return element;
-    }
+    const $ = (selector, parent = document) =>
+        parent.querySelector(selector);
 
     function getStorage() {
         return window.FocuslyStorage || null;
@@ -59,17 +35,14 @@
     function getCollection(key) {
         const storage = getStorage();
 
-        if (!storage) {
-            return [];
-        }
+        if (!storage) return [];
 
         try {
-            const value = storage.get(key);
-
-            return Array.isArray(value) ? value : [];
+            const result = storage.get(key);
+            return Array.isArray(result) ? result : [];
         } catch (error) {
             console.error(
-                "[Dashboard] Storage read failed:",
+                "[Dashboard Analysis] Storage error:",
                 key,
                 error
             );
@@ -81,40 +54,10 @@
     function getSettings() {
         const storage = getStorage();
 
-        if (!storage) {
-            return {};
-        }
+        if (!storage) return {};
 
         try {
             return storage.getSettings() || {};
-        } catch (error) {
-            return {};
-        }
-    }
-
-    function getAnalytics() {
-        const storage = getStorage();
-
-        if (!storage) {
-            return {};
-        }
-
-        try {
-            return storage.get("analytics") || {};
-        } catch (error) {
-            return {};
-        }
-    }
-
-    function getProfile() {
-        const storage = getStorage();
-
-        if (!storage) {
-            return {};
-        }
-
-        try {
-            return storage.getProfile() || {};
         } catch (error) {
             return {};
         }
@@ -126,12 +69,6 @@
         return Number.isFinite(number) ? number : 0;
     }
 
-    function formatNumber(value) {
-        return new Intl.NumberFormat("en-US").format(
-            Math.max(0, safeNumber(value))
-        );
-    }
-
     function formatMinutes(value) {
         const minutes = Math.max(
             0,
@@ -141,9 +78,11 @@
         const hours = Math.floor(minutes / 60);
         const remaining = minutes % 60;
 
-        return hours > 0
-            ? `${hours}h ${remaining}m`
-            : `${remaining}m`;
+        if (hours > 0) {
+            return `${hours}h ${remaining}m`;
+        }
+
+        return `${remaining}m`;
     }
 
     function getDateKey(date) {
@@ -161,9 +100,7 @@
     }
 
     function parseDate(value) {
-        if (!value) {
-            return null;
-        }
+        if (!value) return null;
 
         const date = new Date(value);
 
@@ -178,42 +115,6 @@
         result.setHours(0, 0, 0, 0);
 
         return result;
-    }
-
-    function isSameDay(first, second) {
-        return (
-            getDateKey(first) ===
-            getDateKey(second)
-        );
-    }
-
-    function updateText(selector, value) {
-        const element = $(selector);
-
-        if (element) {
-            element.textContent = String(value);
-        }
-    }
-
-    /* =====================================================
-       2. STUDY DATA
-       ===================================================== */
-
-    function getSubjects() {
-        return getCollection("subjects");
-    }
-
-    function getActiveSubjects() {
-        return getSubjects().filter(function (subject) {
-            return (
-                subject.status !== "archived" &&
-                subject.archived !== true
-            );
-        });
-    }
-
-    function getStudySessions() {
-        return getCollection("studySessions");
     }
 
     function getSessionDate(session) {
@@ -236,39 +137,31 @@
         );
     }
 
-    function getTodaySessions() {
-        const today = new Date();
-
-        return getStudySessions().filter(function (session) {
-            const date = getSessionDate(session);
-
-            return date && isSameDay(date, today);
-        });
+    function getSessions() {
+        return getCollection("studySessions");
     }
 
-    function getTodayStudyMinutes() {
-        return getTodaySessions().reduce(
-            function (total, session) {
-                return total + getSessionMinutes(session);
-            },
-            0
+    function getTasks() {
+        return getCollection("tasks");
+    }
+
+    function getSubjects() {
+        return getCollection("subjects").filter(
+            subject =>
+                subject.status !== "archived" &&
+                subject.archived !== true
         );
     }
 
-    function getTotalStudyMinutes() {
-        return getStudySessions().reduce(
-            function (total, session) {
-                return total + getSessionMinutes(session);
-            },
-            0
+    function isCompleted(task) {
+        return (
+            task.completed === true ||
+            task.status === "completed" ||
+            task.status === "done"
         );
     }
 
-    /* =====================================================
-       3. WEEKLY STUDY DATA
-       ===================================================== */
-
-    function getWeeklyData() {
+    function getCurrentWeekStart() {
         const today = startOfDay(new Date());
 
         const day = today.getDay();
@@ -277,31 +170,94 @@
             ? -6
             : 1 - day;
 
-        const monday = new Date(today);
-
-        monday.setDate(
+        today.setDate(
             today.getDate() + difference
         );
 
-        const sessions = getStudySessions();
+        return today;
+    }
+
+    function getPeriodMinutes(start, end) {
+        return getSessions().reduce(
+            (total, session) => {
+                const date = getSessionDate(session);
+
+                if (!date) return total;
+
+                if (date < start || date >= end) {
+                    return total;
+                }
+
+                return total + getSessionMinutes(session);
+            },
+            0
+        );
+    }
+
+    function getWeeklyComparison() {
+        const currentStart = getCurrentWeekStart();
+
+        const currentEnd = new Date(currentStart);
+        currentEnd.setDate(currentEnd.getDate() + 7);
+
+        const previousStart = new Date(currentStart);
+        previousStart.setDate(previousStart.getDate() - 7);
+
+        const current = getPeriodMinutes(
+            currentStart,
+            currentEnd
+        );
+
+        const previous = getPeriodMinutes(
+            previousStart,
+            currentStart
+        );
+
+        let percentage = 0;
+
+        if (previous > 0) {
+            percentage = Math.round(
+                ((current - previous) / previous) * 100
+            );
+        } else if (current > 0) {
+            percentage = 100;
+        }
+
+        return {
+            current,
+            previous,
+            percentage
+        };
+    }
+
+    function getDailyActivity() {
+        const today = startOfDay(new Date());
+
+        const sessions = getSessions();
 
         const result = [];
 
-        for (let index = 0; index < 7; index++) {
-            const date = new Date(monday);
+        for (
+            let index = CONFIG.daysToShow - 1;
+            index >= 0;
+            index--
+        ) {
+            const date = new Date(today);
 
             date.setDate(
-                monday.getDate() + index
+                date.getDate() - index
             );
 
+            const key = getDateKey(date);
+
             const minutes = sessions.reduce(
-                function (total, session) {
+                (total, session) => {
                     const sessionDate =
                         getSessionDate(session);
 
                     if (
                         sessionDate &&
-                        isSameDay(sessionDate, date)
+                        getDateKey(sessionDate) === key
                     ) {
                         return (
                             total +
@@ -316,894 +272,804 @@
 
             result.push({
                 date,
-                dateKey: getDateKey(date),
-                day: date.toLocaleDateString(
+                minutes,
+                label: date.toLocaleDateString(
                     "en-US",
                     {
                         weekday: "short"
                     }
-                ),
-                minutes
+                )
             });
         }
 
         return result;
     }
 
-    /* =====================================================
-       4. TASK DATA
-       ===================================================== */
+    function getSubjectAnalysis() {
+        const subjects = getSubjects();
+        const sessions = getSessions();
 
-    function getTasks() {
-        return getCollection("tasks");
-    }
+        const result = subjects.map(subject => {
+            const subjectName = String(
+                subject.name ||
+                subject.title ||
+                ""
+            ).trim();
 
-    function isTaskCompleted(task) {
-        return (
-            task.completed === true ||
-            task.status === "completed" ||
-            task.status === "done"
-        );
-    }
-
-    function getPendingTasks() {
-        return getTasks().filter(function (task) {
-            return !isTaskCompleted(task);
-        });
-    }
-
-    function getCompletedTasks() {
-        return getTasks().filter(isTaskCompleted);
-    }
-
-    function getTaskDate(task) {
-        return parseDate(
-            task.dueDate ||
-            task.deadline ||
-            task.date
-        );
-    }
-
-    function getUpcomingTasks() {
-        const today = startOfDay(new Date());
-
-        return getPendingTasks()
-            .map(function (task) {
-                return {
-                    ...task,
-                    parsedDueDate: getTaskDate(task)
-                };
-            })
-            .filter(function (task) {
-                return (
-                    !task.parsedDueDate ||
-                    startOfDay(task.parsedDueDate) >= today
-                );
-            })
-            .sort(function (a, b) {
-                if (!a.parsedDueDate) {
-                    return 1;
-                }
-
-                if (!b.parsedDueDate) {
-                    return -1;
-                }
-
-                return (
-                    a.parsedDueDate -
-                    b.parsedDueDate
-                );
-            })
-            .slice(0, CONFIG.tasksLimit);
-    }
-
-    function getTaskDueLabel(task) {
-        if (!task.parsedDueDate) {
-            return "No deadline";
-        }
-
-        const today = startOfDay(new Date());
-
-        const dueDate = startOfDay(
-            task.parsedDueDate
-        );
-
-        const difference = Math.round(
-            (dueDate - today) / 86400000
-        );
-
-        if (difference < 0) {
-            return "Overdue";
-        }
-
-        if (difference === 0) {
-            return "Due today";
-        }
-
-        if (difference === 1) {
-            return "Due tomorrow";
-        }
-
-        return "Due " +
-            dueDate.toLocaleDateString(
-                "en-US",
-                {
-                    month: "short",
-                    day: "numeric"
-                }
+            const subjectId = String(
+                subject.id || ""
             );
-    }
 
-    /* =====================================================
-       5. UPCOMING EVENTS
-       ===================================================== */
+            const minutes = sessions.reduce(
+                (total, session) => {
+                    const sessionSubjectId =
+                        String(session.subjectId || "");
 
-    function getUpcomingEvents() {
-        const today = startOfDay(new Date());
+                    const sessionSubject =
+                        String(session.subject || "")
+                            .trim()
+                            .toLowerCase();
 
-        return getCollection("calendarEvents")
-            .map(function (event) {
-                return {
-                    ...event,
-                    parsedDate: parseDate(
-                        event.date ||
-                        event.startDate ||
-                        event.start ||
-                        event.dueDate
-                    )
-                };
-            })
-            .filter(function (event) {
-                return (
-                    event.parsedDate &&
-                    startOfDay(event.parsedDate) >= today
-                );
-            })
-            .sort(function (a, b) {
-                return a.parsedDate - b.parsedDate;
-            })
-            .slice(0, CONFIG.eventsLimit);
-    }
+                    const matches =
+                        (
+                            subjectId &&
+                            sessionSubjectId === subjectId
+                        ) ||
+                        (
+                            subjectName &&
+                            sessionSubject ===
+                            subjectName.toLowerCase()
+                        );
 
-    /* =====================================================
-       6. STUDY STREAK
-       ===================================================== */
+                    if (!matches) return total;
 
-    function calculateStreak() {
-        const analytics = getAnalytics();
+                    return (
+                        total +
+                        getSessionMinutes(session)
+                    );
+                },
+                0
+            );
 
-        if (
-            Number.isFinite(
-                Number(analytics.currentStreak)
-            ) &&
-            Number(analytics.currentStreak) > 0
-        ) {
-            return Number(analytics.currentStreak);
-        }
-
-        const studiedDays = new Set();
-
-        getStudySessions().forEach(function (session) {
-            const date = getSessionDate(session);
-
-            if (date) {
-                studiedDays.add(getDateKey(date));
-            }
+            return {
+                name: subjectName || "Untitled Subject",
+                minutes
+            };
         });
 
-        let streak = 0;
-
-        const current = startOfDay(new Date());
-
-        if (!studiedDays.has(getDateKey(current))) {
-            current.setDate(
-                current.getDate() - 1
-            );
-        }
-
-        while (
-            studiedDays.has(getDateKey(current))
-        ) {
-            streak++;
-
-            current.setDate(
-                current.getDate() - 1
-            );
-        }
-
-        return streak;
+        return result
+            .filter(subject => subject.minutes > 0)
+            .sort((a, b) => b.minutes - a.minutes)
+            .slice(0, CONFIG.subjectsLimit);
     }
 
-    /* =====================================================
-       7. DASHBOARD STATISTICS
-       ===================================================== */
-
-    function calculateStatistics() {
+    function getGoalAnalysis() {
         const settings = getSettings();
-
-        const subjects = getActiveSubjects();
-
-        const tasks = getTasks();
-
-        const sessions = getStudySessions();
-
-        const todayMinutes =
-            getTodayStudyMinutes();
-
-        const totalMinutes =
-            getTotalStudyMinutes();
 
         const dailyGoal = Math.max(
             1,
-            safeNumber(
-                settings.dailyStudyGoal || 240
-            )
+            safeNumber(settings.dailyStudyGoal || 240)
         );
 
-        const goalPercentage = Math.min(
+        const today = startOfDay(new Date());
+
+        const tomorrow = new Date(today);
+        tomorrow.setDate(tomorrow.getDate() + 1);
+
+        const studied = getPeriodMinutes(
+            today,
+            tomorrow
+        );
+
+        const percentage = Math.min(
             100,
             Math.round(
-                (todayMinutes / dailyGoal) * 100
+                (studied / dailyGoal) * 100
             )
         );
 
         return {
-            todayStudyMinutes: todayMinutes,
-
-            totalStudyMinutes: totalMinutes,
-
-            totalSessions: sessions.length,
-
-            totalSubjects: subjects.length,
-
-            totalTasks: tasks.length,
-
-            completedTasks:
-                getCompletedTasks().length,
-
-            pendingTasks:
-                getPendingTasks().length,
-
             dailyGoal,
-
-            goalPercentage,
-
-            streak: calculateStreak()
+            studied,
+            percentage,
+            remaining: Math.max(
+                0,
+                dailyGoal - studied
+            )
         };
     }
 
-    /* =====================================================
-       8. DAILY PROGRESS
-       ===================================================== */
+    function getTaskAnalysis() {
+        const tasks = getTasks();
 
-    function updateDailyProgress(stats) {
-        updateText(
-            "#dashboard-progress",
-            stats.goalPercentage + "%"
-        );
+        const completed = tasks.filter(
+            isCompleted
+        ).length;
 
-        const circle = $(
-            ".hero-progress-circle"
-        );
+        const total = tasks.length;
 
-        if (circle) {
-            circle.style.setProperty(
-                "--progress",
-                stats.goalPercentage + "%"
-            );
+        const percentage = total > 0
+            ? Math.round((completed / total) * 100)
+            : 0;
 
-            circle.setAttribute(
-                "role",
-                "progressbar"
-            );
+        return {
+            total,
+            completed,
+            pending: Math.max(0, total - completed),
+            percentage
+        };
+    }
 
-            circle.setAttribute(
-                "aria-valuenow",
-                String(stats.goalPercentage)
-            );
+    function createElement(tag, className, text) {
+        const element = document.createElement(tag);
 
-            circle.setAttribute(
-                "aria-valuemin",
-                "0"
-            );
-
-            circle.setAttribute(
-                "aria-valuemax",
-                "100"
-            );
+        if (className) {
+            element.className = className;
         }
+
+        if (text !== undefined) {
+            element.textContent = String(text);
+        }
+
+        return element;
     }
 
-    /* =====================================================
-       9. STATISTICS DISPLAY
-       ===================================================== */
-
-    function updateStatistics() {
-        const stats = calculateStatistics();
-
-        updateText(
-            "#dashboard-study-time",
-            formatMinutes(stats.todayStudyMinutes)
-        );
-
-        updateText(
-            "#dashboard-subject-count",
-            formatNumber(stats.totalSubjects)
-        );
-
-        updateText(
-            "#dashboard-task-count",
-            formatNumber(stats.completedTasks)
-        );
-
-        updateText(
-            "#dashboard-streak",
-            stats.streak + " Days"
-        );
-
-        updateDailyProgress(stats);
-
-        return stats;
-    }
-
-    /* =====================================================
-       10. WEEKLY CHART
-       ===================================================== */
-
-    function renderWeeklyChart() {
-        const canvas = $(
-            "#dashboard-study-chart"
-        );
-
-        if (!canvas) {
+    function addStyles() {
+        if ($("#dashboard-analysis-styles")) {
             return;
         }
 
-        const weeklyData = getWeeklyData();
+        const style = document.createElement("style");
 
-        const labels = weeklyData.map(
-            item => item.day
-        );
+        style.id = "dashboard-analysis-styles";
 
-        const values = weeklyData.map(
-            item => item.minutes
-        );
+        style.textContent = `
+            .analysis-card {
+                margin: 0 0 24px;
+                padding: 22px;
+                border: 1px solid var(--border, #DCE6EA);
+                border-radius: 18px;
+                background: var(--surface, #FFFFFF);
+                box-shadow: 0 5px 20px rgba(20, 47, 70, 0.045);
+                min-width: 0;
+            }
 
-        if (
-            typeof window.Chart !== "function"
-        ) {
-            console.warn(
-                "[Dashboard] Chart.js is unavailable."
-            );
+            .analysis-heading {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+                margin-bottom: 20px;
+                flex-wrap: wrap;
+            }
 
-            return;
-        }
+            .analysis-heading h3 {
+                margin: 0;
+                font-size: 19px;
+                color: var(--primaryText, #142F46);
+            }
 
-        if (state.chart) {
-            state.chart.destroy();
+            .analysis-heading p {
+                margin: 5px 0 0;
+                color: var(--secondary, #526777);
+                font-size: 13px;
+            }
 
-            state.chart = null;
-        }
+            .analysis-badge {
+                padding: 7px 11px;
+                border-radius: 20px;
+                background: rgba(37, 183, 170, 0.12);
+                color: #168C82;
+                font-size: 12px;
+                font-weight: 700;
+            }
 
-        state.chart = new window.Chart(
-            canvas.getContext("2d"),
-            {
-                type: "bar",
+            .analysis-stats {
+                display: grid;
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                gap: 12px;
+                margin-bottom: 22px;
+            }
 
-                data: {
-                    labels,
+            .analysis-stat {
+                padding: 15px;
+                border-radius: 13px;
+                background: var(--bg, #F3F7F8);
+                min-width: 0;
+            }
 
-                    datasets: [
-                        {
-                            label: "Study Minutes",
+            .analysis-stat span {
+                display: block;
+                color: var(--secondary, #526777);
+                font-size: 12px;
+                margin-bottom: 8px;
+            }
 
-                            data: values,
+            .analysis-stat strong {
+                display: block;
+                color: var(--primaryText, #142F46);
+                font-size: 20px;
+                overflow-wrap: anywhere;
+            }
 
-                            backgroundColor: [
-                                "#8B7CF6",
-                                "#6D8FF5",
-                                "#48A9E8",
-                                "#36B8B0",
-                                "#55BE91",
-                                "#F0B45C",
-                                "#F184A5"
-                            ],
+            .analysis-stat small {
+                display: block;
+                margin-top: 5px;
+                color: var(--secondary, #526777);
+                font-size: 11px;
+            }
 
-                            borderRadius: 8,
+            .analysis-columns {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 24px;
+            }
 
-                            borderSkipped: false,
+            .analysis-section h4 {
+                margin: 0 0 16px;
+                color: var(--primaryText, #142F46);
+                font-size: 14px;
+            }
 
-                            maxBarThickness: 34
-                        }
-                    ]
-                },
+            .analysis-bars {
+                display: flex;
+                align-items: flex-end;
+                gap: 10px;
+                height: 125px;
+                padding-top: 10px;
+            }
 
-                options: {
-                    responsive: true,
+            .analysis-day {
+                flex: 1;
+                min-width: 0;
+                display: flex;
+                height: 100%;
+                flex-direction: column;
+                justify-content: flex-end;
+                align-items: center;
+                gap: 7px;
+            }
 
-                    maintainAspectRatio: false,
+            .analysis-bar-track {
+                width: 100%;
+                height: 92px;
+                display: flex;
+                align-items: flex-end;
+                justify-content: center;
+                border-radius: 7px;
+                background: rgba(37, 183, 170, 0.07);
+                overflow: hidden;
+            }
 
-                    animation: {
-                        duration: 700
-                    },
+            .analysis-bar {
+                width: 100%;
+                min-height: 3px;
+                border-radius: 7px 7px 0 0;
+                background: #25B7AA;
+                transition: height 0.3s ease;
+            }
 
-                    plugins: {
-                        legend: {
-                            display: false
-                        },
+            .analysis-day small {
+                color: var(--secondary, #526777);
+                font-size: 11px;
+            }
 
-                        tooltip: {
-                            callbacks: {
-                                label: function (context) {
-                                    return (
-                                        formatMinutes(
-                                            context.raw
-                                        )
-                                    );
-                                }
-                            }
-                        }
-                    },
+            .analysis-subject-list {
+                display: flex;
+                flex-direction: column;
+                gap: 14px;
+            }
 
-                    scales: {
-                        y: {
-                            beginAtZero: true,
+            .analysis-subject-row {
+                display: grid;
+                grid-template-columns: minmax(0, 1fr) auto;
+                gap: 5px 10px;
+                align-items: center;
+            }
 
-                            ticks: {
-                                precision: 0
-                            },
+            .analysis-subject-name {
+                color: var(--primaryText, #142F46);
+                font-size: 12px;
+                overflow-wrap: anywhere;
+            }
 
-                            grid: {
-                                color: "rgba(120, 130, 150, 0.12)"
-                            }
-                        },
+            .analysis-subject-time {
+                color: var(--secondary, #526777);
+                font-size: 11px;
+            }
 
-                        x: {
-                            grid: {
-                                display: false
-                            }
-                        }
-                    }
+            .analysis-subject-track {
+                grid-column: 1 / -1;
+                height: 7px;
+                border-radius: 10px;
+                background: rgba(37, 183, 170, 0.12);
+                overflow: hidden;
+            }
+
+            .analysis-subject-fill {
+                height: 100%;
+                border-radius: inherit;
+                background: #25B7AA;
+            }
+
+            .analysis-progress-item {
+                margin-top: 18px;
+            }
+
+            .analysis-progress-top {
+                display: flex;
+                justify-content: space-between;
+                gap: 10px;
+                margin-bottom: 8px;
+                font-size: 12px;
+                color: var(--secondary, #526777);
+            }
+
+            .analysis-progress-top strong {
+                color: var(--primaryText, #142F46);
+            }
+
+            .analysis-progress-track {
+                height: 9px;
+                border-radius: 20px;
+                background: rgba(37, 183, 170, 0.12);
+                overflow: hidden;
+            }
+
+            .analysis-progress-fill {
+                height: 100%;
+                border-radius: inherit;
+                background: #25B7AA;
+            }
+
+            .analysis-empty {
+                padding: 18px 10px;
+                color: var(--secondary, #526777);
+                font-size: 12px;
+                text-align: center;
+                border-radius: 10px;
+                background: var(--bg, #F3F7F8);
+            }
+
+            @media (max-width: 600px) {
+                .analysis-card {
+                    padding: 16px;
+                }
+
+                .analysis-stats {
+                    grid-template-columns: repeat(2, minmax(0, 1fr));
+                }
+
+                .analysis-columns {
+                    grid-template-columns: 1fr;
+                    gap: 24px;
+                }
+
+                .analysis-stat strong {
+                    font-size: 18px;
                 }
             }
-        );
+        `;
+
+        document.head.appendChild(style);
     }
 
-    /* =====================================================
-       11. SUBJECT OVERVIEW
-       ===================================================== */
+    function createCard() {
+        if ($("#dashboard-analysis-card")) {
+            return $("#dashboard-analysis-card");
+        }
+
+        const dashboard = $("#page-dashboard");
+
+        if (!dashboard) return null;
+
+        const hero = $(".dashboard-hero", dashboard);
+
+        if (!hero) return null;
+
+        const card = createElement(
+            "article",
+            "analysis-card"
+        );
+
+        card.id = "dashboard-analysis-card";
+
+        const heading = createElement(
+            "div",
+            "analysis-heading"
+        );
+
+        const titleGroup = document.createElement("div");
+
+        titleGroup.append(
+            createElement("h3", "", "Study Analysis"),
+            createElement(
+                "p",
+                "",
+                "Your learning progress at a glance"
+            )
+        );
+
+        const badge = createElement(
+            "span",
+            "analysis-badge",
+            "LIVE OVERVIEW"
+        );
+
+        heading.append(titleGroup, badge);
+
+        const stats = createElement(
+            "div",
+            "analysis-stats"
+        );
+
+        stats.id = "analysis-summary-stats";
+
+        const columns = createElement(
+            "div",
+            "analysis-columns"
+        );
+
+        const activitySection = createElement(
+            "section",
+            "analysis-section"
+        );
+
+        activitySection.appendChild(
+            createElement(
+                "h4",
+                "",
+                "Daily Study Activity"
+            )
+        );
+
+        const activity = createElement(
+            "div",
+            "analysis-bars"
+        );
+
+        activity.id = "analysis-daily-activity";
+
+        activitySection.appendChild(activity);
+
+        const subjectSection = createElement(
+            "section",
+            "analysis-section"
+        );
+
+        subjectSection.appendChild(
+            createElement(
+                "h4",
+                "",
+                "Subject-wise Study Time"
+            )
+        );
+
+        const subjects = createElement(
+            "div",
+            "analysis-subject-list"
+        );
+
+        subjects.id = "analysis-subject-list";
+
+        subjectSection.appendChild(subjects);
+
+        columns.append(
+            activitySection,
+            subjectSection
+        );
+
+        const progressSection = createElement(
+            "section",
+            "analysis-section"
+        );
+
+        progressSection.style.marginTop = "24px";
+
+        progressSection.appendChild(
+            createElement(
+                "h4",
+                "",
+                "Your Goals & Productivity"
+            )
+        );
+
+        const progress = createElement(
+            "div",
+            ""
+        );
+
+        progress.id = "analysis-progress";
+
+        progressSection.appendChild(progress);
+
+        card.append(
+            heading,
+            stats,
+            columns,
+            progressSection
+        );
+
+        hero.insertAdjacentElement(
+            "afterend",
+            card
+        );
+
+        return card;
+    }
+
+    function renderStats() {
+        const container = $("#analysis-summary-stats");
+
+        if (!container) return;
+
+        const comparison = getWeeklyComparison();
+        const goal = getGoalAnalysis();
+        const tasks = getTaskAnalysis();
+
+        const stats = [
+            {
+                label: "This Week",
+                value: formatMinutes(comparison.current),
+                note: "Total study time"
+            },
+            {
+                label: "Last Week",
+                value: formatMinutes(comparison.previous),
+                note: "Previous week"
+            },
+            {
+                label: "Daily Goal",
+                value: goal.percentage + "%",
+                note: formatMinutes(goal.studied) +
+                    " studied today"
+            },
+            {
+                label: "Task Completion",
+                value: tasks.percentage + "%",
+                note: tasks.completed +
+                    " of " + tasks.total + " tasks"
+            }
+        ];
+
+        container.replaceChildren();
+
+        stats.forEach(item => {
+            const box = createElement(
+                "div",
+                "analysis-stat"
+            );
+
+            box.append(
+                createElement("span", "", item.label),
+                createElement("strong", "", item.value),
+                createElement("small", "", item.note)
+            );
+
+            container.appendChild(box);
+        });
+    }
+
+    function renderActivity() {
+        const container = $("#analysis-daily-activity");
+
+        if (!container) return;
+
+        const data = getDailyActivity();
+
+        const maximum = Math.max(
+            1,
+            ...data.map(item => item.minutes)
+        );
+
+        container.replaceChildren();
+
+        data.forEach(item => {
+            const day = createElement(
+                "div",
+                "analysis-day"
+            );
+
+            const track = createElement(
+                "div",
+                "analysis-bar-track"
+            );
+
+            const bar = createElement(
+                "div",
+                "analysis-bar"
+            );
+
+            const percentage = item.minutes > 0
+                ? Math.max(
+                    4,
+                    (item.minutes / maximum) * 100
+                )
+                : 0;
+
+            bar.style.height = percentage + "%";
+
+            bar.title =
+                item.label + ": " +
+                formatMinutes(item.minutes);
+
+            track.appendChild(bar);
+
+            day.append(
+                track,
+                createElement("small", "", item.label)
+            );
+
+            container.appendChild(day);
+        });
+    }
 
     function renderSubjects() {
-        const container = $(
-            "#dashboard-subjects-list"
-        );
+        const container = $("#analysis-subject-list");
 
-        if (!container) {
-            return;
-        }
+        if (!container) return;
 
-        const subjects = getActiveSubjects().slice(
-            0,
-            CONFIG.subjectsLimit
-        );
+        const subjects = getSubjectAnalysis();
 
-        container.innerHTML = "";
+        container.replaceChildren();
 
         if (subjects.length === 0) {
-            const empty = createElement(
-                "div",
-                "empty-state compact"
-            );
-
-            const icon = createElement("i");
-
-            icon.setAttribute(
-                "data-lucide",
-                "book-open"
-            );
-
-            const message = createElement(
-                "p",
-                "",
-                "No subjects added yet."
-            );
-
-            const button = createElement(
-                "button",
-                "text-button",
-                "Add Your First Subject"
-            );
-
-            button.type = "button";
-
-            button.dataset.page = "subjects";
-
-            empty.append(
-                icon,
-                message,
-                button
-            );
-
-            container.appendChild(empty);
-
-            refreshIcons();
-
-            return;
-        }
-
-        subjects.forEach(function (subject) {
-            const card = createElement(
-                "div",
-                "dashboard-subject-card"
-            );
-
-            const title = createElement(
-                "h4",
-                "dashboard-subject-title",
-                subject.name ||
-                subject.title ||
-                "Untitled Subject"
-            );
-
-            const description = createElement(
-                "p",
-                "dashboard-subject-description",
-                subject.description ||
-                "Study subject"
-            );
-
-            const progress = Math.min(
-                100,
-                Math.max(
-                    0,
-                    safeNumber(subject.progress)
+            container.appendChild(
+                createElement(
+                    "div",
+                    "analysis-empty",
+                    "Complete a study session with a subject to see your subject analysis."
                 )
             );
 
-            const progressWrapper = createElement(
+            return;
+        }
+
+        const maximum = Math.max(
+            1,
+            ...subjects.map(item => item.minutes)
+        );
+
+        subjects.forEach(subject => {
+            const row = createElement(
                 "div",
-                "dashboard-subject-progress"
+                "analysis-subject-row"
             );
 
-            const progressBar = createElement(
+            const percentage =
+                (subject.minutes / maximum) * 100;
+
+            const track = createElement(
                 "div",
-                "dashboard-subject-progress-bar"
+                "analysis-subject-track"
             );
 
-            const progressText = createElement(
-                "span",
-                "dashboard-subject-progress-text",
-                progress + "%"
+            const fill = createElement(
+                "div",
+                "analysis-subject-fill"
             );
 
-            progressBar.style.width =
-                progress + "%";
+            fill.style.width = percentage + "%";
 
-            progressWrapper.appendChild(
-                progressBar
+            track.appendChild(fill);
+
+            row.append(
+                createElement(
+                    "span",
+                    "analysis-subject-name",
+                    subject.name
+                ),
+                createElement(
+                    "span",
+                    "analysis-subject-time",
+                    formatMinutes(subject.minutes)
+                ),
+                track
             );
 
-            card.append(
-                title,
-                description,
-                progressWrapper,
-                progressText
-            );
-
-            card.dataset.subjectId =
-                subject.id || "";
-
-            card.addEventListener(
-                "click",
-                function () {
-                    navigateTo("subjects");
-                }
-            );
-
-            container.appendChild(card);
+            container.appendChild(row);
         });
     }
 
-    /* =====================================================
-       12. TODAY'S TASKS
-       ===================================================== */
+    function renderProgress() {
+        const container = $("#analysis-progress");
 
-    function renderTasks() {
-        const container = $(
-            "#dashboard-tasks-list"
-        );
+        if (!container) return;
 
-        if (!container) {
-            return;
-        }
+        const goal = getGoalAnalysis();
+        const tasks = getTaskAnalysis();
+        const comparison = getWeeklyComparison();
 
-        const tasks = getUpcomingTasks();
+        container.replaceChildren();
 
-        container.innerHTML = "";
+        const items = [
+            {
+                label: "Daily Study Goal",
+                value: goal.percentage,
+                detail:
+                    formatMinutes(goal.studied) +
+                    " / " +
+                    formatMinutes(goal.dailyGoal)
+            },
+            {
+                label: "Task Completion",
+                value: tasks.percentage,
+                detail:
+                    tasks.completed +
+                    " completed, " +
+                    tasks.pending +
+                    " pending"
+            },
+            {
+                label: "Weekly Study Change",
+                value: Math.min(
+                    100,
+                    Math.abs(comparison.percentage)
+                ),
+                detail:
+                    comparison.percentage > 0
+                        ? comparison.percentage +
+                            "% more than last week"
+                        : comparison.percentage < 0
+                            ? Math.abs(comparison.percentage) +
+                                "% less than last week"
+                            : "No change from last week"
+            }
+        ];
 
-        if (tasks.length === 0) {
-            const empty = createElement(
+        items.forEach(item => {
+            const wrapper = createElement(
                 "div",
-                "empty-state compact"
+                "analysis-progress-item"
             );
 
-            const icon = createElement("i");
-
-            icon.setAttribute(
-                "data-lucide",
-                "check-check"
-            );
-
-            const message = createElement(
-                "p",
-                "",
-                "You're all caught up!"
-            );
-
-            empty.append(
-                icon,
-                message
-            );
-
-            container.appendChild(empty);
-
-            refreshIcons();
-
-            return;
-        }
-
-        tasks.forEach(function (task) {
-            const card = createElement(
+            const top = createElement(
                 "div",
-                "dashboard-task-card"
+                "analysis-progress-top"
             );
 
-            const content = createElement(
-                "div",
-                "dashboard-task-content"
-            );
-
-            const title = createElement(
-                "h4",
-                "dashboard-task-title",
-                task.title ||
-                task.name ||
-                "Untitled Task"
-            );
-
-            const due = createElement(
-                "span",
-                "dashboard-task-due",
-                getTaskDueLabel(task)
-            );
-
-            const priority = createElement(
-                "span",
-                "dashboard-task-priority",
-                task.priority || "Normal"
-            );
-
-            content.append(
-                title,
-                due
-            );
-
-            card.append(
-                content,
-                priority
-            );
-
-            card.dataset.taskId =
-                task.id || "";
-
-            container.appendChild(card);
-        });
-    }
-
-    /* =====================================================
-       13. UPCOMING EVENTS DISPLAY
-       ===================================================== */
-
-    function renderUpcomingEvents() {
-        const container = $(
-            "#dashboard-upcoming-list"
-        );
-
-        if (!container) {
-            return;
-        }
-
-        const events = getUpcomingEvents();
-
-        container.innerHTML = "";
-
-        if (events.length === 0) {
-            const empty = createElement(
-                "div",
-                "empty-state compact"
-            );
-
-            const icon = createElement("i");
-
-            icon.setAttribute(
-                "data-lucide",
-                "calendar-days"
-            );
-
-            const message = createElement(
-                "p",
-                "",
-                "Nothing scheduled yet."
-            );
-
-            empty.append(
-                icon,
-                message
-            );
-
-            container.appendChild(empty);
-
-            refreshIcons();
-
-            return;
-        }
-
-        events.forEach(function (event) {
-            const card = createElement(
-                "div",
-                "dashboard-event-card"
-            );
-
-            const title = createElement(
-                "h4",
-                "dashboard-event-title",
-                event.title ||
-                event.name ||
-                "Untitled Event"
-            );
-
-            const date = createElement(
-                "span",
-                "dashboard-event-date",
-                event.parsedDate.toLocaleDateString(
-                    "en-US",
-                    {
-                        month: "short",
-                        day: "numeric",
-                        year: "numeric"
-                    }
+            top.append(
+                createElement("span", "", item.label),
+                createElement(
+                    "strong",
+                    "",
+                    item.detail
                 )
             );
 
-            card.append(
-                title,
-                date
+            const track = createElement(
+                "div",
+                "analysis-progress-track"
             );
 
-            container.appendChild(card);
+            const fill = createElement(
+                "div",
+                "analysis-progress-fill"
+            );
+
+            fill.style.width =
+                item.value + "%";
+
+            track.appendChild(fill);
+
+            wrapper.append(top, track);
+
+            container.appendChild(wrapper);
         });
     }
 
-    /* =====================================================
-       14. WELCOME MESSAGE AND DATE
-       ===================================================== */
+    function update() {
+        if (!$("#page-dashboard")) return false;
 
-    function updateWelcomeMessage() {
-        const profile = getProfile();
+        if (!createCard()) return false;
 
-        const name = String(
-            profile.name || ""
-        ).trim();
+        renderStats();
+        renderActivity();
+        renderSubjects();
+        renderProgress();
 
-        const nameElement = $(
-            "#dashboard-user-name"
-        );
-
-        if (nameElement) {
-            nameElement.textContent =
-                name || "Student";
-        }
-
-        const dateElement = $(
-            "#dashboard-current-date"
-        );
-
-        if (dateElement) {
-            dateElement.textContent =
-                new Date().toLocaleDateString(
-                    "en-US",
-                    {
-                        weekday: "long",
-                        month: "long",
-                        day: "numeric",
-                        year: "numeric"
-                    }
-                );
-        }
+        return true;
     }
-
-    /* =====================================================
-       15. NAVIGATION HELPER
-       ===================================================== */
-
-    function navigateTo(page) {
-        if (
-            window.FocuslyApp &&
-            typeof window.FocuslyApp.navigateTo === "function"
-        ) {
-            window.FocuslyApp.navigateTo(page);
-
-            return;
-        }
-
-        const button = document.querySelector(
-            `[data-page="${page}"]`
-        );
-
-        if (button) {
-            button.click();
-        }
-    }
-
-    /* =====================================================
-       16. ICON REFRESH
-       ===================================================== */
-
-    function refreshIcons() {
-        if (
-            window.lucide &&
-            typeof window.lucide.createIcons === "function"
-        ) {
-            window.lucide.createIcons();
-        }
-    }
-
-    /* =====================================================
-       17. DASHBOARD UPDATE
-       ===================================================== */
-
-    function updateDashboard() {
-        try {
-            updateStatistics();
-
-            updateWelcomeMessage();
-
-            renderWeeklyChart();
-
-            renderSubjects();
-
-            renderTasks();
-
-            renderUpcomingEvents();
-
-            state.lastUpdated = new Date();
-
-            document.dispatchEvent(
-                new CustomEvent(
-                    "focusly:dashboard-updated",
-                    {
-                        detail: {
-                            updatedAt: state.lastUpdated
-                        }
-                    }
-                )
-            );
-
-            return true;
-
-        } catch (error) {
-            console.error(
-                "[Dashboard] Update failed:",
-                error
-            );
-
-            return false;
-        }
-    }
-
-    /* =====================================================
-       18. AUTO REFRESH
-       ===================================================== */
 
     function startAutoRefresh() {
         stopAutoRefresh();
@@ -1211,7 +1077,7 @@
         state.refreshTimer = window.setInterval(
             function () {
                 if (!document.hidden) {
-                    updateDashboard();
+                    update();
                 }
             },
             CONFIG.refreshInterval
@@ -1228,22 +1094,15 @@
         }
     }
 
-    /* =====================================================
-       19. EVENT LISTENERS
-       ===================================================== */
-
     function initializeEvents() {
-
-        /*
-         * Storage dispatches this event on WINDOW,
-         * so listen on WINDOW rather than DOCUMENT.
-         */
-
         window.addEventListener(
             "focusly:storage-updated",
-            function () {
-                updateDashboard();
-            }
+            update
+        );
+
+        document.addEventListener(
+            "focusly:dashboard-updated",
+            update
         );
 
         document.addEventListener(
@@ -1253,7 +1112,7 @@
                     event.detail &&
                     event.detail.page === "dashboard"
                 ) {
-                    updateDashboard();
+                    update();
                 }
             }
         );
@@ -1262,118 +1121,80 @@
             "visibilitychange",
             function () {
                 if (!document.hidden) {
-                    updateDashboard();
+                    update();
                 }
             }
         );
 
         window.addEventListener(
             "focus",
-            updateDashboard
-        );
-
-        window.addEventListener(
-            "pageshow",
-            updateDashboard
+            update
         );
     }
 
-    /* =====================================================
-       20. INITIALIZATION
-       ===================================================== */
-
     function initialize() {
-        if (state.initialized) {
-            return true;
-        }
+        if (state.initialized) return true;
 
         if (!getStorage()) {
             console.warn(
-                "[Dashboard] FocuslyStorage is unavailable."
+                "[Dashboard Analysis] Storage unavailable."
             );
 
             return false;
         }
 
-        updateDashboard();
+        addStyles();
+
+        if (!createCard()) {
+            return false;
+        }
 
         initializeEvents();
+
+        update();
 
         startAutoRefresh();
 
         state.initialized = true;
 
         console.info(
-            "[Dashboard] Initialized successfully."
+            "[Dashboard Analysis] Initialized."
         );
 
         return true;
     }
 
-    /* =====================================================
-       21. PUBLIC API
-       ===================================================== */
-
-    const FocuslyDashboard = {
-
+    const DashboardAnalysis = {
         initialize,
-
-        update: updateDashboard,
-
-        getStatistics: calculateStatistics,
-
-        getWeeklyData,
-
-        getTodayStudyMinutes,
-
-        getTotalStudyMinutes,
-
-        getUpcomingTasks,
-
-        getUpcomingEvents,
-
-        calculateStreak,
-
-        getState: function () {
-            return {
-                ...state
-            };
-        },
+        update,
+        getWeeklyComparison,
+        getDailyActivity,
+        getSubjectAnalysis,
+        getGoalAnalysis,
+        getTaskAnalysis,
 
         destroy: function () {
             stopAutoRefresh();
-
-            if (state.chart) {
-                state.chart.destroy();
-
-                state.chart = null;
-            }
 
             state.initialized = false;
         }
     };
 
-    window.FocuslyDashboard =
-        FocuslyDashboard;
+    window.FocuslyDashboardAnalysis =
+        DashboardAnalysis;
 
-    /* =====================================================
-       22. START
-       ===================================================== */
-
-    function startDashboard() {
+    function start() {
         initialize();
     }
 
     if (document.readyState === "loading") {
         document.addEventListener(
             "DOMContentLoaded",
-            startDashboard,
-            {
-                once: true
-            }
+            start,
+            { once: true }
         );
     } else {
-        startDashboard();
+        start();
     }
 
 })(window, document);
