@@ -1,7 +1,7 @@
 /* =========================================================
    FOCUSLY - SETTINGS CENTER
    File: js/settings.js
-   Version: 2.0
+   Version: 2.1
    Storage: FocuslyStorage / LocalStorage
 ========================================================= */
 
@@ -9,6 +9,7 @@
     "use strict";
 
     const SETTINGS_KEY = "settings";
+    const PROFILE_KEY = "profile";
 
     const DEFAULT_SETTINGS = {
         theme: "light",
@@ -33,32 +34,35 @@
         bio: ""
     };
 
-    const $ = (selector, root = document) =>
-        root.querySelector(selector);
-
-    const $$ = (selector, root = document) =>
-        [...root.querySelectorAll(selector)];
-
     const state = {
         settings: { ...DEFAULT_SETTINGS },
         profile: { ...DEFAULT_PROFILE },
         activeTab: "profile",
-        initialized: false
+        initialized: false,
+        eventsBound: false
+    };
+
+    const $ = (selector, root = document) =>
+        root.querySelector(selector);
+
+    const $$ = (selector, root = document) =>
+        Array.from(root.querySelectorAll(selector));
+
+    const getPage = () => $("#page-settings");
+
+    const pageQuery = selector => {
+        const page = getPage();
+        return page ? $(selector, page) : null;
+    };
+
+    const pageQueryAll = selector => {
+        const page = getPage();
+        return page ? $$(selector, page) : [];
     };
 
     /* =====================================================
        UTILITIES
     ===================================================== */
-
-    function escapeHTML(value) {
-        return String(value ?? "").replace(/[&<>"']/g, char => ({
-            "&": "&amp;",
-            "<": "&lt;",
-            ">": "&gt;",
-            '"': "&quot;",
-            "'": "&#039;"
-        })[char]);
-    }
 
     function notify(message, type = "success") {
         if (
@@ -71,15 +75,17 @@
         }
     }
 
-    function confirmAction(message) {
+    async function confirmAction(message) {
         if (
             window.FocuslyApp &&
             typeof window.FocuslyApp.confirmAction === "function"
         ) {
-            return window.FocuslyApp.confirmAction(message);
+            return Boolean(
+                await window.FocuslyApp.confirmAction(message)
+            );
         }
 
-        return Promise.resolve(window.confirm(message));
+        return window.confirm(message);
     }
 
     function getStorage() {
@@ -90,12 +96,16 @@
         return window.FocuslyStorage;
     }
 
-    function formatBytes(bytes) {
-        const value = Number(bytes) || 0;
+    function dispatch(name, detail = {}) {
+        window.dispatchEvent(
+            new CustomEvent(name, { detail })
+        );
+    }
 
-        if (value < 1024) {
-            return `${value} Bytes`;
-        }
+    function formatBytes(bytes) {
+        const value = Math.max(0, Number(bytes) || 0);
+
+        if (value < 1024) return `${value} Bytes`;
 
         if (value < 1024 * 1024) {
             return `${(value / 1024).toFixed(2)} KB`;
@@ -105,8 +115,7 @@
     }
 
     function formatMinutes(minutes) {
-        const value = Number(minutes) || 0;
-
+        const value = Math.max(0, Number(minutes) || 0);
         const hours = Math.floor(value / 60);
         const remaining = value % 60;
 
@@ -115,10 +124,18 @@
         }
 
         if (hours) {
-            return `${hours} hour${hours > 1 ? "s" : ""}`;
+            return `${hours} hour${hours === 1 ? "" : "s"}`;
         }
 
         return `${remaining} minutes`;
+    }
+
+    function validNumber(value, min, max) {
+        const number = Number(value);
+
+        return Number.isInteger(number) &&
+            number >= min &&
+            number <= max;
     }
 
     /* =====================================================
@@ -138,9 +155,11 @@
                 ...(saved && typeof saved === "object" ? saved : {})
             };
 
+            state.settings.theme =
+                state.settings.theme === "dark" ? "dark" : "light";
+
         } catch (error) {
             console.error("Settings loading error:", error);
-
             state.settings = { ...DEFAULT_SETTINGS };
         }
     }
@@ -150,24 +169,22 @@
             const storage = getStorage();
 
             if (typeof storage.updateSettings === "function") {
-                storage.updateSettings(state.settings);
+                storage.updateSettings({ ...state.settings });
+            } else if (typeof storage.set === "function") {
+                storage.set(SETTINGS_KEY, { ...state.settings });
             } else {
-                storage.set(SETTINGS_KEY, state.settings);
+                throw new Error("Settings saving API is unavailable.");
             }
 
-            window.dispatchEvent(
-                new CustomEvent("focusly:settings-updated", {
-                    detail: { ...state.settings }
-                })
-            );
+            dispatch("focusly:settings-updated", {
+                ...state.settings
+            });
 
             return true;
 
         } catch (error) {
             console.error("Settings saving error:", error);
-
             notify("Unable to save settings.", "error");
-
             return false;
         }
     }
@@ -178,7 +195,7 @@
 
             const saved = typeof storage.getProfile === "function"
                 ? storage.getProfile()
-                : storage.get("profile");
+                : storage.get(PROFILE_KEY);
 
             state.profile = {
                 ...DEFAULT_PROFILE,
@@ -187,7 +204,6 @@
 
         } catch (error) {
             console.error("Profile loading error:", error);
-
             state.profile = { ...DEFAULT_PROFILE };
         }
     }
@@ -197,24 +213,22 @@
             const storage = getStorage();
 
             if (typeof storage.updateProfile === "function") {
-                storage.updateProfile(state.profile);
+                storage.updateProfile({ ...state.profile });
+            } else if (typeof storage.set === "function") {
+                storage.set(PROFILE_KEY, { ...state.profile });
             } else {
-                storage.set("profile", state.profile);
+                throw new Error("Profile saving API is unavailable.");
             }
 
-            window.dispatchEvent(
-                new CustomEvent("focusly:profile-updated", {
-                    detail: { ...state.profile }
-                })
-            );
+            dispatch("focusly:profile-updated", {
+                ...state.profile
+            });
 
             return true;
 
         } catch (error) {
             console.error("Profile saving error:", error);
-
             notify("Unable to save profile.", "error");
-
             return false;
         }
     }
@@ -224,9 +238,10 @@
     ===================================================== */
 
     function applyTheme(theme, save = true) {
-        const selectedTheme = theme === "dark"
-            ? "dark"
-            : "light";
+        const selectedTheme =
+            theme === "dark" ? "dark" : "light";
+
+        const changed = state.settings.theme !== selectedTheme;
 
         state.settings.theme = selectedTheme;
 
@@ -240,6 +255,11 @@
             selectedTheme === "dark"
         );
 
+        document.documentElement.classList.toggle(
+            "reduce-animations",
+            !state.settings.animationsEnabled
+        );
+
         if (document.body) {
             document.body.classList.toggle(
                 "dark-theme",
@@ -247,27 +267,31 @@
             );
         }
 
-        if (save) {
+        if (save && changed) {
             writeSettings();
         }
 
         renderThemeControls();
+        syncExternalThemeControls();
 
-        window.dispatchEvent(
-            new CustomEvent("focusly:theme-changed", {
-                detail: { theme: selectedTheme }
-            })
-        );
+        dispatch("focusly:theme-changed", {
+            theme: selectedTheme
+        });
     }
 
     function renderThemeControls() {
-        const light = $("#st-theme-light");
-        const dark = $("#st-theme-dark");
+        const light = pageQuery("#st-theme-light");
+        const dark = pageQuery("#st-theme-dark");
 
         if (light) {
             light.classList.toggle(
                 "active",
                 state.settings.theme === "light"
+            );
+
+            light.setAttribute(
+                "aria-pressed",
+                String(state.settings.theme === "light")
             );
         }
 
@@ -276,7 +300,69 @@
                 "active",
                 state.settings.theme === "dark"
             );
+
+            dark.setAttribute(
+                "aria-pressed",
+                String(state.settings.theme === "dark")
+            );
         }
+    }
+
+    /*
+       The exact top-bar theme control will be connected
+       after checking the current index.html.
+    */
+
+    function syncExternalThemeControls() {
+        const theme = state.settings.theme;
+
+        const possibleControls = [
+            "#theme-toggle",
+            "#settings-theme",
+            "#dark-mode-toggle",
+            "#theme-switch",
+            "[data-theme-toggle]"
+        ];
+
+        possibleControls.forEach(selector => {
+            $$(selector).forEach(control => {
+                if (
+                    control instanceof HTMLInputElement &&
+                    control.type === "checkbox"
+                ) {
+                    control.checked = theme === "dark";
+                }
+
+                control.setAttribute(
+                    "aria-pressed",
+                    String(theme === "dark")
+                );
+            });
+        });
+    }
+
+    function handleExternalThemeChange(event) {
+        const theme = event.detail?.theme;
+
+        if (theme !== "light" && theme !== "dark") return;
+
+        state.settings.theme = theme;
+
+        document.documentElement.setAttribute("data-theme", theme);
+        document.documentElement.classList.toggle(
+            "dark-theme",
+            theme === "dark"
+        );
+
+        if (document.body) {
+            document.body.classList.toggle(
+                "dark-theme",
+                theme === "dark"
+            );
+        }
+
+        renderThemeControls();
+        syncExternalThemeControls();
     }
 
     /* =====================================================
@@ -284,7 +370,7 @@
     ===================================================== */
 
     function createInterface() {
-        const page = $("#page-settings");
+        const page = getPage();
 
         if (!page) return false;
 
@@ -396,7 +482,6 @@
                             opacity: 0;
                             transform: translateY(5px);
                         }
-
                         to {
                             opacity: 1;
                             transform: translateY(0);
@@ -723,6 +808,13 @@
                             transition-duration: .01ms !important;
                         }
                     }
+
+                    html.reduce-animations .st-app *,
+                    html.reduce-animations .st-app *::before,
+                    html.reduce-animations .st-app *::after {
+                        animation: none !important;
+                        transition: none !important;
+                    }
                 </style>
 
                 <div class="st-header">
@@ -733,86 +825,41 @@
                 <div class="st-layout">
 
                     <aside class="st-sidebar">
-
-                        <button class="st-nav active" data-tab="profile">
-                            👤 Profile
-                        </button>
-
-                        <button class="st-nav" data-tab="appearance">
-                            🎨 Appearance
-                        </button>
-
-                        <button class="st-nav" data-tab="study">
-                            🎯 Study Goals
-                        </button>
-
-                        <button class="st-nav" data-tab="timer">
-                            ⏱️ Timer
-                        </button>
-
-                        <button class="st-nav" data-tab="preferences">
-                            🔔 Preferences
-                        </button>
-
-                        <button class="st-nav" data-tab="data">
-                            💾 Data & Backup
-                        </button>
-
-                        <button class="st-nav" data-tab="about">
-                            ℹ️ About
-                        </button>
-
+                        <button type="button" class="st-nav active" data-tab="profile">👤 Profile</button>
+                        <button type="button" class="st-nav" data-tab="appearance">🎨 Appearance</button>
+                        <button type="button" class="st-nav" data-tab="study">🎯 Study Goals</button>
+                        <button type="button" class="st-nav" data-tab="timer">⏱️ Timer</button>
+                        <button type="button" class="st-nav" data-tab="preferences">🔔 Preferences</button>
+                        <button type="button" class="st-nav" data-tab="data">💾 Data & Backup</button>
+                        <button type="button" class="st-nav" data-tab="about">ℹ️ About</button>
                     </aside>
 
                     <div class="st-content">
 
-                        <!-- PROFILE -->
-
-                        <section class="st-section active"
-                            data-section="profile">
-
+                        <section class="st-section active" data-section="profile">
                             <h3>Personal Profile</h3>
-
-                            <p class="st-description">
-                                Manage your personal study profile.
-                                This information stays in this browser.
-                            </p>
+                            <p class="st-description">Manage your personal study profile. This information stays in this browser.</p>
 
                             <form id="st-profile-form">
-
                                 <div class="st-field">
                                     <label for="st-name">Full Name</label>
-
-                                    <input class="st-input"
-                                        id="st-name"
-                                        maxlength="80"
-                                        required>
+                                    <input class="st-input" id="st-name" maxlength="80" required>
                                 </div>
 
                                 <div class="st-grid">
-
                                     <div class="st-field">
                                         <label for="st-email">Email</label>
-
-                                        <input class="st-input"
-                                            id="st-email"
-                                            type="email"
-                                            maxlength="150">
+                                        <input class="st-input" id="st-email" type="email" maxlength="150">
                                     </div>
 
                                     <div class="st-field">
                                         <label for="st-institution">School / Institution</label>
-
-                                        <input class="st-input"
-                                            id="st-institution"
-                                            maxlength="150">
+                                        <input class="st-input" id="st-institution" maxlength="150">
                                     </div>
-
                                 </div>
 
                                 <div class="st-field">
                                     <label for="st-level">Study Level</label>
-
                                     <select class="st-select" id="st-level">
                                         <option value="">Select your level</option>
                                         <option value="Middle School">Middle School</option>
@@ -826,273 +873,123 @@
 
                                 <div class="st-field">
                                     <label for="st-bio">About Me</label>
-
-                                    <textarea class="st-textarea"
-                                        id="st-bio"
-                                        maxlength="500"
-                                        placeholder="Write a short introduction..."></textarea>
+                                    <textarea class="st-textarea" id="st-bio" maxlength="500" placeholder="Write a short introduction..."></textarea>
                                 </div>
 
                                 <div class="st-actions">
-                                    <button class="st-btn st-primary"
-                                        type="submit">
-                                        Save Profile
-                                    </button>
+                                    <button class="st-btn st-primary" type="submit">Save Profile</button>
                                 </div>
-
                             </form>
-
                         </section>
 
-                        <!-- APPEARANCE -->
-
-                        <section class="st-section"
-                            data-section="appearance">
-
+                        <section class="st-section" data-section="appearance">
                             <h3>Appearance</h3>
-
-                            <p class="st-description">
-                                Choose the visual theme of your workspace.
-                            </p>
+                            <p class="st-description">Choose the visual theme of your workspace.</p>
 
                             <div class="st-theme-grid">
-
-                                <button type="button"
-                                    class="st-theme-card"
-                                    id="st-theme-light"
-                                    data-theme-choice="light">
-
-                                    <div class="st-theme-preview light">
-                                        <span></span>
-                                        <i></i>
-                                    </div>
-
+                                <button type="button" class="st-theme-card" id="st-theme-light" data-theme-choice="light">
+                                    <div class="st-theme-preview light"><span></span><i></i></div>
                                     <strong>☀️ Light Mode</strong>
                                 </button>
 
-                                <button type="button"
-                                    class="st-theme-card"
-                                    id="st-theme-dark"
-                                    data-theme-choice="dark">
-
-                                    <div class="st-theme-preview dark">
-                                        <span></span>
-                                        <i></i>
-                                    </div>
-
+                                <button type="button" class="st-theme-card" id="st-theme-dark" data-theme-choice="dark">
+                                    <div class="st-theme-preview dark"><span></span><i></i></div>
                                     <strong>🌙 Dark Mode</strong>
                                 </button>
-
                             </div>
 
                             <div class="st-info-card">
                                 <strong>Theme Preference</strong>
-                                <p>
-                                    Your selected theme is saved locally
-                                    and applied when Focusly opens again.
-                                </p>
+                                <p>Your selected theme is saved locally and applied when Focusly opens again.</p>
                             </div>
-
                         </section>
 
-                        <!-- STUDY GOALS -->
-
-                        <section class="st-section"
-                            data-section="study">
-
+                        <section class="st-section" data-section="study">
                             <h3>Daily Study Goal</h3>
-
-                            <p class="st-description">
-                                Set a realistic daily study target.
-                            </p>
+                            <p class="st-description">Set a realistic daily study target.</p>
 
                             <form id="st-goal-form">
-
                                 <div class="st-field">
-                                    <label for="st-daily-goal">
-                                        Daily Goal (Minutes)
-                                    </label>
-
-                                    <input class="st-input"
-                                        id="st-daily-goal"
-                                        type="number"
-                                        min="1"
-                                        max="1440"
-                                        required>
-
-                                    <div class="st-goal-preview"
-                                        id="st-goal-preview">
-                                        3 Hours Daily
-                                    </div>
+                                    <label for="st-daily-goal">Daily Goal (Minutes)</label>
+                                    <input class="st-input" id="st-daily-goal" type="number" min="1" max="1440" required>
+                                    <div class="st-goal-preview" id="st-goal-preview">3 Hours Daily</div>
                                 </div>
 
                                 <div class="st-info-card">
                                     <strong>Study Goal Tip</strong>
-                                    <p>
-                                        Set a manageable goal and try to
-                                        follow it consistently. You can
-                                        change it whenever your schedule changes.
-                                    </p>
+                                    <p>Set a manageable goal and try to follow it consistently. You can change it whenever your schedule changes.</p>
                                 </div>
 
                                 <div class="st-actions">
-                                    <button class="st-btn st-primary"
-                                        type="submit">
-                                        Save Study Goal
-                                    </button>
+                                    <button class="st-btn st-primary" type="submit">Save Study Goal</button>
                                 </div>
-
                             </form>
-
                         </section>
 
-                        <!-- TIMER -->
-
-                        <section class="st-section"
-                            data-section="timer">
-
+                        <section class="st-section" data-section="timer">
                             <h3>Focus Timer Settings</h3>
-
-                            <p class="st-description">
-                                Customize your focus and break durations.
-                            </p>
+                            <p class="st-description">Customize your focus and break durations.</p>
 
                             <form id="st-timer-form">
-
                                 <div class="st-grid">
-
                                     <div class="st-field">
-                                        <label for="st-focus">
-                                            Focus Duration (Minutes)
-                                        </label>
-
-                                        <input class="st-input"
-                                            id="st-focus"
-                                            type="number"
-                                            min="1"
-                                            max="180"
-                                            required>
+                                        <label for="st-focus">Focus Duration (Minutes)</label>
+                                        <input class="st-input" id="st-focus" type="number" min="1" max="180" required>
                                     </div>
 
                                     <div class="st-field">
-                                        <label for="st-short-break">
-                                            Short Break (Minutes)
-                                        </label>
-
-                                        <input class="st-input"
-                                            id="st-short-break"
-                                            type="number"
-                                            min="1"
-                                            max="60"
-                                            required>
+                                        <label for="st-short-break">Short Break (Minutes)</label>
+                                        <input class="st-input" id="st-short-break" type="number" min="1" max="60" required>
                                     </div>
 
                                     <div class="st-field">
-                                        <label for="st-long-break">
-                                            Long Break (Minutes)
-                                        </label>
-
-                                        <input class="st-input"
-                                            id="st-long-break"
-                                            type="number"
-                                            min="1"
-                                            max="90"
-                                            required>
+                                        <label for="st-long-break">Long Break (Minutes)</label>
+                                        <input class="st-input" id="st-long-break" type="number" min="1" max="90" required>
                                     </div>
 
                                     <div class="st-field">
-                                        <label for="st-long-after">
-                                            Sessions Before Long Break
-                                        </label>
-
-                                        <input class="st-input"
-                                            id="st-long-after"
-                                            type="number"
-                                            min="1"
-                                            max="12"
-                                            required>
+                                        <label for="st-long-after">Sessions Before Long Break</label>
+                                        <input class="st-input" id="st-long-after" type="number" min="1" max="12" required>
                                     </div>
-
                                 </div>
 
                                 <div class="st-info-card">
                                     <strong>Current Timer Plan</strong>
-                                    <p id="st-timer-summary">
-                                        25 minutes focus · 5 minutes short break
-                                    </p>
+                                    <p id="st-timer-summary"></p>
                                 </div>
 
                                 <div class="st-actions">
-                                    <button class="st-btn st-primary"
-                                        type="submit">
-                                        Save Timer Settings
-                                    </button>
+                                    <button class="st-btn st-primary" type="submit">Save Timer Settings</button>
                                 </div>
-
                             </form>
-
                         </section>
 
-                        <!-- PREFERENCES -->
-
-                        <section class="st-section"
-                            data-section="preferences">
-
+                        <section class="st-section" data-section="preferences">
                             <h3>Application Preferences</h3>
-
-                            <p class="st-description">
-                                Control how Focusly behaves.
-                            </p>
+                            <p class="st-description">Control how Focusly behaves.</p>
 
                             <div class="st-setting-row">
-                                <div>
-                                    <strong>Sound Effects</strong>
-                                    <small>Enable supported interface sounds.</small>
-                                </div>
-
-                                <input class="st-switch"
-                                    type="checkbox"
-                                    id="st-sound">
+                                <div><strong>Sound Effects</strong><small>Enable supported interface sounds.</small></div>
+                                <input class="st-switch" type="checkbox" id="st-sound">
                             </div>
 
                             <div class="st-setting-row">
-                                <div>
-                                    <strong>Animations</strong>
-                                    <small>Enable interface animations.</small>
-                                </div>
-
-                                <input class="st-switch"
-                                    type="checkbox"
-                                    id="st-animations">
+                                <div><strong>Animations</strong><small>Enable interface animations.</small></div>
+                                <input class="st-switch" type="checkbox" id="st-animations">
                             </div>
 
                             <div class="st-setting-row">
-                                <div>
-                                    <strong>Auto Save</strong>
-                                    <small>Enable automatic saving where supported.</small>
-                                </div>
-
-                                <input class="st-switch"
-                                    type="checkbox"
-                                    id="st-autosave">
+                                <div><strong>Auto Save</strong><small>Enable automatic saving where supported.</small></div>
+                                <input class="st-switch" type="checkbox" id="st-autosave">
                             </div>
 
                             <div class="st-setting-row">
-                                <div>
-                                    <strong>Motivational Messages</strong>
-                                    <small>Show motivational messages in supported sections.</small>
-                                </div>
-
-                                <input class="st-switch"
-                                    type="checkbox"
-                                    id="st-motivation">
+                                <div><strong>Motivational Messages</strong><small>Show motivational messages in supported sections.</small></div>
+                                <input class="st-switch" type="checkbox" id="st-motivation">
                             </div>
 
                             <div class="st-field" style="margin-top:20px">
-                                <label for="st-week-start">
-                                    First Day of the Week
-                                </label>
-
+                                <label for="st-week-start">First Day of the Week</label>
                                 <select class="st-select" id="st-week-start">
                                     <option value="monday">Monday</option>
                                     <option value="sunday">Sunday</option>
@@ -1100,10 +997,7 @@
                             </div>
 
                             <div class="st-field">
-                                <label for="st-time-format">
-                                    Time Format
-                                </label>
-
+                                <label for="st-time-format">Time Format</label>
                                 <select class="st-select" id="st-time-format">
                                     <option value="12h">12-hour format</option>
                                     <option value="24h">24-hour format</option>
@@ -1111,171 +1005,69 @@
                             </div>
 
                             <div class="st-actions">
-                                <button class="st-btn st-primary"
-                                    id="st-save-preferences">
-                                    Save Preferences
-                                </button>
+                                <button type="button" class="st-btn st-primary" id="st-save-preferences">Save Preferences</button>
                             </div>
-
                         </section>
 
-                        <!-- DATA & BACKUP -->
-
-                        <section class="st-section"
-                            data-section="data">
-
+                        <section class="st-section" data-section="data">
                             <h3>Data & Backup</h3>
-
-                            <p class="st-description">
-                                Your Focusly information is stored in this
-                                browser using LocalStorage.
-                            </p>
+                            <p class="st-description">Your Focusly information is stored in this browser using LocalStorage.</p>
 
                             <div class="st-info-card">
-
                                 <strong>Browser Storage Usage</strong>
-
-                                <p id="st-storage-text">
-                                    Checking storage...
-                                </p>
-
-                                <div class="st-progress">
-                                    <div class="st-progress-fill"
-                                        id="st-storage-fill">
-                                    </div>
-                                </div>
-
-                                <p id="st-storage-detail">
-                                    Storage information is approximate.
-                                </p>
-
-                                <button class="st-btn st-secondary"
-                                    id="st-refresh-storage">
-                                    Refresh Storage Information
-                                </button>
-
+                                <p id="st-storage-text">Checking storage...</p>
+                                <div class="st-progress"><div class="st-progress-fill" id="st-storage-fill"></div></div>
+                                <p id="st-storage-detail">Storage information is approximate.</p>
+                                <button type="button" class="st-btn st-secondary" id="st-refresh-storage">Refresh Storage Information</button>
                             </div>
 
                             <div class="st-info-card">
-
                                 <strong>Export Backup</strong>
-
-                                <p>
-                                    Download a JSON backup of your Focusly
-                                    database. Keep it somewhere safe.
-                                </p>
-
+                                <p>Download a JSON backup of your Focusly database. Keep it somewhere safe.</p>
                                 <div class="st-actions">
-                                    <button class="st-btn st-primary"
-                                        id="st-export">
-                                        Download Backup
-                                    </button>
+                                    <button type="button" class="st-btn st-primary" id="st-export">Download Backup</button>
                                 </div>
-
                             </div>
 
                             <div class="st-info-card">
-
                                 <strong>Restore Backup</strong>
-
-                                <p>
-                                    Restore a previously downloaded
-                                    Focusly JSON backup. Restoring replaces
-                                    your current database.
-                                </p>
+                                <p>Restore a previously downloaded Focusly JSON backup. Restoring replaces your current database.</p>
 
                                 <div class="st-field">
-                                    <label for="st-import-file">
-                                        Select Backup File
-                                    </label>
-
-                                    <input type="file"
-                                        id="st-import-file"
-                                        accept=".json,application/json"
-                                        class="st-input">
+                                    <label for="st-import-file">Select Backup File</label>
+                                    <input type="file" id="st-import-file" accept=".json,application/json" class="st-input">
                                 </div>
 
                                 <div class="st-actions">
-                                    <button class="st-btn st-secondary"
-                                        id="st-import">
-                                        Restore Backup
-                                    </button>
+                                    <button type="button" class="st-btn st-secondary" id="st-import">Restore Backup</button>
                                 </div>
-
                             </div>
 
                             <div class="st-danger-zone">
-
                                 <h4>Reset Focusly Data</h4>
-
-                                <p>
-                                    This action permanently resets the
-                                    locally stored Focusly database.
-                                    Export a backup before proceeding.
-                                    This action cannot be undone.
-                                </p>
-
-                                <button class="st-btn st-danger"
-                                    id="st-reset">
-                                    Reset App Data
-                                </button>
-
+                                <p>This action permanently resets the locally stored Focusly database. Export a backup before proceeding. This action cannot be undone.</p>
+                                <button type="button" class="st-btn st-danger" id="st-reset">Reset App Data</button>
                             </div>
-
                         </section>
 
-                        <!-- ABOUT -->
-
-                        <section class="st-section"
-                            data-section="about">
-
+                        <section class="st-section" data-section="about">
                             <h3>About Focusly</h3>
 
                             <div class="st-info-card">
                                 <div style="font-size:30px">🎓</div>
-
-                                <h2 style="margin:8px 0">
-                                    Focusly
-                                </h2>
-
-                                <p>
-                                    Your personal study and productivity
-                                    companion.
-                                </p>
+                                <h2 style="margin:8px 0">Focusly</h2>
+                                <p>Your personal study and productivity companion.</p>
                             </div>
 
-                            <div class="st-setting-row">
-                                <strong>Application</strong>
-                                <span>Focusly</span>
-                            </div>
-
-                            <div class="st-setting-row">
-                                <strong>Version</strong>
-                                <span>2.0</span>
-                            </div>
-
-                            <div class="st-setting-row">
-                                <strong>Data Storage</strong>
-                                <span>Browser LocalStorage</span>
-                            </div>
-
-                            <div class="st-setting-row">
-                                <strong>Account</strong>
-                                <span>Local Profile</span>
-                            </div>
+                            <div class="st-setting-row"><strong>Application</strong><span>Focusly</span></div>
+                            <div class="st-setting-row"><strong>Version</strong><span>2.1</span></div>
+                            <div class="st-setting-row"><strong>Data Storage</strong><span>Browser LocalStorage</span></div>
+                            <div class="st-setting-row"><strong>Account</strong><span>Local Profile</span></div>
 
                             <div class="st-info-card">
                                 <strong>Privacy Information</strong>
-
-                                <p>
-                                    Focusly stores application data locally
-                                    in your browser. Data is not automatically
-                                    synchronized between different devices.
-                                    Clearing browser data may remove your
-                                    locally saved information.
-                                </p>
+                                <p>Focusly stores application data locally in your browser. Data is not automatically synchronized between different devices. Clearing browser data may remove your locally saved information.</p>
                             </div>
-
                         </section>
 
                     </div>
@@ -1300,7 +1092,7 @@
         };
 
         Object.entries(fields).forEach(([selector, value]) => {
-            const element = $(selector);
+            const element = pageQuery(selector);
 
             if (element) {
                 element.value = value || "";
@@ -1326,7 +1118,7 @@
         };
 
         Object.entries(values).forEach(([selector, value]) => {
-            const element = $(selector);
+            const element = pageQuery(selector);
 
             if (element) {
                 element.value = value;
@@ -1341,7 +1133,7 @@
         };
 
         Object.entries(switches).forEach(([selector, value]) => {
-            const element = $(selector);
+            const element = pageQuery(selector);
 
             if (element) {
                 element.checked = Boolean(value);
@@ -1351,6 +1143,7 @@
         updateGoalPreview();
         updateTimerSummary();
         renderThemeControls();
+        syncExternalThemeControls();
 
         document.documentElement.classList.toggle(
             "reduce-animations",
@@ -1365,15 +1158,14 @@
     function saveProfile(event) {
         event.preventDefault();
 
-        const name = $("#st-name")?.value.trim() || "";
-        const email = $("#st-email")?.value.trim() || "";
+        const name = pageQuery("#st-name")?.value.trim() || "";
+        const email = pageQuery("#st-email")?.value.trim() || "";
+        const emailInput = pageQuery("#st-email");
 
         if (!name) {
             notify("Please enter your name.", "error");
             return;
         }
-
-        const emailInput = $("#st-email");
 
         if (email && emailInput && !emailInput.checkValidity()) {
             notify("Please enter a valid email address.", "error");
@@ -1384,9 +1176,9 @@
             ...state.profile,
             name,
             email,
-            institution: $("#st-institution")?.value.trim() || "",
-            studyLevel: $("#st-level")?.value || "",
-            bio: $("#st-bio")?.value.trim() || ""
+            institution: pageQuery("#st-institution")?.value.trim() || "",
+            studyLevel: pageQuery("#st-level")?.value || "",
+            bio: pageQuery("#st-bio")?.value.trim() || ""
         };
 
         if (writeProfile()) {
@@ -1399,8 +1191,8 @@
     ===================================================== */
 
     function updateGoalPreview() {
-        const input = $("#st-daily-goal");
-        const preview = $("#st-goal-preview");
+        const input = pageQuery("#st-daily-goal");
+        const preview = pageQuery("#st-goal-preview");
 
         if (!input || !preview) return;
 
@@ -1414,13 +1206,11 @@
     function saveStudyGoal(event) {
         event.preventDefault();
 
-        const value = Number($("#st-daily-goal")?.value);
+        const value = Number(
+            pageQuery("#st-daily-goal")?.value
+        );
 
-        if (
-            !Number.isInteger(value) ||
-            value < 1 ||
-            value > 1440
-        ) {
+        if (!validNumber(value, 1, 1440)) {
             notify("Enter a valid daily goal.", "error");
             return;
         }
@@ -1437,7 +1227,7 @@
     ===================================================== */
 
     function updateTimerSummary() {
-        const summary = $("#st-timer-summary");
+        const summary = pageQuery("#st-timer-summary");
 
         if (!summary) return;
 
@@ -1450,20 +1240,16 @@
     function saveTimerSettings(event) {
         event.preventDefault();
 
-        const focus = Number($("#st-focus")?.value);
-        const shortBreak = Number($("#st-short-break")?.value);
-        const longBreak = Number($("#st-long-break")?.value);
-        const sessions = Number($("#st-long-after")?.value);
+        const focus = Number(pageQuery("#st-focus")?.value);
+        const shortBreak = Number(pageQuery("#st-short-break")?.value);
+        const longBreak = Number(pageQuery("#st-long-break")?.value);
+        const sessions = Number(pageQuery("#st-long-after")?.value);
 
         if (
-            !Number.isInteger(focus) ||
-            focus < 1 || focus > 180 ||
-            !Number.isInteger(shortBreak) ||
-            shortBreak < 1 || shortBreak > 60 ||
-            !Number.isInteger(longBreak) ||
-            longBreak < 1 || longBreak > 90 ||
-            !Number.isInteger(sessions) ||
-            sessions < 1 || sessions > 12
+            !validNumber(focus, 1, 180) ||
+            !validNumber(shortBreak, 1, 60) ||
+            !validNumber(longBreak, 1, 90) ||
+            !validNumber(sessions, 1, 12)
         ) {
             notify("Please enter valid timer durations.", "error");
             return;
@@ -1486,22 +1272,22 @@
 
     function savePreferences() {
         state.settings.soundEnabled =
-            $("#st-sound")?.checked ?? true;
+            pageQuery("#st-sound")?.checked ?? true;
 
         state.settings.animationsEnabled =
-            $("#st-animations")?.checked ?? true;
+            pageQuery("#st-animations")?.checked ?? true;
 
         state.settings.autoSaveEnabled =
-            $("#st-autosave")?.checked ?? true;
+            pageQuery("#st-autosave")?.checked ?? true;
 
         state.settings.showMotivation =
-            $("#st-motivation")?.checked ?? true;
+            pageQuery("#st-motivation")?.checked ?? true;
 
         state.settings.weekStartsOn =
-            $("#st-week-start")?.value || "monday";
+            pageQuery("#st-week-start")?.value || "monday";
 
         state.settings.timeFormat =
-            $("#st-time-format")?.value || "12h";
+            pageQuery("#st-time-format")?.value || "12h";
 
         if (writeSettings()) {
             document.documentElement.classList.toggle(
@@ -1528,18 +1314,18 @@
             "about"
         ];
 
-        if (!validTabs.includes(tab)) return;
+        if (!validTabs.includes(tab)) return false;
 
         state.activeTab = tab;
 
-        $$(".st-nav").forEach(button => {
+        pageQueryAll(".st-nav").forEach(button => {
             button.classList.toggle(
                 "active",
                 button.dataset.tab === tab
             );
         });
 
-        $$(".st-section").forEach(section => {
+        pageQueryAll(".st-section").forEach(section => {
             section.classList.toggle(
                 "active",
                 section.dataset.section === tab
@@ -1549,6 +1335,8 @@
         if (tab === "data") {
             updateStorageInfo();
         }
+
+        return true;
     }
 
     /* =====================================================
@@ -1556,9 +1344,9 @@
     ===================================================== */
 
     function updateStorageInfo() {
-        const text = $("#st-storage-text");
-        const fill = $("#st-storage-fill");
-        const detail = $("#st-storage-detail");
+        const text = pageQuery("#st-storage-text");
+        const fill = pageQuery("#st-storage-fill");
+        const detail = pageQuery("#st-storage-detail");
 
         if (!text || !fill || !detail) return;
 
@@ -1569,26 +1357,22 @@
                 throw new Error("Storage usage API is unavailable.");
             }
 
-            const usage = storage.getStorageUsage();
-
+            const usage = storage.getStorageUsage() || {};
             const usedBytes = Number(usage.usedBytes) || 0;
-
             const limitMB = Number(usage.estimatedLimitMB) || 5;
             const limitBytes = limitMB * 1024 * 1024;
 
             const percentage = Math.min(
                 100,
-                Math.round(usedBytes / limitBytes * 100)
+                Math.round((usedBytes / limitBytes) * 100)
             );
 
-            text.textContent =
-                `${formatBytes(usedBytes)} used`;
-
+            text.textContent = `${formatBytes(usedBytes)} used`;
             fill.style.width = `${percentage}%`;
 
             detail.textContent =
                 `${percentage}% of the estimated ${limitMB} MB browser storage limit. ` +
-                `${usage.totalKeys || 0} LocalStorage keys detected.`;
+                `${Number(usage.totalKeys) || 0} LocalStorage keys detected.`;
 
             if (usage.warning) {
                 detail.textContent +=
@@ -1635,7 +1419,7 @@
     ===================================================== */
 
     async function importBackup() {
-        const input = $("#st-import-file");
+        const input = pageQuery("#st-import-file");
         const file = input?.files?.[0];
 
         if (!file) {
@@ -1666,21 +1450,25 @@
 
             const backup = await storage.importBackupFile(file);
 
-            storage.restoreBackup(backup);
+            if (!backup) {
+                throw new Error("The selected backup file is invalid.");
+            }
+
+            const result = await storage.restoreBackup(backup);
+
+            if (result === false) {
+                throw new Error("Backup restoration failed.");
+            }
 
             notify("Backup restored successfully. Reloading Focusly.");
 
-            setTimeout(() => {
+            window.setTimeout(() => {
                 window.location.reload();
             }, 1000);
 
         } catch (error) {
             console.error("Backup restore error:", error);
-
-            notify(
-                error.message || "Unable to restore backup.",
-                "error"
-            );
+            notify(error.message || "Unable to restore backup.", "error");
         }
     }
 
@@ -1708,23 +1496,23 @@
                 throw new Error("Database reset is unavailable.");
             }
 
-            storage.resetDatabase({
+            const result = await storage.resetDatabase({
                 confirm: true
             });
 
+            if (result === false) {
+                throw new Error("Database reset failed.");
+            }
+
             notify("Focusly data has been reset. Reloading.");
 
-            setTimeout(() => {
+            window.setTimeout(() => {
                 window.location.reload();
             }, 1000);
 
         } catch (error) {
             console.error("Database reset error:", error);
-
-            notify(
-                error.message || "Unable to reset database.",
-                "error"
-            );
+            notify(error.message || "Unable to reset database.", "error");
         }
     }
 
@@ -1733,7 +1521,7 @@
     ===================================================== */
 
     function bindEvents() {
-        const page = $("#page-settings");
+        const page = getPage();
 
         if (!page || page.dataset.settingsBound === "true") {
             return;
@@ -1742,27 +1530,31 @@
         page.dataset.settingsBound = "true";
 
         page.addEventListener("click", event => {
-            const nav = event.target.closest(".st-nav");
+            const target = event.target instanceof Element
+                ? event.target
+                : event.target?.parentElement;
+
+            if (!target) return;
+
+            const nav = target.closest(".st-nav");
 
             if (nav && page.contains(nav)) {
                 switchTab(nav.dataset.tab);
                 return;
             }
 
-            const themeButton = event.target.closest(
-                "[data-theme-choice]"
-            );
+            const themeButton = target.closest("[data-theme-choice]");
 
             if (themeButton && page.contains(themeButton)) {
                 applyTheme(themeButton.dataset.themeChoice);
                 return;
             }
 
-            const target = event.target.closest("[id]");
+            const button = target.closest("button[id]");
 
-            if (!target || !page.contains(target)) return;
+            if (!button || !page.contains(button)) return;
 
-            switch (target.id) {
+            switch (button.id) {
                 case "st-save-preferences":
                     event.preventDefault();
                     savePreferences();
@@ -1822,6 +1614,34 @@
     }
 
     /* =====================================================
+       EXTERNAL EVENTS
+    ===================================================== */
+
+    function bindExternalEvents() {
+        if (state.eventsBound) return;
+
+        state.eventsBound = true;
+
+        window.addEventListener(
+            "focusly:theme-changed",
+            handleExternalThemeChange
+        );
+
+        window.addEventListener("storage", event => {
+            if (!event.key) return;
+
+            if (
+                event.key === SETTINGS_KEY ||
+                event.key.includes("settings")
+            ) {
+                readSettings();
+                renderSettings();
+                applyTheme(state.settings.theme, false);
+            }
+        });
+    }
+
+    /* =====================================================
        INITIALIZATION
     ===================================================== */
 
@@ -1836,10 +1656,7 @@
             return false;
         }
 
-        if (!$("#page-settings")) {
-            return false;
-        }
-
+        if (!getPage()) return false;
         if (!createInterface()) return false;
 
         readSettings();
@@ -1851,6 +1668,7 @@
         renderSettings();
 
         bindEvents();
+        bindExternalEvents();
 
         switchTab(state.activeTab);
 
@@ -1860,6 +1678,10 @@
     }
 
     function refresh() {
+        if (!state.initialized) {
+            return init();
+        }
+
         readSettings();
         readProfile();
 
@@ -1867,6 +1689,8 @@
         renderSettings();
 
         switchTab(state.activeTab);
+
+        return true;
     }
 
     /* =====================================================
@@ -1876,8 +1700,10 @@
     window.FocuslySettings = {
         init,
         refresh,
+
         getSettings: () => ({ ...state.settings }),
         getProfile: () => ({ ...state.profile }),
+
         applyTheme,
         switchTab,
         updateStorageInfo
