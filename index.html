@@ -377,7 +377,7 @@
                             YOUR WORKSPACE
                         </span>
 
-                        <h1 id="header-page-title">
+                        <h1 id="header-page-title" class="current-page-title">
                             Dashboard
                         </h1>
 
@@ -1692,9 +1692,128 @@
                     class="page-section"
                     data-section="flashcards">
 
-                    <!-- Flashcards Center is rendered by js/flashcards.js.
-                         Keep one mount point to prevent duplicate legacy UI. -->
-                    <div id="flashcards-container"></div>
+                    <div class="page-heading">
+
+                        <div>
+                            <span class="eyebrow">ACTIVE RECALL</span>
+                            <h2>Flashcards</h2>
+                            <p>Practice what you learn and strengthen your memory.</p>
+                        </div>
+
+                        <button
+                            type="button"
+                            class="primary-button"
+                            id="create-flashcard-button">
+
+                            <i data-lucide="plus"></i>
+                            Create Flashcard
+
+                        </button>
+
+                    </div>
+
+
+                    <div class="flashcard-summary">
+
+                        <div class="summary-card">
+                            <span>Total Cards</span>
+                            <strong id="flashcard-total">0</strong>
+                        </div>
+
+                        <div class="summary-card">
+                            <span>Study Decks</span>
+                            <strong id="flashcard-decks">0</strong>
+                        </div>
+
+                        <div class="summary-card">
+                            <span>Reviewed Today</span>
+                            <strong id="flashcard-reviewed">0</strong>
+                        </div>
+
+                    </div>
+
+
+                    <div class="flashcard-workspace">
+
+                        <div class="flashcard-decks">
+
+                            <div class="card-header">
+                                <h3>My Decks</h3>
+                            </div>
+
+                            <div id="flashcard-deck-list"></div>
+
+                        </div>
+
+
+                        <div class="flashcard-study-area">
+
+                            <div class="flashcard-container"
+                                id="flashcard-container">
+
+                                <div class="flashcard-face">
+
+                                    <span class="flashcard-label">
+                                        QUESTION
+                                    </span>
+
+                                    <div id="flashcard-question">
+                                        Select a deck to begin.
+                                    </div>
+
+                                </div>
+
+                                <div class="flashcard-face flashcard-answer hidden"
+                                    id="flashcard-answer">
+
+                                    <span class="flashcard-label">
+                                        ANSWER
+                                    </span>
+
+                                    <div id="flashcard-answer-text"></div>
+
+                                </div>
+
+                            </div>
+
+
+                            <div class="flashcard-controls">
+
+                                <button
+                                    type="button"
+                                    class="secondary-button"
+                                    id="flashcard-previous">
+
+                                    Previous
+
+                                </button>
+
+                                <button
+                                    type="button"
+                                    class="primary-button"
+                                    id="flashcard-flip">
+
+                                    Show Answer
+
+                                </button>
+
+                                <button
+                                    type="button"
+                                    class="secondary-button"
+                                    id="flashcard-next">
+
+                                    Next
+
+                                </button>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+
+                    <div id="flashcard-modal" class="modal hidden"></div>
 
                 </section>
 
@@ -2028,111 +2147,8 @@
                     class="page-section"
                     data-section="journal">
 
-                    <div class="page-heading">
-
-                        <div>
-                            <span class="eyebrow">REFLECT & GROW</span>
-                            <h2>Study Journal</h2>
-                            <p>Reflect on your learning journey and daily experiences.</p>
-                        </div>
-
-                        <button
-                            type="button"
-                            class="primary-button"
-                            id="add-journal-entry">
-
-                            <i data-lucide="plus"></i>
-                            New Entry
-
-                        </button>
-
-                    </div>
-
-
-                    <div class="journal-summary">
-
-                        <div class="summary-card">
-                            <span>Total Entries</span>
-                            <strong id="journal-total">0</strong>
-                        </div>
-
-                        <div class="summary-card">
-                            <span>This Month</span>
-                            <strong id="journal-month-total">0</strong>
-                        </div>
-
-                    </div>
-
-
-                    <div class="journal-layout">
-
-                        <div class="journal-editor-area">
-
-                            <article class="dashboard-card">
-
-                                <h3>Today's Reflection</h3>
-
-                                <form id="journal-form">
-
-                                    <label for="journal-title">
-                                        Entry Title
-                                    </label>
-
-                                    <input
-                                        type="text"
-                                        id="journal-title"
-                                        placeholder="Give your day a title...">
-
-                                    <label for="journal-mood">
-                                        How was your study day?
-                                    </label>
-
-                                    <select id="journal-mood">
-                                        <option value="great">Great</option>
-                                        <option value="good">Good</option>
-                                        <option value="normal">Normal</option>
-                                        <option value="challenging">Challenging</option>
-                                    </select>
-
-                                    <label for="journal-content">
-                                        Your Reflection
-                                    </label>
-
-                                    <textarea
-                                        id="journal-content"
-                                        rows="7"
-                                        placeholder="Write about what you learned today..."></textarea>
-
-                                    <button
-                                        type="submit"
-                                        class="primary-button">
-
-                                        Save Journal Entry
-
-                                    </button>
-
-                                </form>
-
-                            </article>
-
-                        </div>
-
-
-                        <div class="journal-history-area">
-
-                            <article class="dashboard-card">
-
-                                <div class="card-header">
-                                    <h3>Past Entries</h3>
-                                </div>
-
-                                <div id="journal-entry-list"></div>
-
-                            </article>
-
-                        </div>
-
-                    </div>
+                    <!-- Study Journal interface is rendered by js/journal.js. -->
+                    <div id="journal-container"></div>
 
                 </section>
 
@@ -2146,127 +2162,8 @@
                     class="page-section"
                     data-section="analytics">
 
-                    <div class="page-heading">
-
-                        <div>
-                            <span class="eyebrow">YOUR LEARNING INSIGHTS</span>
-                            <h2>Analytics Center</h2>
-                            <p>Understand your study habits and track your growth.</p>
-                        </div>
-
-                        <select id="analytics-period">
-                            <option value="7">Last 7 Days</option>
-                            <option value="30" selected>Last 30 Days</option>
-                            <option value="90">Last 90 Days</option>
-                        </select>
-
-                    </div>
-
-
-                    <div class="analytics-summary">
-
-                        <div class="stat-card">
-                            <div class="stat-icon purple">
-                                <i data-lucide="clock"></i>
-                            </div>
-
-                            <div>
-                                <span>Total Study Time</span>
-                                <h3 id="analytics-study-time">0h</h3>
-                            </div>
-                        </div>
-
-
-                        <div class="stat-card">
-                            <div class="stat-icon blue">
-                                <i data-lucide="calendar-check"></i>
-                            </div>
-
-                            <div>
-                                <span>Study Sessions</span>
-                                <h3 id="analytics-sessions">0</h3>
-                            </div>
-                        </div>
-
-
-                        <div class="stat-card">
-                            <div class="stat-icon green">
-                                <i data-lucide="target"></i>
-                            </div>
-
-                            <div>
-                                <span>Goal Completion</span>
-                                <h3 id="analytics-goal-rate">0%</h3>
-                            </div>
-                        </div>
-
-
-                        <div class="stat-card">
-                            <div class="stat-icon orange">
-                                <i data-lucide="trending-up"></i>
-                            </div>
-
-                            <div>
-                                <span>Daily Average</span>
-                                <h3 id="analytics-daily-average">0m</h3>
-                            </div>
-                        </div>
-
-                    </div>
-
-
-                    <div class="analytics-grid">
-
-                        <article class="dashboard-card">
-
-                            <div class="card-header">
-                                <h3>Study Time Trends</h3>
-                            </div>
-
-                            <div class="chart-container">
-                                <canvas id="analytics-study-chart"></canvas>
-                            </div>
-
-                        </article>
-
-
-                        <article class="dashboard-card">
-
-                            <div class="card-header">
-                                <h3>Subject Distribution</h3>
-                            </div>
-
-                            <div class="chart-container">
-                                <canvas id="analytics-subject-chart"></canvas>
-                            </div>
-
-                        </article>
-
-
-                        <article class="dashboard-card">
-
-                            <div class="card-header">
-                                <h3>Weekly Performance</h3>
-                            </div>
-
-                            <div class="chart-container">
-                                <canvas id="analytics-weekly-chart"></canvas>
-                            </div>
-
-                        </article>
-
-
-                        <article class="dashboard-card">
-
-                            <div class="card-header">
-                                <h3>Productivity Insights</h3>
-                            </div>
-
-                            <div id="analytics-insights"></div>
-
-                        </article>
-
-                    </div>
+                    <!-- Analytics interface is rendered by js/analytics.js. -->
+                    <div id="analytics-container"></div>
 
                 </section>
 
@@ -2386,463 +2283,8 @@
                     class="page-section"
                     data-section="settings">
 
-                    <div class="page-heading">
-
-                        <div>
-                            <span class="eyebrow">PERSONALIZE YOUR SPACE</span>
-                            <h2>Settings</h2>
-                            <p>Manage your profile, preferences and local data.</p>
-                        </div>
-
-                    </div>
-
-
-                    <div id="settings-container">
-
-                        <!-- PROFILE SETTINGS -->
-                        <article class="settings-card">
-
-                            <div class="settings-card-header">
-
-                                <div class="settings-icon">
-                                    <i data-lucide="user-round"></i>
-                                </div>
-
-                                <div>
-                                    <h3>Profile</h3>
-                                    <p>Manage your personal information.</p>
-                                </div>
-
-                            </div>
-
-
-                            <form id="settings-profile-form">
-
-                                <div class="form-grid">
-
-                                    <div class="form-group">
-                                        <label for="settings-name">
-                                            Full Name
-                                        </label>
-
-                                        <input
-                                            type="text"
-                                            id="settings-name"
-                                            placeholder="Your name">
-                                    </div>
-
-
-                                    <div class="form-group">
-                                        <label for="settings-email">
-                                            Email
-                                        </label>
-
-                                        <input
-                                            type="email"
-                                            id="settings-email"
-                                            placeholder="Your email">
-                                    </div>
-
-
-                                    <div class="form-group">
-                                        <label for="settings-school">
-                                            School / Institution
-                                        </label>
-
-                                        <input
-                                            type="text"
-                                            id="settings-school"
-                                            placeholder="Institution name">
-                                    </div>
-
-
-                                    <div class="form-group">
-                                        <label for="settings-class">
-                                            Class / Grade
-                                        </label>
-
-                                        <input
-                                            type="text"
-                                            id="settings-class"
-                                            placeholder="Your class">
-                                    </div>
-
-                                </div>
-
-                                <button
-                                    type="submit"
-                                    class="primary-button">
-
-                                    Save Profile
-
-                                </button>
-
-                            </form>
-
-                        </article>
-
-
-                        <!-- APPEARANCE SETTINGS -->
-                        <article class="settings-card">
-
-                            <div class="settings-card-header">
-
-                                <div class="settings-icon">
-                                    <i data-lucide="palette"></i>
-                                </div>
-
-                                <div>
-                                    <h3>Appearance</h3>
-                                    <p>Choose how Focusly looks.</p>
-                                </div>
-
-                            </div>
-
-
-                            <div class="settings-option">
-
-                                <div>
-                                    <strong>Theme</strong>
-                                    <p>Choose your preferred appearance.</p>
-                                </div>
-
-                                <select id="settings-theme">
-                                    <option value="light">Clean Light</option>
-                                    <option value="dark">Midnight Dark</option>
-                                </select>
-
-                            </div>
-
-                        </article>
-
-
-                        <!-- STUDY GOALS -->
-                        <article class="settings-card">
-
-                            <div class="settings-card-header">
-
-                                <div class="settings-icon">
-                                    <i data-lucide="target"></i>
-                                </div>
-
-                                <div>
-                                    <h3>Study Goals</h3>
-                                    <p>Set your daily learning targets.</p>
-                                </div>
-
-                            </div>
-
-
-                            <form id="settings-goals-form">
-
-                                <div class="form-grid">
-
-                                    <div class="form-group">
-                                        <label for="settings-daily-goal">
-                                            Daily Study Goal (Minutes)
-                                        </label>
-
-                                        <input
-                                            type="number"
-                                            id="settings-daily-goal"
-                                            min="1"
-                                            max="1440"
-                                            value="120">
-                                    </div>
-
-
-                                    <div class="form-group">
-                                        <label for="settings-weekly-goal">
-                                            Weekly Study Goal (Hours)
-                                        </label>
-
-                                        <input
-                                            type="number"
-                                            id="settings-weekly-goal"
-                                            min="1"
-                                            max="168"
-                                            value="14">
-                                    </div>
-
-                                </div>
-
-                                <button
-                                    type="submit"
-                                    class="primary-button">
-
-                                    Save Goals
-
-                                </button>
-
-                            </form>
-
-                        </article>
-
-
-                        <!-- TIMER PREFERENCES -->
-                        <article class="settings-card">
-
-                            <div class="settings-card-header">
-
-                                <div class="settings-icon">
-                                    <i data-lucide="timer"></i>
-                                </div>
-
-                                <div>
-                                    <h3>Timer Preferences</h3>
-                                    <p>Customize your focus sessions.</p>
-                                </div>
-
-                            </div>
-
-
-                            <div class="settings-option">
-
-                                <div>
-                                    <strong>Auto Start Breaks</strong>
-                                    <p>Start the next break automatically.</p>
-                                </div>
-
-                                <input
-                                    type="checkbox"
-                                    id="settings-auto-break"
-                                    class="settings-toggle">
-
-                            </div>
-
-
-                            <div class="settings-option">
-
-                                <div>
-                                    <strong>Auto Start Focus</strong>
-                                    <p>Start focus after a break.</p>
-                                </div>
-
-                                <input
-                                    type="checkbox"
-                                    id="settings-auto-focus"
-                                    class="settings-toggle">
-
-                            </div>
-
-
-                            <div class="settings-option">
-
-                                <div>
-                                    <strong>Timer Sound</strong>
-                                    <p>Play a sound when a session ends.</p>
-                                </div>
-
-                                <input
-                                    type="checkbox"
-                                    id="settings-timer-sound"
-                                    class="settings-toggle">
-
-                            </div>
-
-                        </article>
-
-
-                        <!-- GENERAL PREFERENCES -->
-                        <article class="settings-card">
-
-                            <div class="settings-card-header">
-
-                                <div class="settings-icon">
-                                    <i data-lucide="sliders-horizontal"></i>
-                                </div>
-
-                                <div>
-                                    <h3>Preferences</h3>
-                                    <p>Manage your workspace preferences.</p>
-                                </div>
-
-                            </div>
-
-
-                            <div class="settings-option">
-
-                                <div>
-                                    <strong>Show Study Tips</strong>
-                                    <p>Display helpful suggestions on your dashboard.</p>
-                                </div>
-
-                                <input
-                                    type="checkbox"
-                                    id="settings-study-tips"
-                                    class="settings-toggle">
-
-                            </div>
-
-
-                            <div class="settings-option">
-
-                                <div>
-                                    <strong>Compact Layout</strong>
-                                    <p>Use a more compact interface.</p>
-                                </div>
-
-                                <input
-                                    type="checkbox"
-                                    id="settings-compact-layout"
-                                    class="settings-toggle">
-
-                            </div>
-
-                        </article>
-
-
-                        <!-- STORAGE MANAGEMENT -->
-                        <article class="settings-card">
-
-                            <div class="settings-card-header">
-
-                                <div class="settings-icon">
-                                    <i data-lucide="database"></i>
-                                </div>
-
-                                <div>
-                                    <h3>Storage Management</h3>
-                                    <p>Your data is stored locally in this browser.</p>
-                                </div>
-
-                            </div>
-
-
-                            <div class="storage-overview">
-
-                                <div class="storage-info">
-
-                                    <strong id="settings-storage-used">
-                                        0 KB
-                                    </strong>
-
-                                    <span>
-                                        Estimated local storage usage
-                                    </span>
-
-                                </div>
-
-
-                                <div class="storage-progress">
-
-                                    <div
-                                        id="settings-storage-progress"
-                                        class="storage-progress-bar">
-                                    </div>
-
-                                </div>
-
-
-                                <div class="storage-details">
-
-                                    <span id="settings-storage-limit">
-                                        Estimated limit: 5 MB
-                                    </span>
-
-                                    <span id="settings-storage-keys">
-                                        0 stored keys
-                                    </span>
-
-                                </div>
-
-                            </div>
-
-                        </article>
-
-
-                        <!-- BACKUP & RESTORE -->
-                        <article class="settings-card">
-
-                            <div class="settings-card-header">
-
-                                <div class="settings-icon">
-                                    <i data-lucide="cloud-download"></i>
-                                </div>
-
-                                <div>
-                                    <h3>Backup & Restore</h3>
-                                    <p>Export your data or restore a previous backup.</p>
-                                </div>
-
-                            </div>
-
-
-                            <div class="backup-actions">
-
-                                <button
-                                    type="button"
-                                    class="primary-button"
-                                    id="settings-export-backup">
-
-                                    <i data-lucide="download"></i>
-                                    Export Backup
-
-                                </button>
-
-
-                                <label
-                                    class="secondary-button"
-                                    for="settings-import-backup">
-
-                                    <i data-lucide="upload"></i>
-                                    Import Backup
-
-                                </label>
-
-                                <input
-                                    type="file"
-                                    id="settings-import-backup"
-                                    accept=".json,application/json"
-                                    hidden>
-
-                            </div>
-
-                            <p class="settings-help-text">
-                                Keep a copy of your backup in a safe place.
-                                Restoring a backup may replace existing data.
-                            </p>
-
-                        </article>
-
-
-                        <!-- DANGER ZONE -->
-                        <article class="settings-card danger-zone">
-
-                            <div class="settings-card-header">
-
-                                <div class="settings-icon danger">
-                                    <i data-lucide="alert-triangle"></i>
-                                </div>
-
-                                <div>
-                                    <h3>Reset Workspace</h3>
-                                    <p>Reset your locally stored Focusly data.</p>
-                                </div>
-
-                            </div>
-
-
-                            <p class="settings-help-text">
-                                This action can permanently remove locally
-                                stored workspace information. Export a backup
-                                before proceeding.
-                            </p>
-
-
-                            <button
-                                type="button"
-                                class="danger-button"
-                                id="settings-reset-data">
-
-                                <i data-lucide="trash-2"></i>
-                                Reset All Data
-
-                            </button>
-
-                        </article>
-
-                    </div>
+                    <!-- Settings interface is rendered by js/settings.js. -->
+                    <div id="settings-container"></div>
 
                 </section>
 
