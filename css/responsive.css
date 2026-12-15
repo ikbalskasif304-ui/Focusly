@@ -617,28 +617,284 @@
         right: 12px;
         bottom: calc(76px + env(safe-area-inset-bottom));
         z-index: 220;
-        width: min(260px, calc(100vw - 24px));
-        max-height: 65vh;
-        overflow-y: auto;
-        padding: 10px;
+        display: flex;
+        flex-direction: column;
+        width: min(340px, calc(100vw - 24px));
+        max-height: min(68dvh, 560px);
+        overflow: hidden;
+        padding: 15px;
         border: 1px solid var(--border);
-        border-radius: 17px;
+        border-radius: 22px;
         background: var(--surface);
-        box-shadow: var(--shadow-lg);
+        box-shadow: 0 18px 55px rgba(15, 23, 42, 0.20);
         opacity: 0;
         visibility: hidden;
-        transform: translateY(10px);
-        transition: 0.2s ease;
+        pointer-events: none;
+        transform: translateY(14px) scale(0.97);
+        transform-origin: bottom right;
+        transition:
+            opacity 0.22s ease,
+            visibility 0.22s ease,
+            transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
     }
 
     .mobile-more-menu.active {
         opacity: 1;
         visibility: visible;
-        transform: translateY(0);
+        pointer-events: auto;
+        transform: translateY(0) scale(1);
     }
 
-    .mobile-more-menu .nav-item {
+    /* More Menu Header */
+
+    .mobile-more-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-shrink: 0;
+        padding: 2px 2px 13px;
+        margin-bottom: 13px;
+        border-bottom: 1px solid var(--border);
+    }
+
+    .mobile-more-header h3 {
+        margin: 0;
+        color: var(--text-primary, var(--text));
+        font-family: inherit;
+        font-size: 16px;
+        font-weight: 800;
+        letter-spacing: -0.3px;
+    }
+
+    .mobile-more-header .icon-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        width: 34px;
+        height: 34px;
+        padding: 0;
+        border: 1px solid var(--border);
+        border-radius: 11px;
+        color: var(--text-muted);
+        background: var(--bg, var(--surface));
+        cursor: pointer;
+        transition: 0.2s ease;
+    }
+
+    .mobile-more-header .icon-button:hover {
+        color: var(--primary);
+        background: rgba(81, 70, 229, 0.09);
+        transform: rotate(90deg);
+    }
+
+    .mobile-more-header .icon-button svg {
+        width: 17px;
+        height: 17px;
+    }
+
+    /* More Menu Grid */
+
+    .mobile-more-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
         width: 100%;
+        min-height: 0;
+        overflow-x: hidden;
+        overflow-y: auto;
+        padding: 2px 3px 5px 2px;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
+        scrollbar-color: var(--border) transparent;
+    }
+
+    .mobile-more-grid::-webkit-scrollbar {
+        width: 4px;
+    }
+
+    .mobile-more-grid::-webkit-scrollbar-track {
+        background: transparent;
+    }
+
+    .mobile-more-grid::-webkit-scrollbar-thumb {
+        border-radius: 10px;
+        background: var(--border);
+    }
+
+    /* Individual More Cards */
+
+    .mobile-more-grid > button {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: center;
+        gap: 11px;
+        width: 100%;
+        min-width: 0;
+        min-height: 100px;
+        padding: 13px;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        color: var(--text-primary, var(--text));
+        background: var(--surface);
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 700;
+        line-height: 1.35;
+        text-align: left;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+        transition:
+            transform 0.2s ease,
+            border-color 0.2s ease,
+            box-shadow 0.2s ease,
+            background 0.2s ease;
+    }
+
+    .mobile-more-grid > button::after {
+        content: "";
+        position: absolute;
+        right: -18px;
+        bottom: -22px;
+        width: 65px;
+        height: 65px;
+        border-radius: 50%;
+        background: currentColor;
+        opacity: 0.045;
+        pointer-events: none;
+    }
+
+    .mobile-more-grid > button i,
+    .mobile-more-grid > button svg {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 36px;
+        height: 36px;
+        flex-shrink: 0;
+        padding: 9px;
+        border-radius: 12px;
+        color: var(--primary);
+        background: rgba(81, 70, 229, 0.10);
+        stroke-width: 2.1;
+    }
+
+    .mobile-more-grid > button span {
+        display: block;
+        width: 100%;
+        overflow: hidden;
+        color: inherit;
+        font-size: 12px;
+        font-weight: 750;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .mobile-more-grid > button:active {
+        transform: scale(0.96);
+    }
+
+    .mobile-more-grid > button:hover {
+        border-color: var(--primary);
+        box-shadow: 0 7px 18px rgba(30, 41, 59, 0.08);
+        transform: translateY(-2px);
+    }
+
+    /* Different icon backgrounds */
+
+    .mobile-more-grid > button:nth-child(1) i,
+    .mobile-more-grid > button:nth-child(1) svg {
+        color: #7C5CFA;
+        background: rgba(124, 92, 250, 0.12);
+    }
+
+    .mobile-more-grid > button:nth-child(2) i,
+    .mobile-more-grid > button:nth-child(2) svg {
+        color: #2196D2;
+        background: rgba(33, 150, 210, 0.12);
+    }
+
+    .mobile-more-grid > button:nth-child(3) i,
+    .mobile-more-grid > button:nth-child(3) svg {
+        color: #E58A28;
+        background: rgba(229, 138, 40, 0.13);
+    }
+
+    .mobile-more-grid > button:nth-child(4) i,
+    .mobile-more-grid > button:nth-child(4) svg {
+        color: #16A085;
+        background: rgba(22, 160, 133, 0.12);
+    }
+
+    .mobile-more-grid > button:nth-child(5) i,
+    .mobile-more-grid > button:nth-child(5) svg {
+        color: #D65DB1;
+        background: rgba(214, 93, 177, 0.12);
+    }
+
+    .mobile-more-grid > button:nth-child(6) i,
+    .mobile-more-grid > button:nth-child(6) svg {
+        color: #3984D6;
+        background: rgba(57, 132, 214, 0.12);
+    }
+
+    .mobile-more-grid > button:nth-child(7) i,
+    .mobile-more-grid > button:nth-child(7) svg {
+        color: #8B62D9;
+        background: rgba(139, 98, 217, 0.12);
+    }
+
+    .mobile-more-grid > button:nth-child(8) i,
+    .mobile-more-grid > button:nth-child(8) svg {
+        color: #E05B75;
+        background: rgba(224, 91, 117, 0.12);
+    }
+
+    .mobile-more-grid > button:nth-child(9) i,
+    .mobile-more-grid > button:nth-child(9) svg {
+        color: #C17B38;
+        background: rgba(193, 123, 56, 0.12);
+    }
+
+    .mobile-more-grid > button:nth-child(10) i,
+    .mobile-more-grid > button:nth-child(10) svg {
+        color: #238F9C;
+        background: rgba(35, 143, 156, 0.12);
+    }
+
+    .mobile-more-grid > button:nth-child(11) i,
+    .mobile-more-grid > button:nth-child(11) svg {
+        color: #D29A26;
+        background: rgba(210, 154, 38, 0.13);
+    }
+
+    .mobile-more-grid > button:nth-child(12) i,
+    .mobile-more-grid > button:nth-child(12) svg {
+        color: #E06C56;
+        background: rgba(224, 108, 86, 0.12);
+    }
+
+    .mobile-more-grid > button:nth-child(13) i,
+    .mobile-more-grid > button:nth-child(13) svg {
+        color: #64748B;
+        background: rgba(100, 116, 139, 0.12);
+    }
+
+    /* More Button Active State */
+
+    #mobile-more-button.active {
+        color: var(--primary);
+        background: rgba(81, 70, 229, 0.10);
+    }
+
+    #mobile-more-button.active i,
+    #mobile-more-button.active svg {
+        transform: rotate(45deg);
+        transition: transform 0.2s ease;
     }
 
     /* Reduce hover movement on touch screens */
@@ -754,6 +1010,39 @@
     .mobile-nav-icon {
         font-size: 18px;
     }
+
+    /* More Menu - Small Mobile */
+
+    .mobile-more-menu {
+        right: 9px;
+        bottom: calc(72px + env(safe-area-inset-bottom));
+        width: min(330px, calc(100vw - 18px));
+        max-height: min(70dvh, 520px);
+        padding: 13px;
+        border-radius: 20px;
+    }
+
+    .mobile-more-grid {
+        gap: 9px;
+    }
+
+    .mobile-more-grid > button {
+        min-height: 94px;
+        padding: 11px;
+        gap: 9px;
+        border-radius: 14px;
+    }
+
+    .mobile-more-grid > button i,
+    .mobile-more-grid > button svg {
+        width: 34px;
+        height: 34px;
+        padding: 8px;
+    }
+
+    .mobile-more-grid > button span {
+        font-size: 11px;
+    }
 }
 
 /* =========================
@@ -807,6 +1096,27 @@
     .mobile-nav-item {
         font-size: 8px;
     }
+
+    /* Extra Small More Menu */
+
+    .mobile-more-menu {
+        right: 7px;
+        width: calc(100vw - 14px);
+        padding: 11px;
+    }
+
+    .mobile-more-grid {
+        gap: 8px;
+    }
+
+    .mobile-more-grid > button {
+        min-height: 88px;
+        padding: 10px;
+    }
+
+    .mobile-more-grid > button span {
+        font-size: 10px;
+    }
 }
 
 /* =========================
@@ -833,6 +1143,11 @@
     .main-content {
         padding-bottom: 65px;
     }
+
+    .mobile-more-menu {
+        bottom: calc(62px + env(safe-area-inset-bottom));
+        max-height: 75dvh;
+    }
 }
 
 /* =========================
@@ -846,6 +1161,45 @@
 
     [data-theme="dark"] .sidebar-overlay {
         background: rgba(0, 0, 0, 0.65);
+    }
+
+    [data-theme="dark"] .mobile-more-menu {
+        border-color: rgba(255, 255, 255, 0.10);
+        background: var(--surface, #172033);
+        box-shadow: 0 18px 55px rgba(0, 0, 0, 0.42);
+    }
+
+    [data-theme="dark"] .mobile-more-header {
+        border-bottom-color: rgba(255, 255, 255, 0.10);
+    }
+
+    [data-theme="dark"] .mobile-more-header h3 {
+        color: var(--text-primary, #F1F5F9);
+    }
+
+    [data-theme="dark"] .mobile-more-header .icon-button {
+        border-color: rgba(255, 255, 255, 0.10);
+        color: #CBD5E1;
+        background: rgba(255, 255, 255, 0.06);
+    }
+
+    [data-theme="dark"] .mobile-more-grid > button {
+        border-color: rgba(255, 255, 255, 0.09);
+        color: var(--text-primary, #F1F5F9);
+        background: rgba(255, 255, 255, 0.045);
+    }
+
+    [data-theme="dark"] .mobile-more-grid > button:hover {
+        border-color: var(--primary);
+        background: rgba(255, 255, 255, 0.075);
+    }
+
+    [data-theme="dark"] .mobile-more-grid > button::after {
+        opacity: 0.07;
+    }
+
+    [data-theme="dark"] .mobile-more-grid::-webkit-scrollbar-thumb {
+        background: rgba(255, 255, 255, 0.18);
     }
 }
 
@@ -867,6 +1221,13 @@
     .mobile-nav-item,
     .calendar-day {
         -webkit-tap-highlight-color: transparent;
+    }
+
+    .mobile-more-grid > button:focus-visible,
+    .mobile-more-header button:focus-visible,
+    #mobile-more-button:focus-visible {
+        outline: 3px solid var(--primary);
+        outline-offset: 3px;
     }
 }
 
