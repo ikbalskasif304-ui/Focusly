@@ -1,20 +1,30 @@
 /* =========================================================
    FOCUSLY — STUDY HUB
-   Study Tracker, History, Goals, Schedule, Heatmap,
-   Reports, Motivation and Distraction Log.
-   ========================================================= */
+   File: js/study_hub.js
+
+   Modules:
+   1. Study Tracker
+   2. Study History
+   3. Goals & Targets
+   4. Study Schedule
+   5. Activity Heatmap
+   6. Study Reports
+   7. Daily Motivation
+   8. Distraction Log
+
+   Storage: FocuslyStorage
+========================================================= */
 
 (function (window, document) {
     "use strict";
-
-    const storage = () => window.FocuslyStorage;
 
     const state = {
         subjects: [],
         sessions: [],
         goals: [],
         schedule: [],
-        distractions: []
+        distractions: [],
+        initialized: false
     };
 
     const $ = (selector, root = document) =>
@@ -23,98 +33,73 @@
     const $$ = (selector, root = document) =>
         Array.from(root.querySelectorAll(selector));
 
-    const escapeHTML = (value) =>
-        String(value ?? "").replace(/[&<>"']/g, character => ({
+    const escapeHTML = value =>
+        String(value ?? "").replace(/[&<>"']/g, char => ({
             "&": "&amp;",
             "<": "&lt;",
             ">": "&gt;",
             '"': "&quot;",
             "'": "&#039;"
-        })[character]);
+        })[char]);
 
-    function localDateKey(date = new Date()) {
-        const value = new Date(date);
+    const db = () => window.FocuslyStorage;
 
-        if (Number.isNaN(value.getTime())) {
-            return "";
-        }
+    function todayKey(date = new Date()) {
+        const d = new Date(date);
 
-        const year = value.getFullYear();
-        const month = String(value.getMonth() + 1).padStart(2, "0");
-        const day = String(value.getDate()).padStart(2, "0");
+        if (Number.isNaN(d.getTime())) return "";
 
-        return `${year}-${month}-${day}`;
+        return [
+            d.getFullYear(),
+            String(d.getMonth() + 1).padStart(2, "0"),
+            String(d.getDate()).padStart(2, "0")
+        ].join("-");
     }
 
     function formatMinutes(value) {
-        const minutes = Math.max(0, Math.round(Number(value) || 0));
+        const minutes = Math.max(
+            0,
+            Math.round(Number(value) || 0)
+        );
 
         const hours = Math.floor(minutes / 60);
         const remaining = minutes % 60;
 
-        if (hours === 0) {
-            return `${remaining}m`;
+        if (hours && remaining) {
+            return `${hours}h ${remaining}m`;
         }
 
-        return `${hours}h ${remaining}m`;
+        if (hours) return `${hours}h`;
+
+        return `${remaining}m`;
     }
 
-    function getSessionDate(session) {
-        return session.completedAt || session.createdAt || "";
+    function getDate(session) {
+        return session.completedAt ||
+            session.createdAt ||
+            "";
     }
 
-    function getSessionMinutes(session) {
+    function getMinutes(session) {
         return Math.max(
             0,
             Number(session.durationMinutes) || 0
         );
     }
 
-    function getTotalMinutes(sessions) {
+    function totalMinutes(sessions) {
         return sessions.reduce(
-            (total, session) =>
-                total + getSessionMinutes(session),
+            (sum, item) => sum + getMinutes(item),
             0
         );
     }
 
-    function getSubjectName(subjectId) {
+    function getSubjectName(id) {
         const subject = state.subjects.find(
-            item => item.id === subjectId
+            item => item.id === id
         );
 
-        return subject ? subject.name : "General Study";
-    }
-
-    function getTodaySessions() {
-        const today = localDateKey();
-
-        return state.sessions.filter(
-            session =>
-                localDateKey(getSessionDate(session)) === today
-        );
-    }
-
-    function getWeekSessions() {
-        const now = new Date();
-
-        const start = new Date(now);
-        start.setHours(0, 0, 0, 0);
-
-        const day = start.getDay();
-        const difference = day === 0 ? 6 : day - 1;
-
-        start.setDate(start.getDate() - difference);
-
-        return state.sessions.filter(session => {
-            const date = new Date(getSessionDate(session));
-
-            return (
-                !Number.isNaN(date.getTime()) &&
-                date >= start &&
-                date <= now
-            );
-        });
+        return subject?.name || "General Study";
     }
 
     function notify(message, type = "success") {
@@ -123,22 +108,21 @@
             typeof window.FocuslyApp.showToast === "function"
         ) {
             window.FocuslyApp.showToast(message, type);
-            return;
+        } else {
+            console.log("[Study Hub]", message);
         }
-
-        console.log("[Focusly Study Hub]", message);
     }
 
-    function setFeedback(id, message, isError = false) {
+    function feedback(id, message, error = false) {
         const element = document.getElementById(id);
 
         if (!element) return;
 
         element.textContent = message;
-        element.classList.toggle("is-error", isError);
+        element.classList.toggle("is-error", error);
     }
 
-    function createStat(title, value, description = "") {
+    function stat(title, value, description = "") {
         return `
             <article class="hub-stat-card">
                 <span>${escapeHTML(title)}</span>
@@ -148,32 +132,827 @@
         `;
     }
 
+    function getTodaySessions() {
+        const today = todayKey();
+
+        return state.sessions.filter(
+            item => todayKey(getDate(item)) === today
+        );
+    }
+
+    function getWeekSessions() {
+        const now = new Date();
+        const start = new Date(now);
+
+        start.setHours(0, 0, 0, 0);
+
+        const day = start.getDay();
+        start.setDate(
+            start.getDate() - (day === 0 ? 6 : day - 1)
+        );
+
+        return state.sessions.filter(item => {
+            const date = new Date(getDate(item));
+
+            return (
+                !Number.isNaN(date.getTime()) &&
+                date >= start &&
+                date <= now
+            );
+        });
+    }
+
     /* =====================================================
-       1. STORAGE
-       ===================================================== */
+       1. CREATE INTERFACE
+    ===================================================== */
 
-    function loadData() {
-        const db = storage();
+    const pageDefinitions = [
+        {
+            id: "study-tracker",
+            title: "Study Tracker",
+            subtitle: "Record and review your study sessions.",
+            icon: "chart-no-axes-column-increasing"
+        },
+        {
+            id: "study-history",
+            title: "Study History",
+            subtitle: "Explore your recorded learning sessions.",
+            icon: "history"
+        },
+        {
+            id: "goals",
+            title: "Goals & Targets",
+            subtitle: "Set meaningful daily and weekly study goals.",
+            icon: "goal"
+        },
+        {
+            id: "study-schedule",
+            title: "Study Schedule",
+            subtitle: "Build a weekly study routine.",
+            icon: "calendar-clock"
+        },
+        {
+            id: "heatmap",
+            title: "Activity Heatmap",
+            subtitle: "See your study consistency over time.",
+            icon: "grid-3x3"
+        },
+        {
+            id: "reports",
+            title: "Study Reports",
+            subtitle: "Understand how you spend your study time.",
+            icon: "file-chart-column"
+        },
+        {
+            id: "motivation",
+            title: "Daily Motivation",
+            subtitle: "Stay encouraged and keep learning.",
+            icon: "sunrise"
+        },
+        {
+            id: "distractions",
+            title: "Distraction Log",
+            subtitle: "Recognize interruptions and plan improvements.",
+            icon: "shield-check"
+        }
+    ];
 
-        if (!db) {
+    function createInterface() {
+        const content = $("#page-content");
+
+        if (!content) {
             console.error(
-                "[Study Hub] FocuslyStorage is unavailable."
+                "[Study Hub] #page-content was not found."
             );
             return false;
         }
 
+        const existingStyle = $("#study-hub-styles");
+
+        if (!existingStyle) {
+            const style = document.createElement("style");
+            style.id = "study-hub-styles";
+
+            style.textContent = `
+                .hub-page {
+                    padding-bottom: 35px;
+                }
+
+                .hub-page .page-heading {
+                    margin-bottom: 22px;
+                }
+
+                .hub-stat-grid {
+                    display: grid;
+                    grid-template-columns: repeat(3, minmax(0, 1fr));
+                    gap: 14px;
+                    margin-bottom: 20px;
+                }
+
+                .hub-stat-card {
+                    min-width: 0;
+                    padding: 17px;
+                    border-radius: 14px;
+                    background: var(--bg-card, #fff);
+                    border: 1px solid var(--border-color, #e8eaf0);
+                }
+
+                .hub-stat-card span,
+                .hub-stat-card small {
+                    display: block;
+                    color: var(--text-muted, #777e91);
+                    font-size: 11px;
+                }
+
+                .hub-stat-card strong {
+                    display: block;
+                    font-size: 23px;
+                    margin: 8px 0 5px;
+                    color: var(--text-primary, #20243a);
+                }
+
+                .hub-grid {
+                    display: grid;
+                    grid-template-columns: repeat(2, minmax(0, 1fr));
+                    gap: 18px;
+                    align-items: start;
+                }
+
+                .hub-panel {
+                    min-width: 0;
+                    padding: 20px;
+                    border-radius: 16px;
+                    background: var(--bg-card, #fff);
+                    border: 1px solid var(--border-color, #e8eaf0);
+                    margin-bottom: 17px;
+                }
+
+                .hub-panel h3 {
+                    margin: 0 0 7px;
+                    font-size: 16px;
+                }
+
+                .hub-panel > p {
+                    color: var(--text-muted, #777e91);
+                    font-size: 12px;
+                    line-height: 1.6;
+                }
+
+                .hub-form-grid {
+                    display: grid;
+                    grid-template-columns: repeat(2, minmax(0, 1fr));
+                    gap: 13px;
+                }
+
+                .hub-field {
+                    min-width: 0;
+                    margin-bottom: 14px;
+                }
+
+                .hub-field.full {
+                    grid-column: 1 / -1;
+                }
+
+                .hub-field label {
+                    display: block;
+                    font-size: 12px;
+                    font-weight: 700;
+                    margin-bottom: 7px;
+                }
+
+                .hub-input,
+                .hub-select,
+                .hub-textarea {
+                    width: 100%;
+                    min-width: 0;
+                    padding: 11px 12px;
+                    border: 1px solid var(--border-color, #ddd);
+                    border-radius: 9px;
+                    background: var(--bg-primary, #fff);
+                    color: var(--text-primary, #20243a);
+                    font: inherit;
+                    font-size: 12px;
+                    outline: none;
+                }
+
+                .hub-input:focus,
+                .hub-select:focus,
+                .hub-textarea:focus {
+                    border-color: var(--primary-color, #5b5ce2);
+                    box-shadow: 0 0 0 3px rgba(91,92,226,.1);
+                }
+
+                .hub-textarea {
+                    min-height: 80px;
+                    resize: vertical;
+                }
+
+                .hub-button {
+                    border: 0;
+                    border-radius: 9px;
+                    padding: 11px 16px;
+                    background: var(--primary-color, #5b5ce2);
+                    color: #fff;
+                    font-size: 12px;
+                    font-weight: 700;
+                    cursor: pointer;
+                }
+
+                .hub-button.secondary {
+                    background: var(--bg-primary, #f1f2f7);
+                    color: var(--text-primary, #20243a);
+                    border: 1px solid var(--border-color, #ddd);
+                }
+
+                .hub-button.danger {
+                    background: #fde8e8;
+                    color: #b42318;
+                }
+
+                .hub-actions {
+                    display: flex;
+                    flex-wrap: wrap;
+                    gap: 9px;
+                    margin-top: 10px;
+                }
+
+                .hub-feedback {
+                    min-height: 17px;
+                    font-size: 11px;
+                    color: #16845b;
+                    margin-top: 9px;
+                }
+
+                .hub-feedback.is-error {
+                    color: #d04444;
+                }
+
+                .hub-list-item {
+                    display: flex;
+                    justify-content: space-between;
+                    align-items: center;
+                    gap: 12px;
+                    padding: 13px 0;
+                    border-bottom: 1px solid var(--border-color, #eee);
+                }
+
+                .hub-list-item:last-child {
+                    border-bottom: 0;
+                }
+
+                .hub-list-item strong {
+                    display: block;
+                    font-size: 12px;
+                    overflow-wrap: anywhere;
+                }
+
+                .hub-list-item p,
+                .hub-list-item small {
+                    display: block;
+                    color: var(--text-muted, #777e91);
+                    font-size: 10px;
+                    line-height: 1.6;
+                    margin: 4px 0 0;
+                    overflow-wrap: anywhere;
+                }
+
+                .hub-list-item b {
+                    font-size: 12px;
+                    white-space: nowrap;
+                }
+
+                .hub-outline-button {
+                    border: 1px solid var(--border-color, #ddd);
+                    background: transparent;
+                    color: var(--text-primary, #20243a);
+                    padding: 7px 10px;
+                    border-radius: 8px;
+                    font-size: 10px;
+                    cursor: pointer;
+                    white-space: nowrap;
+                }
+
+                .hub-empty {
+                    color: var(--text-muted, #777e91);
+                    font-size: 12px;
+                    padding: 15px 0;
+                    line-height: 1.6;
+                }
+
+                .hub-bar-row {
+                    margin: 15px 0;
+                }
+
+                .hub-bar-label {
+                    display: flex;
+                    justify-content: space-between;
+                    gap: 10px;
+                    font-size: 11px;
+                    margin-bottom: 7px;
+                }
+
+                .hub-bar-track {
+                    height: 9px;
+                    border-radius: 20px;
+                    background: var(--bg-primary, #eee);
+                    overflow: hidden;
+                }
+
+                .hub-bar-track span {
+                    display: block;
+                    height: 100%;
+                    border-radius: inherit;
+                    background: linear-gradient(90deg, #5b5ce2, #27b7a5);
+                }
+
+                .hub-heatmap {
+                    display: grid;
+                    grid-template-columns: repeat(26, minmax(5px, 1fr));
+                    gap: 5px;
+                }
+
+                .heatmap-day {
+                    aspect-ratio: 1;
+                    min-width: 0;
+                    border-radius: 3px;
+                    background: var(--bg-primary, #eee);
+                }
+
+                .heat-level-1 { background: #c8c9f5; }
+                .heat-level-2 { background: #999bed; }
+                .heat-level-3 { background: #6c6ee5; }
+                .heat-level-4 { background: #4244bd; }
+
+                .hub-week-day {
+                    margin-bottom: 17px;
+                }
+
+                .hub-week-day h4 {
+                    font-size: 12px;
+                    margin: 0 0 6px;
+                }
+
+                .hub-item-actions {
+                    display: flex;
+                    flex-wrap: wrap;
+                    gap: 6px;
+                }
+
+                .hub-motivation {
+                    padding: 28px;
+                    border-radius: 18px;
+                    background: linear-gradient(135deg, #5b5ce2, #7979ed);
+                    color: white;
+                    margin-bottom: 18px;
+                }
+
+                .hub-motivation h3 {
+                    font-size: 23px;
+                    line-height: 1.4;
+                    margin: 12px 0;
+                }
+
+                .hub-motivation p {
+                    font-size: 12px;
+                    opacity: .9;
+                }
+
+                @media(max-width:800px) {
+                    .hub-grid {
+                        grid-template-columns: 1fr;
+                    }
+
+                    .hub-stat-grid {
+                        grid-template-columns: repeat(2, minmax(0, 1fr));
+                    }
+                }
+
+                @media(max-width:480px) {
+                    .hub-stat-grid {
+                        grid-template-columns: 1fr;
+                    }
+
+                    .hub-form-grid {
+                        grid-template-columns: 1fr;
+                    }
+
+                    .hub-field.full {
+                        grid-column: auto;
+                    }
+
+                    .hub-panel {
+                        padding: 15px;
+                    }
+
+                    .hub-heatmap {
+                        gap: 3px;
+                    }
+                }
+            `;
+
+            document.head.appendChild(style);
+        }
+
+        pageDefinitions.forEach(page => {
+            const pageId = `page-${page.id}`;
+
+            if ($(`#${pageId}`)) return;
+
+            const section = document.createElement("section");
+
+            section.id = pageId;
+            section.className = "page-section hub-page";
+            section.dataset.section = page.id;
+
+            section.innerHTML = `
+                <div class="page-heading">
+                    <div>
+                        <span class="eyebrow">STUDY INSIGHTS</span>
+                        <h2>${escapeHTML(page.title)}</h2>
+                        <p>${escapeHTML(page.subtitle)}</p>
+                    </div>
+                </div>
+
+                <div id="${page.id}-content"></div>
+            `;
+
+            content.appendChild(section);
+        });
+
+        buildTracker();
+        buildHistory();
+        buildGoals();
+        buildSchedule();
+        buildHeatmap();
+        buildReports();
+        buildMotivation();
+        buildDistractions();
+
+        return true;
+    }
+
+    /* =====================================================
+       2. PAGE MARKUP
+    ===================================================== */
+
+    function buildTracker() {
+        const root = $("#study-tracker-content");
+        if (!root || root.dataset.built) return;
+
+        root.dataset.built = "true";
+
+        root.innerHTML = `
+            <div class="hub-stat-grid" id="tracker-summary"></div>
+
+            <div class="hub-grid">
+                <article class="hub-panel">
+                    <h3>Record Study Session</h3>
+                    <p>Add a completed study session to your history.</p>
+
+                    <form id="study-session-form">
+                        <div class="hub-field">
+                            <label for="tracker-subject">Subject</label>
+                            <select class="hub-select" id="tracker-subject" required>
+                                <option value="">Choose a subject</option>
+                            </select>
+                        </div>
+
+                        <div class="hub-form-grid">
+                            <div class="hub-field">
+                                <label for="tracker-duration">Duration (minutes)</label>
+                                <input class="hub-input" id="tracker-duration" type="number" min="1" max="1440" value="30" required>
+                            </div>
+
+                            <div class="hub-field">
+                                <label for="tracker-date">Study Date</label>
+                                <input class="hub-input" id="tracker-date" type="date" required>
+                            </div>
+                        </div>
+
+                        <div class="hub-field">
+                            <label for="tracker-topic">Topic</label>
+                            <input class="hub-input" id="tracker-topic" maxlength="150" placeholder="What did you study?">
+                        </div>
+
+                        <div class="hub-field">
+                            <label for="tracker-notes">Notes</label>
+                            <textarea class="hub-textarea" id="tracker-notes" maxlength="1000" placeholder="Optional learning notes..."></textarea>
+                        </div>
+
+                        <button class="hub-button" type="submit">Save Study Session</button>
+                        <div class="hub-feedback" id="tracker-feedback" aria-live="polite"></div>
+                    </form>
+                </article>
+
+                <article class="hub-panel">
+                    <h3>Recent Sessions</h3>
+                    <div id="tracker-recent"></div>
+                </article>
+            </div>
+        `;
+    }
+
+    function buildHistory() {
+        const root = $("#study-history-content");
+        if (!root || root.dataset.built) return;
+
+        root.dataset.built = "true";
+
+        root.innerHTML = `
+            <div class="hub-stat-grid" id="history-summary"></div>
+
+            <article class="hub-panel">
+                <div class="hub-form-grid">
+                    <div class="hub-field">
+                        <label for="history-subject-filter">Filter by Subject</label>
+                        <select class="hub-select" id="history-subject-filter">
+                            <option value="all">All subjects</option>
+                        </select>
+                    </div>
+
+                    <div class="hub-field">
+                        <label>Export Records</label>
+                        <button type="button" class="hub-button secondary" id="history-export">Download CSV</button>
+                    </div>
+                </div>
+
+                <div id="history-list"></div>
+            </article>
+        `;
+    }
+
+    function buildGoals() {
+        const root = $("#goals-content");
+        if (!root || root.dataset.built) return;
+
+        root.dataset.built = "true";
+
+        root.innerHTML = `
+            <div class="hub-stat-grid" id="goals-progress"></div>
+
+            <div class="hub-grid">
+                <article class="hub-panel">
+                    <h3>Study Targets</h3>
+
+                    <form id="goals-form">
+                        <div class="hub-field">
+                            <label for="goal-daily">Daily Goal (minutes)</label>
+                            <input class="hub-input" id="goal-daily" type="number" min="1" max="1440" required>
+                        </div>
+
+                        <div class="hub-field">
+                            <label for="goal-weekly">Weekly Goal (minutes)</label>
+                            <input class="hub-input" id="goal-weekly" type="number" min="1" max="10080" required>
+                        </div>
+
+                        <button class="hub-button" type="submit">Save Targets</button>
+                        <div class="hub-feedback" id="goals-feedback" aria-live="polite"></div>
+                    </form>
+                </article>
+
+                <article class="hub-panel">
+                    <h3>Personal Goals</h3>
+
+                    <form id="custom-goal-form">
+                        <div class="hub-field">
+                            <label for="custom-goal-title">Goal Title</label>
+                            <input class="hub-input" id="custom-goal-title" maxlength="150" required placeholder="e.g. Complete Algebra chapter">
+                        </div>
+
+                        <div class="hub-field">
+                            <label for="custom-goal-date">Target Date</label>
+                            <input class="hub-input" id="custom-goal-date" type="date">
+                        </div>
+
+                        <button class="hub-button" type="submit">Add Personal Goal</button>
+                    </form>
+
+                    <div id="custom-goal-list"></div>
+                </article>
+            </div>
+        `;
+    }
+
+    function buildSchedule() {
+        const root = $("#study-schedule-content");
+        if (!root || root.dataset.built) return;
+
+        root.dataset.built = "true";
+
+        root.innerHTML = `
+            <div class="hub-grid">
+                <article class="hub-panel">
+                    <h3>Add Study Block</h3>
+
+                    <form id="schedule-form">
+                        <div class="hub-field">
+                            <label for="schedule-title">Study Activity</label>
+                            <input class="hub-input" id="schedule-title" maxlength="120" required placeholder="e.g. Mathematics practice">
+                        </div>
+
+                        <div class="hub-field">
+                            <label for="schedule-subject">Subject</label>
+                            <select class="hub-select" id="schedule-subject">
+                                <option value="">No subject selected</option>
+                            </select>
+                        </div>
+
+                        <div class="hub-field">
+                            <label for="schedule-day">Day</label>
+                            <select class="hub-select" id="schedule-day" required>
+                                <option>Monday</option>
+                                <option>Tuesday</option>
+                                <option>Wednesday</option>
+                                <option>Thursday</option>
+                                <option>Friday</option>
+                                <option>Saturday</option>
+                                <option>Sunday</option>
+                            </select>
+                        </div>
+
+                        <div class="hub-form-grid">
+                            <div class="hub-field">
+                                <label for="schedule-start">Start Time</label>
+                                <input class="hub-input" id="schedule-start" type="time" required>
+                            </div>
+
+                            <div class="hub-field">
+                                <label for="schedule-end">End Time</label>
+                                <input class="hub-input" id="schedule-end" type="time" required>
+                            </div>
+                        </div>
+
+                        <button class="hub-button" type="submit">Add to Schedule</button>
+                        <div class="hub-feedback" id="schedule-feedback" aria-live="polite"></div>
+                    </form>
+                </article>
+
+                <article class="hub-panel">
+                    <h3>Weekly Schedule</h3>
+                    <div id="schedule-week"></div>
+                </article>
+            </div>
+        `;
+    }
+
+    function buildHeatmap() {
+        const root = $("#heatmap-content");
+        if (!root || root.dataset.built) return;
+
+        root.dataset.built = "true";
+
+        root.innerHTML = `
+            <div class="hub-stat-grid" id="heatmap-summary"></div>
+
+            <article class="hub-panel">
+                <h3>Last 26 Weeks</h3>
+                <p>Each square represents one day of study activity.</p>
+                <div class="hub-heatmap" id="study-heatmap"></div>
+
+                <div class="hub-actions">
+                    <span class="hub-empty">Less activity</span>
+                    <span class="heatmap-day heat-level-1"></span>
+                    <span class="heatmap-day heat-level-2"></span>
+                    <span class="heatmap-day heat-level-3"></span>
+                    <span class="heatmap-day heat-level-4"></span>
+                    <span class="hub-empty">More activity</span>
+                </div>
+            </article>
+        `;
+    }
+
+    function buildReports() {
+        const root = $("#reports-content");
+        if (!root || root.dataset.built) return;
+
+        root.dataset.built = "true";
+
+        root.innerHTML = `
+            <div class="hub-panel">
+                <div class="hub-field">
+                    <label for="report-period">Report Period</label>
+                    <select class="hub-select" id="report-period">
+                        <option value="7">Last 7 Days</option>
+                        <option value="30" selected>Last 30 Days</option>
+                        <option value="90">Last 90 Days</option>
+                        <option value="all">All Time</option>
+                    </select>
+                </div>
+
+                <div class="hub-stat-grid" id="report-summary"></div>
+                <p id="report-period-summary" class="hub-empty"></p>
+            </div>
+
+            <article class="hub-panel">
+                <h3>Study Time by Subject</h3>
+                <div id="report-subjects"></div>
+                <button type="button" class="hub-button secondary" id="report-download">Export Study History</button>
+            </article>
+        `;
+    }
+
+    function buildMotivation() {
+        const root = $("#motivation-content");
+        if (!root || root.dataset.built) return;
+
+        root.dataset.built = "true";
+
+        root.innerHTML = `
+            <div class="hub-motivation">
+                <span>YOUR DAILY REMINDER</span>
+                <h3 id="daily-motivation-text"></h3>
+                <p id="daily-motivation-date"></p>
+                <button type="button" class="hub-button secondary" id="motivation-new">Show Another Message</button>
+            </div>
+
+            <div class="hub-stat-grid" id="motivation-stats"></div>
+        `;
+    }
+
+    function buildDistractions() {
+        const root = $("#distractions-content");
+        if (!root || root.dataset.built) return;
+
+        root.dataset.built = "true";
+
+        root.innerHTML = `
+            <div class="hub-stat-grid" id="distraction-summary"></div>
+
+            <div class="hub-grid">
+                <article class="hub-panel">
+                    <h3>Log an Interruption</h3>
+                    <p>Reflect on what interrupted your study time and what might help next time.</p>
+
+                    <form id="distraction-form">
+                        <div class="hub-field">
+                            <label for="distraction-title">What distracted you?</label>
+                            <input class="hub-input" id="distraction-title" maxlength="150" required placeholder="Describe the interruption">
+                        </div>
+
+                        <div class="hub-field">
+                            <label for="distraction-category">Category</label>
+                            <select class="hub-select" id="distraction-category">
+                                <option>Environment</option>
+                                <option>Digital Device</option>
+                                <option>Unexpected Task</option>
+                                <option>Study Planning</option>
+                                <option>Other</option>
+                            </select>
+                        </div>
+
+                        <div class="hub-field">
+                            <label for="distraction-frequency">How Many Times?</label>
+                            <input class="hub-input" id="distraction-frequency" type="number" min="1" max="100" value="1">
+                        </div>
+
+                        <div class="hub-field">
+                            <label for="distraction-action">What could help next time?</label>
+                            <textarea class="hub-textarea" id="distraction-action" maxlength="500"></textarea>
+                        </div>
+
+                        <button class="hub-button" type="submit">Save Reflection</button>
+                        <div class="hub-feedback" id="distraction-feedback" aria-live="polite"></div>
+                    </form>
+                </article>
+
+                <article class="hub-panel">
+                    <h3>Recent Reflections</h3>
+                    <div id="distraction-list"></div>
+                </article>
+            </div>
+        `;
+    }
+
+    /* =====================================================
+       3. LOAD STORAGE
+    ===================================================== */
+
+    function loadData() {
+        const storage = db();
+
+        if (!storage) return false;
+
         try {
-            state.subjects = db.getAllItems("subjects") || [];
-            state.sessions = db.getAllItems("studySessions") || [];
-            state.goals = db.getAllItems("goals") || [];
-            state.schedule = db.getAllItems("studySchedule") || [];
-            state.distractions = db.getAllItems("distractions") || [];
+            state.subjects =
+                storage.getAllItems("subjects") || [];
+
+            state.sessions =
+                storage.getAllItems("studySessions") || [];
+
+            state.goals =
+                storage.getAllItems("goals") || [];
+
+            state.schedule =
+                storage.getAllItems("studySchedule") || [];
+
+            state.distractions =
+                storage.getAllItems("distractions") || [];
 
             return true;
 
         } catch (error) {
             console.error(
-                "[Study Hub] Storage loading failed:",
+                "[Study Hub] Could not load data:",
                 error
             );
 
@@ -181,148 +960,123 @@
         }
     }
 
-    function saveCollectionItem(collection, data) {
-        return storage().addItem(collection, data);
+    function addItem(collection, data) {
+        return db().addItem(collection, data);
     }
 
-    function deleteCollectionItem(collection, id) {
-        return storage().deleteItem(collection, id);
+    function deleteItem(collection, id) {
+        return db().deleteItem(collection, id);
     }
 
     /* =====================================================
-       2. SUBJECT SELECTORS
-       ===================================================== */
+       4. SUBJECT SELECTORS
+    ===================================================== */
 
     function renderSubjectSelectors() {
-        const selectors = [
+        [
             $("#tracker-subject"),
             $("#schedule-subject")
-        ];
-
-        selectors.forEach(select => {
+        ].forEach(select => {
             if (!select) return;
 
-            const previousValue = select.value;
+            const previous = select.value;
 
             const firstOption =
                 select.id === "tracker-subject"
                     ? '<option value="">Choose a subject</option>'
                     : '<option value="">No subject selected</option>';
 
-            select.innerHTML =
-                firstOption +
+            select.innerHTML = firstOption +
                 state.subjects
-                    .filter(subject => !subject.archived)
+                    .filter(item => !item.archived)
                     .map(subject => `
                         <option value="${escapeHTML(subject.id)}">
                             ${escapeHTML(subject.name)}
                         </option>
-                    `)
-                    .join("");
+                    `).join("");
 
             if (
                 Array.from(select.options).some(
-                    option => option.value === previousValue
+                    option => option.value === previous
                 )
             ) {
-                select.value = previousValue;
+                select.value = previous;
             }
         });
     }
 
     /* =====================================================
-       3. STUDY TRACKER
-       ===================================================== */
+       5. STUDY TRACKER
+    ===================================================== */
 
     function renderTracker() {
-        const todaySessions = getTodaySessions();
-        const weekSessions = getWeekSessions();
+        const today = getTodaySessions();
+        const week = getWeekSessions();
 
         const summary = $("#tracker-summary");
 
         if (summary) {
             summary.innerHTML =
-                createStat(
+                stat(
                     "Today's Study",
-                    formatMinutes(getTotalMinutes(todaySessions)),
-                    `${todaySessions.length} sessions`
+                    formatMinutes(totalMinutes(today)),
+                    `${today.length} sessions`
                 ) +
-                createStat(
+                stat(
                     "This Week",
-                    formatMinutes(getTotalMinutes(weekSessions)),
-                    `${weekSessions.length} sessions`
+                    formatMinutes(totalMinutes(week)),
+                    `${week.length} sessions`
                 ) +
-                createStat(
+                stat(
                     "Total Sessions",
                     String(state.sessions.length),
                     "All recorded sessions"
                 );
         }
 
-        const recent = $("#tracker-recent");
+        const target = $("#tracker-recent");
+        if (!target) return;
 
-        if (!recent) return;
-
-        const sessions = [...state.sessions]
+        const recent = [...state.sessions]
             .sort(
                 (a, b) =>
-                    new Date(getSessionDate(b)) -
-                    new Date(getSessionDate(a))
+                    new Date(getDate(b)) -
+                    new Date(getDate(a))
             )
-            .slice(0, 6);
+            .slice(0, 8);
 
-        if (!sessions.length) {
-            recent.innerHTML = `
-                <p class="hub-empty">
-                    No study sessions recorded yet.
-                </p>
-            `;
+        if (!recent.length) {
+            target.innerHTML =
+                '<p class="hub-empty">No study sessions recorded yet.</p>';
             return;
         }
 
-        recent.innerHTML = sessions.map(session => `
-            <article class="hub-list-item">
+        target.innerHTML = recent.map(item => `
+            <div class="hub-list-item">
                 <div>
-                    <strong>
-                        ${escapeHTML(
-                            session.topic ||
-                            getSubjectName(session.subjectId)
-                        )}
-                    </strong>
-
-                    <p>
-                        ${escapeHTML(
-                            getSubjectName(session.subjectId)
-                        )}
-                        ·
-                        ${escapeHTML(
-                            new Date(
-                                getSessionDate(session)
-                            ).toLocaleDateString()
-                        )}
-                    </p>
+                    <strong>${escapeHTML(
+                        item.topic || getSubjectName(item.subjectId)
+                    )}</strong>
+                    <p>${escapeHTML(getSubjectName(item.subjectId))} · ${escapeHTML(
+                        new Date(getDate(item)).toLocaleDateString()
+                    )}</p>
                 </div>
-
-                <b>${formatMinutes(
-                    getSessionMinutes(session)
-                )}</b>
-            </article>
+                <b>${formatMinutes(getMinutes(item))}</b>
+            </div>
         `).join("");
     }
 
-    function handleStudySessionSubmit(event) {
+    function saveStudySession(event) {
         event.preventDefault();
 
         const subjectId = $("#tracker-subject")?.value;
         const duration = Number($("#tracker-duration")?.value);
-
         const topic = $("#tracker-topic")?.value.trim() || "";
         const notes = $("#tracker-notes")?.value.trim() || "";
-
-        const selectedDate = $("#tracker-date")?.value;
+        const date = $("#tracker-date")?.value;
 
         if (!subjectId) {
-            setFeedback(
+            feedback(
                 "tracker-feedback",
                 "Please choose a subject.",
                 true
@@ -331,20 +1085,20 @@
         }
 
         if (
-            !Number.isFinite(duration) ||
+            !Number.isInteger(duration) ||
             duration < 1 ||
             duration > 1440
         ) {
-            setFeedback(
+            feedback(
                 "tracker-feedback",
-                "Enter a valid duration between 1 and 1440 minutes.",
+                "Enter a duration between 1 and 1440 minutes.",
                 true
             );
             return;
         }
 
-        if (!selectedDate) {
-            setFeedback(
+        if (!date) {
+            feedback(
                 "tracker-feedback",
                 "Please select a study date.",
                 true
@@ -354,10 +1108,10 @@
 
         try {
             const completedAt = new Date(
-                `${selectedDate}T12:00:00`
+                `${date}T12:00:00`
             ).toISOString();
 
-            storage().saveStudySession({
+            db().saveStudySession({
                 subjectId,
                 topic,
                 notes,
@@ -369,19 +1123,23 @@
 
             event.target.reset();
 
-            $("#tracker-date").value = localDateKey();
+            $("#tracker-date").value = todayKey();
 
             renderAll();
 
-            setFeedback(
+            feedback(
                 "tracker-feedback",
                 "Study session saved successfully."
+            );
+
+            window.dispatchEvent(
+                new CustomEvent("focusly:study-session-saved")
             );
 
         } catch (error) {
             console.error(error);
 
-            setFeedback(
+            feedback(
                 "tracker-feedback",
                 error.message || "Could not save study session.",
                 true
@@ -390,61 +1148,60 @@
     }
 
     /* =====================================================
-       4. STUDY HISTORY
-       ===================================================== */
+       6. STUDY HISTORY
+    ===================================================== */
 
     function renderHistory() {
         const filter = $("#history-subject-filter");
 
         if (filter) {
-            const currentValue = filter.value;
+            const current = filter.value;
 
-            filter.innerHTML = `
-                <option value="all">All subjects</option>
-                ${state.subjects.map(subject => `
+            filter.innerHTML =
+                '<option value="all">All subjects</option>' +
+                state.subjects.map(subject => `
                     <option value="${escapeHTML(subject.id)}">
                         ${escapeHTML(subject.name)}
                     </option>
-                `).join("")}
-            `;
+                `).join("");
 
             if (
                 Array.from(filter.options).some(
-                    option => option.value === currentValue
+                    option => option.value === current
                 )
             ) {
-                filter.value = currentValue;
+                filter.value = current;
             }
         }
 
-        const selectedSubject = filter?.value || "all";
+        const selected = filter?.value || "all";
 
-        const sessions = state.sessions
-            .filter(session =>
-                selectedSubject === "all" ||
-                session.subjectId === selectedSubject
+        const sessions = [...state.sessions]
+            .filter(item =>
+                selected === "all" ||
+                item.subjectId === selected
             )
             .sort(
                 (a, b) =>
-                    new Date(getSessionDate(b)) -
-                    new Date(getSessionDate(a))
+                    new Date(getDate(b)) -
+                    new Date(getDate(a))
             );
 
         const summary = $("#history-summary");
 
         if (summary) {
             summary.innerHTML =
-                createStat(
+                stat(
                     "Total Study Time",
-                    formatMinutes(getTotalMinutes(sessions)),
+                    formatMinutes(totalMinutes(sessions)),
                     "Selected records"
                 ) +
-                createStat(
+                stat(
                     "Total Sessions",
                     String(sessions.length),
                     "Study sessions"
                 ) +
-                createStat(
+                stat(
                     "Subjects",
                     String(
                         new Set(
@@ -456,70 +1213,48 @@
         }
 
         const list = $("#history-list");
-
         if (!list) return;
 
         if (!sessions.length) {
-            list.innerHTML = `
-                <p class="hub-empty">
-                    No study history found.
-                </p>
-            `;
+            list.innerHTML =
+                '<p class="hub-empty">No study history found.</p>';
             return;
         }
 
-        list.innerHTML = sessions.map(session => `
-            <article class="hub-list-item">
+        list.innerHTML = sessions.map(item => `
+            <div class="hub-list-item">
                 <div>
-                    <strong>
-                        ${escapeHTML(
-                            session.topic ||
-                            getSubjectName(session.subjectId)
-                        )}
-                    </strong>
-
+                    <strong>${escapeHTML(
+                        item.topic || getSubjectName(item.subjectId)
+                    )}</strong>
                     <p>
-                        ${escapeHTML(
-                            getSubjectName(session.subjectId)
-                        )}
+                        ${escapeHTML(getSubjectName(item.subjectId))}
                         ·
                         ${escapeHTML(
-                            new Date(
-                                getSessionDate(session)
-                            ).toLocaleString()
+                            new Date(getDate(item)).toLocaleString()
                         )}
                     </p>
-
-                    ${
-                        session.notes
-                            ? `<small>${escapeHTML(session.notes)}</small>`
-                            : ""
-                    }
+                    ${item.notes
+                        ? `<small>${escapeHTML(item.notes)}</small>`
+                        : ""}
                 </div>
-
-                <b>${formatMinutes(
-                    getSessionMinutes(session)
-                )}</b>
-            </article>
+                <b>${formatMinutes(getMinutes(item))}</b>
+            </div>
         `).join("");
     }
-
-    /* =====================================================
-       5. CSV EXPORT
-       ===================================================== */
 
     function exportStudyHistory() {
         const rows = [
             ["Date", "Subject", "Topic", "Duration Minutes", "Notes"]
         ];
 
-        state.sessions.forEach(session => {
+        state.sessions.forEach(item => {
             rows.push([
-                getSessionDate(session),
-                getSubjectName(session.subjectId),
-                session.topic || "",
-                getSessionMinutes(session),
-                session.notes || ""
+                getDate(item),
+                getSubjectName(item.subjectId),
+                item.topic || "",
+                getMinutes(item),
+                item.notes || ""
             ]);
         });
 
@@ -548,18 +1283,23 @@
     }
 
     /* =====================================================
-       6. GOALS & TARGETS
-       ===================================================== */
+       7. GOALS & TARGETS
+    ===================================================== */
 
     function renderGoals() {
-        const db = storage();
-        const settings = db.getSettings();
+        const settings = db().getSettings() || {};
 
-        const dailyGoal = Number(settings.dailyStudyGoal) || 240;
-        const weeklyGoal = Number(settings.weeklyStudyGoal) || 1680;
+        const dailyGoal =
+            Number(settings.dailyStudyGoal) || 180;
 
-        const todayMinutes = getTotalMinutes(getTodaySessions());
-        const weekMinutes = getTotalMinutes(getWeekSessions());
+        const weeklyGoal =
+            Number(settings.weeklyStudyGoal) || 1260;
+
+        const todayMinutes =
+            totalMinutes(getTodaySessions());
+
+        const weekMinutes =
+            totalMinutes(getWeekSessions());
 
         const target = $("#goals-progress");
 
@@ -575,12 +1315,12 @@
             );
 
             target.innerHTML =
-                createStat(
+                stat(
                     "Daily Progress",
                     `${dailyPercent}%`,
                     `${formatMinutes(todayMinutes)} / ${formatMinutes(dailyGoal)}`
                 ) +
-                createStat(
+                stat(
                     "Weekly Progress",
                     `${weeklyPercent}%`,
                     `${formatMinutes(weekMinutes)} / ${formatMinutes(weeklyGoal)}`
@@ -603,43 +1343,43 @@
         renderCustomGoals();
     }
 
-    function handleGoalsSubmit(event) {
+    function saveGoals(event) {
         event.preventDefault();
 
         const daily = Number($("#goal-daily")?.value);
         const weekly = Number($("#goal-weekly")?.value);
 
         if (
-            !Number.isFinite(daily) ||
+            !Number.isInteger(daily) ||
             daily < 1 ||
             daily > 1440 ||
-            !Number.isFinite(weekly) ||
+            !Number.isInteger(weekly) ||
             weekly < 1 ||
             weekly > 10080
         ) {
-            setFeedback(
+            feedback(
                 "goals-feedback",
-                "Please enter valid daily and weekly targets.",
+                "Enter valid daily and weekly goals.",
                 true
             );
             return;
         }
 
         try {
-            storage().updateSettings({
+            db().updateSettings({
                 dailyStudyGoal: daily,
                 weeklyStudyGoal: weekly
             });
 
             renderGoals();
 
-            setFeedback(
+            feedback(
                 "goals-feedback",
                 "Your study targets have been saved."
             );
 
         } catch (error) {
-            setFeedback(
+            feedback(
                 "goals-feedback",
                 error.message || "Could not save targets.",
                 true
@@ -649,58 +1389,45 @@
 
     function renderCustomGoals() {
         const target = $("#custom-goal-list");
-
         if (!target) return;
 
         if (!state.goals.length) {
-            target.innerHTML = `
-                <p class="hub-empty">
-                    No personal goals added yet.
-                </p>
-            `;
+            target.innerHTML =
+                '<p class="hub-empty">No personal goals added yet.</p>';
             return;
         }
 
         target.innerHTML = state.goals.map(goal => `
-            <article class="hub-list-item">
+            <div class="hub-list-item">
                 <div>
-                    <strong>
-                        ${escapeHTML(goal.title)}
-                    </strong>
-
+                    <strong>${escapeHTML(goal.title)}</strong>
                     <p>
-                        ${
-                            goal.dueDate
-                                ? "Due: " + escapeHTML(goal.dueDate)
-                                : "No deadline"
-                        }
+                        ${goal.dueDate
+                            ? "Due: " + escapeHTML(goal.dueDate)
+                            : "No deadline"}
                         ·
                         ${goal.completed ? "Completed" : "In progress"}
                     </p>
                 </div>
 
                 <div class="hub-item-actions">
-                    <button
-                        type="button"
-                        class="hub-outline-button"
+                    <button type="button" class="hub-outline-button"
                         data-action="toggle-goal"
                         data-id="${escapeHTML(goal.id)}">
                         ${goal.completed ? "Undo" : "Complete"}
                     </button>
 
-                    <button
-                        type="button"
-                        class="hub-outline-button"
+                    <button type="button" class="hub-outline-button"
                         data-action="delete-goal"
                         data-id="${escapeHTML(goal.id)}">
                         Delete
                     </button>
                 </div>
-            </article>
+            </div>
         `).join("");
     }
 
-    function handleCustomGoalSubmit(event) {
+    function addCustomGoal(event) {
         event.preventDefault();
 
         const title = $("#custom-goal-title")?.value.trim();
@@ -709,30 +1436,31 @@
         if (!title) return;
 
         try {
-            saveCollectionItem("goals", {
+            addItem("goals", {
                 title,
                 dueDate,
                 completed: false
             });
 
             event.target.reset();
-
             renderAll();
 
             notify("Personal goal added.");
 
         } catch (error) {
-            notify(error.message || "Could not add goal.", "error");
+            notify(
+                error.message || "Could not add goal.",
+                "error"
+            );
         }
     }
 
     /* =====================================================
-       7. STUDY SCHEDULE
-       ===================================================== */
+       8. STUDY SCHEDULE
+    ===================================================== */
 
     function renderSchedule() {
         const target = $("#schedule-week");
-
         if (!target) return;
 
         const days = [
@@ -746,11 +1474,8 @@
         ];
 
         if (!state.schedule.length) {
-            target.innerHTML = `
-                <p class="hub-empty">
-                    Your weekly study plan will appear here.
-                </p>
-            `;
+            target.innerHTML =
+                '<p class="hub-empty">Your weekly study plan will appear here.</p>';
             return;
         }
 
@@ -766,29 +1491,24 @@
             if (!entries.length) return "";
 
             return `
-                <article class="hub-panel">
-                    <h3>${day}</h3>
+                <div class="hub-week-day">
+                    <h4>${day}</h4>
 
                     ${entries.map(item => `
                         <div class="hub-list-item">
                             <div>
                                 <strong>${escapeHTML(item.title)}</strong>
-
                                 <p>
                                     ${escapeHTML(item.startTime)}
                                     –
                                     ${escapeHTML(item.endTime)}
                                 </p>
-
-                                <small>
-                                    ${escapeHTML(
-                                        getSubjectName(item.subjectId)
-                                    )}
-                                </small>
+                                <small>${escapeHTML(
+                                    getSubjectName(item.subjectId)
+                                )}</small>
                             </div>
 
-                            <button
-                                type="button"
+                            <button type="button"
                                 class="hub-outline-button"
                                 data-action="delete-schedule"
                                 data-id="${escapeHTML(item.id)}">
@@ -796,16 +1516,12 @@
                             </button>
                         </div>
                     `).join("")}
-                </article>
+                </div>
             `;
-        }).join("") || `
-            <p class="hub-empty">
-                No schedule entries available.
-            </p>
-        `;
+        }).join("") || '<p class="hub-empty">No schedule entries available.</p>';
     }
 
-    function handleScheduleSubmit(event) {
+    function addSchedule(event) {
         event.preventDefault();
 
         const title = $("#schedule-title")?.value.trim();
@@ -815,7 +1531,7 @@
         const subjectId = $("#schedule-subject")?.value || "";
 
         if (!title || !day || !startTime || !endTime) {
-            setFeedback(
+            feedback(
                 "schedule-feedback",
                 "Please complete all required fields.",
                 true
@@ -824,7 +1540,7 @@
         }
 
         if (endTime <= startTime) {
-            setFeedback(
+            feedback(
                 "schedule-feedback",
                 "End time must be later than start time.",
                 true
@@ -833,7 +1549,7 @@
         }
 
         try {
-            saveCollectionItem("studySchedule", {
+            addItem("studySchedule", {
                 title,
                 day,
                 startTime,
@@ -842,16 +1558,15 @@
             });
 
             event.target.reset();
-
             renderAll();
 
-            setFeedback(
+            feedback(
                 "schedule-feedback",
                 "Study block added successfully."
             );
 
         } catch (error) {
-            setFeedback(
+            feedback(
                 "schedule-feedback",
                 error.message || "Could not add schedule.",
                 true
@@ -860,44 +1575,46 @@
     }
 
     /* =====================================================
-       8. ACTIVITY HEATMAP
-       ===================================================== */
+       9. ACTIVITY HEATMAP
+    ===================================================== */
 
     function renderHeatmap() {
         const target = $("#study-heatmap");
-
         if (!target) return;
 
         const activity = {};
 
-        state.sessions.forEach(session => {
-            const key = localDateKey(getSessionDate(session));
-
+        state.sessions.forEach(item => {
+            const key = todayKey(getDate(item));
             if (!key) return;
 
             activity[key] =
-                (activity[key] || 0) +
-                getSessionMinutes(session);
+                (activity[key] || 0) + getMinutes(item);
         });
 
         const totalDays = 182;
-        const today = new Date();
+        const now = new Date();
 
         let html = "";
         let activeDays = 0;
+        let periodMinutes = 0;
 
-        for (let index = totalDays - 1; index >= 0; index--) {
-            const date = new Date(today);
+        for (
+            let index = totalDays - 1;
+            index >= 0;
+            index--
+        ) {
+            const date = new Date(now);
 
             date.setHours(12, 0, 0, 0);
             date.setDate(date.getDate() - index);
 
-            const key = localDateKey(date);
+            const key = todayKey(date);
             const minutes = activity[key] || 0;
 
-            if (minutes > 0) {
-                activeDays++;
-            }
+            if (minutes > 0) activeDays++;
+
+            periodMinutes += minutes;
 
             let level = 0;
 
@@ -907,8 +1624,7 @@
             else if (minutes > 0) level = 1;
 
             html += `
-                <span
-                    class="heatmap-day heat-level-${level}"
+                <span class="heatmap-day heat-level-${level}"
                     title="${key}: ${minutes} minutes">
                 </span>
             `;
@@ -920,49 +1636,37 @@
 
         if (summary) {
             summary.innerHTML =
-                createStat(
+                stat(
                     "Active Days",
                     String(activeDays),
                     "Last 26 weeks"
                 ) +
-                createStat(
+                stat(
                     "Study Time",
-                    formatMinutes(
-                        getTotalMinutes(
-                            state.sessions.filter(session => {
-                                const date = new Date(
-                                    getSessionDate(session)
-                                );
-
-                                return (
-                                    !Number.isNaN(date.getTime()) &&
-                                    Date.now() - date.getTime() <=
-                                    totalDays * 86400000
-                                );
-                            })
-                        )
-                    ),
+                    formatMinutes(periodMinutes),
                     "Last 26 weeks"
                 );
         }
     }
 
     /* =====================================================
-       9. STUDY REPORTS
-       ===================================================== */
+       10. STUDY REPORTS
+    ===================================================== */
 
     function renderReports() {
         const period = $("#report-period")?.value || "30";
 
-        const sessions = state.sessions.filter(session => {
+        const sessions = state.sessions.filter(item => {
             if (period === "all") return true;
 
-            const date = new Date(getSessionDate(session));
+            const date = new Date(getDate(item));
 
             return (
                 !Number.isNaN(date.getTime()) &&
-                Date.now() - date.getTime() <=
-                Number(period) * 86400000
+                date >= new Date(
+                    Date.now() - Number(period) * 86400000
+                ) &&
+                date <= new Date()
             );
         });
 
@@ -970,17 +1674,17 @@
 
         if (summary) {
             summary.innerHTML =
-                createStat(
+                stat(
                     "Study Time",
-                    formatMinutes(getTotalMinutes(sessions)),
+                    formatMinutes(totalMinutes(sessions)),
                     "Selected period"
                 ) +
-                createStat(
+                stat(
                     "Sessions",
                     String(sessions.length),
                     "Recorded sessions"
                 ) +
-                createStat(
+                stat(
                     "Subjects",
                     String(
                         new Set(
@@ -993,34 +1697,29 @@
 
         const groups = {};
 
-        sessions.forEach(session => {
-            const name = getSubjectName(session.subjectId);
+        sessions.forEach(item => {
+            const name = getSubjectName(item.subjectId);
 
             groups[name] =
-                (groups[name] || 0) +
-                getSessionMinutes(session);
+                (groups[name] || 0) + getMinutes(item);
         });
 
         const target = $("#report-subjects");
-
         if (!target) return;
-
-        const maximum = Math.max(
-            1,
-            ...Object.values(groups)
-        );
 
         const entries = Object.entries(groups)
             .sort((a, b) => b[1] - a[1]);
 
         if (!entries.length) {
-            target.innerHTML = `
-                <p class="hub-empty">
-                    Reports will appear after you record study sessions.
-                </p>
-            `;
+            target.innerHTML =
+                '<p class="hub-empty">Reports will appear after you record study sessions.</p>';
             return;
         }
+
+        const maximum = Math.max(
+            1,
+            ...entries.map(item => item[1])
+        );
 
         target.innerHTML = entries.map(([name, minutes]) => `
             <div class="hub-bar-row">
@@ -1041,14 +1740,13 @@
 
         if (periodSummary) {
             periodSummary.textContent =
-                `${sessions.length} sessions · ` +
-                `${formatMinutes(getTotalMinutes(sessions))} studied`;
+                `${sessions.length} sessions · ${formatMinutes(totalMinutes(sessions))} studied`;
         }
     }
 
     /* =====================================================
-       10. DAILY MOTIVATION
-       ===================================================== */
+       11. DAILY MOTIVATION
+    ===================================================== */
 
     const motivationMessages = [
         "Progress is built one focused step at a time.",
@@ -1078,34 +1776,30 @@
         }
 
         if (message && !message.dataset.initialized) {
-            const index = new Date().getDate() %
-                motivationMessages.length;
+            message.textContent =
+                motivationMessages[
+                    new Date().getDate() %
+                    motivationMessages.length
+                ];
 
-            message.textContent = motivationMessages[index];
             message.dataset.initialized = "true";
         }
 
         const stats = $("#motivation-stats");
 
         if (stats) {
-            const todayMinutes = getTotalMinutes(
-                getTodaySessions()
-            );
-
             stats.innerHTML =
-                createStat(
+                stat(
                     "Today's Study",
-                    formatMinutes(todayMinutes),
+                    formatMinutes(totalMinutes(getTodaySessions())),
                     "Your progress today"
                 ) +
-                createStat(
+                stat(
                     "Weekly Study",
-                    formatMinutes(
-                        getTotalMinutes(getWeekSessions())
-                    ),
+                    formatMinutes(totalMinutes(getWeekSessions())),
                     "This week"
                 ) +
-                createStat(
+                stat(
                     "Total Sessions",
                     String(state.sessions.length),
                     "All time"
@@ -1115,29 +1809,24 @@
 
     function showAnotherMotivation() {
         const message = $("#daily-motivation-text");
-
         if (!message) return;
 
-        const current = message.textContent;
-
         const alternatives = motivationMessages.filter(
-            item => item !== current
+            item => item !== message.textContent
         );
 
-        const next = alternatives[
-            Math.floor(Math.random() * alternatives.length)
-        ];
-
-        message.textContent = next;
+        message.textContent =
+            alternatives[
+                Math.floor(Math.random() * alternatives.length)
+            ];
     }
 
     /* =====================================================
-       11. DISTRACTION LOG
-       ===================================================== */
+       12. DISTRACTION LOG
+    ===================================================== */
 
     function renderDistractions() {
         const target = $("#distraction-list");
-
         if (!target) return;
 
         const sorted = [...state.distractions].sort(
@@ -1146,27 +1835,27 @@
                 new Date(a.createdAt)
         );
 
+        const total = sorted.reduce(
+            (sum, item) =>
+                sum + (Number(item.frequency) || 1),
+            0
+        );
+
         const summary = $("#distraction-summary");
 
         if (summary) {
-            const total = sorted.reduce(
-                (sum, item) =>
-                    sum + (Number(item.frequency) || 1),
-                0
-            );
-
             summary.innerHTML =
-                createStat(
+                stat(
                     "Logged Entries",
                     String(sorted.length),
                     "Total reflections"
                 ) +
-                createStat(
+                stat(
                     "Interruptions",
                     String(total),
                     "Recorded frequency"
                 ) +
-                createStat(
+                stat(
                     "Categories",
                     String(
                         new Set(
@@ -1178,47 +1867,40 @@
         }
 
         if (!sorted.length) {
-            target.innerHTML = `
-                <p class="hub-empty">
-                    No distractions logged yet.
-                </p>
-            `;
+            target.innerHTML =
+                '<p class="hub-empty">No distractions logged yet.</p>';
             return;
         }
 
         target.innerHTML = sorted.map(item => `
-            <article class="hub-list-item">
+            <div class="hub-list-item">
                 <div>
                     <strong>${escapeHTML(item.title)}</strong>
-
                     <p>
                         ${escapeHTML(item.category || "Other")}
                         ·
                         ${Number(item.frequency) || 1} time(s)
                     </p>
-
-                    ${
-                        item.action
-                            ? `<small>Next time: ${escapeHTML(item.action)}</small>`
-                            : ""
-                    }
+                    ${item.action
+                        ? `<small>Next time: ${escapeHTML(item.action)}</small>`
+                        : ""}
                 </div>
 
-                <button
-                    type="button"
+                <button type="button"
                     class="hub-outline-button"
                     data-action="delete-distraction"
                     data-id="${escapeHTML(item.id)}">
                     Delete
                 </button>
-            </article>
+            </div>
         `).join("");
     }
 
-    function handleDistractionSubmit(event) {
+    function addDistraction(event) {
         event.preventDefault();
 
-        const title = $("#distraction-title")?.value.trim();
+        const title =
+            $("#distraction-title")?.value.trim();
 
         const category =
             $("#distraction-category")?.value || "Other";
@@ -1230,7 +1912,7 @@
             $("#distraction-action")?.value.trim() || "";
 
         if (!title) {
-            setFeedback(
+            feedback(
                 "distraction-feedback",
                 "Please enter what distracted you.",
                 true
@@ -1238,8 +1920,21 @@
             return;
         }
 
+        if (
+            !Number.isInteger(frequency) ||
+            frequency < 1 ||
+            frequency > 100
+        ) {
+            feedback(
+                "distraction-feedback",
+                "Enter a frequency between 1 and 100.",
+                true
+            );
+            return;
+        }
+
         try {
-            saveCollectionItem("distractions", {
+            addItem("distractions", {
                 title,
                 category,
                 frequency,
@@ -1247,16 +1942,15 @@
             });
 
             event.target.reset();
-
             renderAll();
 
-            setFeedback(
+            feedback(
                 "distraction-feedback",
                 "Reflection saved successfully."
             );
 
         } catch (error) {
-            setFeedback(
+            feedback(
                 "distraction-feedback",
                 error.message || "Could not save reflection.",
                 true
@@ -1265,16 +1959,16 @@
     }
 
     /* =====================================================
-       12. ACTION HANDLER
-       ===================================================== */
+       13. ACTIONS
+    ===================================================== */
 
-    function handleActionClick(event) {
+    async function handleAction(event) {
         const button = event.target.closest("[data-action]");
 
         if (!button) return;
 
-        const action = button.dataset.action;
         const id = button.dataset.id;
+        const action = button.dataset.action;
 
         if (!id) return;
 
@@ -1286,21 +1980,33 @@
 
                 if (!goal) return;
 
-                storage().updateItem("goals", id, {
+                db().updateItem("goals", id, {
                     completed: !goal.completed
                 });
             }
 
             if (action === "delete-goal") {
-                deleteCollectionItem("goals", id);
+                const confirmed = window.confirm(
+                    "Delete this personal goal?"
+                );
+
+                if (!confirmed) return;
+
+                deleteItem("goals", id);
             }
 
             if (action === "delete-schedule") {
-                deleteCollectionItem("studySchedule", id);
+                deleteItem("studySchedule", id);
             }
 
             if (action === "delete-distraction") {
-                deleteCollectionItem("distractions", id);
+                const confirmed = window.confirm(
+                    "Delete this reflection?"
+                );
+
+                if (!confirmed) return;
+
+                deleteItem("distractions", id);
             }
 
             renderAll();
@@ -1316,8 +2022,8 @@
     }
 
     /* =====================================================
-       13. EVENT LISTENERS
-       ===================================================== */
+       14. EVENT BINDING
+    ===================================================== */
 
     function bindEvents() {
         const trackerForm = $("#study-session-form");
@@ -1328,27 +2034,27 @@
 
         trackerForm?.addEventListener(
             "submit",
-            handleStudySessionSubmit
+            saveStudySession
         );
 
         goalsForm?.addEventListener(
             "submit",
-            handleGoalsSubmit
+            saveGoals
         );
 
         customGoalForm?.addEventListener(
             "submit",
-            handleCustomGoalSubmit
+            addCustomGoal
         );
 
         scheduleForm?.addEventListener(
             "submit",
-            handleScheduleSubmit
+            addSchedule
         );
 
         distractionForm?.addEventListener(
             "submit",
-            handleDistractionSubmit
+            addDistraction
         );
 
         $("#history-subject-filter")?.addEventListener(
@@ -1378,26 +2084,32 @@
 
         document.addEventListener(
             "click",
-            handleActionClick
+            handleAction
         );
 
-        /*
-         * Refresh data when another module saves a study session.
-         */
         window.addEventListener(
             "focusly:study-session-saved",
             renderAll
         );
 
         window.addEventListener(
-            "storage",
+            "focusly:settings-updated",
+            renderGoals
+        );
+
+        window.addEventListener(
+            "focusly:subjects-updated",
             renderAll
         );
+
+        window.addEventListener("storage", () => {
+            renderAll();
+        });
     }
 
     /* =====================================================
-       14. RENDER ALL MODULES
-       ===================================================== */
+       15. RENDER ALL
+    ===================================================== */
 
     function renderAll() {
         if (!loadData()) return;
@@ -1421,40 +2133,72 @@
     }
 
     /* =====================================================
-       15. INITIALIZATION
-       ===================================================== */
-
-    let initialized = false;
+       16. INITIALIZATION
+    ===================================================== */
 
     function init() {
-        if (initialized) return;
+        if (state.initialized) return true;
 
-        if (!storage()) {
+        if (!db()) {
             console.error(
-                "[Study Hub] Storage module must load first."
+                "[Study Hub] FocuslyStorage must load first."
             );
-            return;
+            return false;
         }
 
-        initialized = true;
-
-        bindEvents();
+        if (!createInterface()) return false;
 
         const dateInput = $("#tracker-date");
 
         if (dateInput && !dateInput.value) {
-            dateInput.value = localDateKey();
+            dateInput.value = todayKey();
         }
+
+        bindEvents();
+
+        state.initialized = true;
 
         renderAll();
 
-        console.log("[Focusly] Study Hub initialized.");
+        console.log(
+            "[Focusly] Study Hub initialized successfully."
+        );
+
+        return true;
     }
+
+    function refresh() {
+        if (!state.initialized) {
+            return init();
+        }
+
+        renderAll();
+        return true;
+    }
+
+    /* =====================================================
+       17. PUBLIC API
+    ===================================================== */
 
     window.FocuslyStudyHub = {
         init,
-        refresh: renderAll
+        refresh,
+
+        getSessions: () => [...state.sessions],
+        getGoals: () => [...state.goals],
+        getSchedule: () => [...state.schedule],
+        getDistractions: () => [...state.distractions],
+
+        getTodayStudyMinutes: () =>
+            totalMinutes(getTodaySessions()),
+
+        getWeeklyStudyMinutes: () =>
+            totalMinutes(getWeekSessions())
     };
+
+    /* =====================================================
+       18. STARTUP
+    ===================================================== */
 
     if (document.readyState === "loading") {
         document.addEventListener(
