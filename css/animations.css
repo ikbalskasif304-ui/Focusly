@@ -1,51 +1,75 @@
 /* =========================================================
-   FOCUSLY — PREMIUM MOTION SYSTEM
+   FOCUSLY — PREMIUM ANIMATION SYSTEM
    File: css/animations.css
-========================================================= */
+
+   Motion principles:
+   • Smooth and purposeful transitions
+   • Consistent animation timing
+   • Subtle interaction feedback
+   • Performance-conscious animations
+   • Reduced-motion accessibility
+   ========================================================= */
+
+
+/* =========================================================
+   1. MOTION DESIGN TOKENS
+   ========================================================= */
 
 :root {
-    --animation-fast: 150ms;
-    --animation-normal: 250ms;
-    --animation-smooth: 400ms;
-    --animation-slow: 700ms;
+    --animation-instant: 100ms;
+    --animation-fast: 160ms;
+    --animation-normal: 240ms;
+    --animation-smooth: 380ms;
+    --animation-slow: 600ms;
 
+    --ease-standard: cubic-bezier(.2, 0, 0, 1);
     --ease-smooth: cubic-bezier(.22, 1, .36, 1);
-    --ease-bounce: cubic-bezier(.34, 1.56, .64, 1);
+    --ease-emphasized: cubic-bezier(.34, 1.2, .64, 1);
+    --ease-decelerate: cubic-bezier(0, 0, .2, 1);
+    --ease-accelerate: cubic-bezier(.4, 0, 1, 1);
 }
 
-/* PAGE TRANSITIONS */
+
+/* =========================================================
+   2. PAGE TRANSITIONS
+   ========================================================= */
 
 .page {
-    animation: pageFadeIn .35s var(--ease-smooth) both;
+    animation: focuslyPageEnter .38s var(--ease-smooth) both;
 }
 
-@keyframes pageFadeIn {
+.page-enter {
+    animation: focuslyPageSlide .42s var(--ease-smooth) both;
+}
+
+@keyframes focuslyPageEnter {
     from {
         opacity: 0;
-        transform: translateY(10px);
+        transform: translateY(9px);
     }
+
     to {
         opacity: 1;
         transform: translateY(0);
     }
 }
 
-.page-enter {
-    animation: pageSlideIn .4s var(--ease-smooth) both;
-}
-
-@keyframes pageSlideIn {
+@keyframes focuslyPageSlide {
     from {
         opacity: 0;
-        transform: translateX(15px);
+        transform: translateX(13px);
     }
+
     to {
         opacity: 1;
         transform: translateX(0);
     }
 }
 
-/* CARD INTERACTIONS */
+
+/* =========================================================
+   3. CARD INTERACTIONS
+   ========================================================= */
 
 .card,
 .stat-card,
@@ -55,46 +79,107 @@
 .library-card,
 .achievement-card {
     transition:
-        transform .25s var(--ease-smooth),
-        box-shadow .25s ease,
-        border-color .25s ease;
+        transform var(--animation-normal) var(--ease-smooth),
+        box-shadow var(--animation-normal) ease,
+        border-color var(--animation-normal) ease,
+        background-color var(--animation-normal) ease;
 }
 
-.card:hover,
-.stat-card:hover,
-.dashboard-card:hover {
-    transform: translateY(-3px);
+@media (hover: hover) and (pointer: fine) {
+
+    .card:hover,
+    .stat-card:hover,
+    .dashboard-card:hover {
+        transform: translateY(-3px);
+    }
+
+    .subject-card:hover,
+    .notebook-card:hover,
+    .library-card:hover {
+        transform: translateY(-2px);
+    }
+
+    .achievement-card:hover {
+        transform: translateY(-3px);
+    }
 }
 
 .card-enter {
-    animation: cardEnter .5s var(--ease-smooth) both;
+    animation: focuslyCardEnter .48s var(--ease-smooth) both;
 }
 
-@keyframes cardEnter {
+@keyframes focuslyCardEnter {
     from {
         opacity: 0;
-        transform: translateY(18px) scale(.98);
+        transform: translateY(15px) scale(.985);
     }
+
     to {
         opacity: 1;
         transform: translateY(0) scale(1);
     }
 }
 
-.stagger-item:nth-child(1) { animation-delay: 50ms; }
-.stagger-item:nth-child(2) { animation-delay: 100ms; }
-.stagger-item:nth-child(3) { animation-delay: 150ms; }
-.stagger-item:nth-child(4) { animation-delay: 200ms; }
-.stagger-item:nth-child(5) { animation-delay: 250ms; }
-.stagger-item:nth-child(6) { animation-delay: 300ms; }
 
-/* BUTTON INTERACTIONS */
+/* =========================================================
+   4. STAGGERED ANIMATION
+   ========================================================= */
+
+.stagger-item {
+    animation: focuslyStaggerEnter .42s var(--ease-smooth) both;
+}
+
+.stagger-item:nth-child(1) {
+    animation-delay: 40ms;
+}
+
+.stagger-item:nth-child(2) {
+    animation-delay: 80ms;
+}
+
+.stagger-item:nth-child(3) {
+    animation-delay: 120ms;
+}
+
+.stagger-item:nth-child(4) {
+    animation-delay: 160ms;
+}
+
+.stagger-item:nth-child(5) {
+    animation-delay: 200ms;
+}
+
+.stagger-item:nth-child(6) {
+    animation-delay: 240ms;
+}
+
+@keyframes focuslyStaggerEnter {
+    from {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+
+/* =========================================================
+   5. BUTTON INTERACTIONS
+   ========================================================= */
 
 .btn,
 .icon-btn {
     position: relative;
-    overflow: hidden;
     isolation: isolate;
+    transition:
+        transform var(--animation-fast) var(--ease-standard),
+        box-shadow var(--animation-fast) ease,
+        background-color var(--animation-fast) ease,
+        border-color var(--animation-fast) ease,
+        color var(--animation-fast) ease;
 }
 
 .btn::after {
@@ -106,9 +191,16 @@
     width: 0;
     height: 0;
     border-radius: 50%;
-    background: rgba(255, 255, 255, .16);
+    background: rgba(255, 255, 255, .15);
     transform: translate(-50%, -50%);
-    transition: width .45s ease, height .45s ease;
+    transition:
+        width .42s ease,
+        height .42s ease;
+    pointer-events: none;
+}
+
+.btn:active {
+    transform: scale(.975);
 }
 
 .btn:active::after {
@@ -116,20 +208,30 @@
     height: 220px;
 }
 
+.icon-btn:active {
+    transform: scale(.92);
+}
+
 .btn-pulse {
-    animation: buttonPulse 2s ease-in-out infinite;
+    animation: focuslyButtonPulse 2.2s ease-in-out infinite;
 }
 
-@keyframes buttonPulse {
-    0%, 100% {
-        box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 20%, transparent);
+@keyframes focuslyButtonPulse {
+    0%,
+    100% {
+        box-shadow: 0 0 0 0
+            color-mix(in srgb, var(--primary) 18%, transparent);
     }
+
     50% {
-        box-shadow: 0 0 0 7px transparent;
+        box-shadow: 0 0 0 6px transparent;
     }
 }
 
-/* TIMER */
+
+/* =========================================================
+   6. TIMER ANIMATIONS
+   ========================================================= */
 
 .timer-ring {
     transform: rotate(-90deg);
@@ -143,83 +245,118 @@
 }
 
 .timer-running {
-    animation: timerGlow 3s ease-in-out infinite;
+    animation: focuslyTimerGlow 3s ease-in-out infinite;
 }
 
-@keyframes timerGlow {
-    0%, 100% {
-        filter: drop-shadow(0 0 2px color-mix(in srgb, var(--primary) 10%, transparent));
+@keyframes focuslyTimerGlow {
+    0%,
+    100% {
+        filter: drop-shadow(
+            0 0 2px
+            color-mix(in srgb, var(--primary) 10%, transparent)
+        );
     }
+
     50% {
-        filter: drop-shadow(0 0 9px color-mix(in srgb, var(--primary) 28%, transparent));
+        filter: drop-shadow(
+            0 0 8px
+            color-mix(in srgb, var(--primary) 26%, transparent)
+        );
     }
 }
 
 .timer-pulse {
-    animation: timerPulse 1.5s ease-in-out infinite;
+    animation: focuslyTimerPulse 1.8s ease-in-out infinite;
 }
 
-@keyframes timerPulse {
-    0%, 100% { transform: scale(1); }
-    50% { transform: scale(1.025); }
+@keyframes focuslyTimerPulse {
+    0%,
+    100% {
+        transform: scale(1);
+    }
+
+    50% {
+        transform: scale(1.025);
+    }
 }
 
 .timer-complete {
-    animation: timerComplete .7s var(--ease-bounce);
+    animation: focuslyTimerComplete .65s var(--ease-emphasized);
 }
 
-@keyframes timerComplete {
-    0% { transform: scale(1); }
-    45% { transform: scale(1.08); }
-    75% { transform: scale(.96); }
-    100% { transform: scale(1); }
+@keyframes focuslyTimerComplete {
+    0% {
+        transform: scale(1);
+    }
+
+    45% {
+        transform: scale(1.07);
+    }
+
+    75% {
+        transform: scale(.97);
+    }
+
+    100% {
+        transform: scale(1);
+    }
 }
 
-/* PROGRESS */
+
+/* =========================================================
+   7. PROGRESS ANIMATIONS
+   ========================================================= */
 
 .progress-fill,
 .progress-bar-fill {
-    transition: width .8s var(--ease-smooth);
+    transition: width .75s var(--ease-smooth);
 }
 
 .progress-animate {
-    animation: progressAppear 1s var(--ease-smooth) both;
+    animation: focuslyProgressAppear .9s var(--ease-smooth) both;
 }
 
-@keyframes progressAppear {
-    from { width: 0; }
+@keyframes focuslyProgressAppear {
+    from {
+        width: 0;
+    }
 }
 
 .progress-ring-circle {
-    transition: stroke-dashoffset 1s var(--ease-smooth);
+    transition: stroke-dashoffset .9s var(--ease-smooth);
 }
 
 .number-count {
-    animation: numberAppear .5s ease both;
+    animation: focuslyNumberAppear .42s ease both;
 }
 
-@keyframes numberAppear {
+@keyframes focuslyNumberAppear {
     from {
         opacity: 0;
-        transform: translateY(8px);
+        transform: translateY(7px);
     }
+
     to {
         opacity: 1;
         transform: translateY(0);
     }
 }
 
-/* NOTIFICATIONS */
+
+/* =========================================================
+   8. NOTIFICATION ANIMATIONS
+   ========================================================= */
 
 .notification-enter {
-    animation: notificationEnter .4s var(--ease-smooth) both;
+    animation: focuslyNotificationEnter .36s var(--ease-smooth) both;
 }
 
-@keyframes notificationEnter {
+@keyframes focuslyNotificationEnter {
     from {
         opacity: 0;
-        transform: translateX(18px);
+        transform: translateX(14px);
     }
+
     to {
         opacity: 1;
         transform: translateX(0);
@@ -227,46 +364,55 @@
 }
 
 .notification-dot {
-    animation: notificationBlink 1.8s ease-in-out infinite;
+    animation: focuslyNotificationBlink 1.8s ease-in-out infinite;
 }
 
-@keyframes notificationBlink {
-    0%, 100% {
+@keyframes focuslyNotificationBlink {
+    0%,
+    100% {
         opacity: 1;
         transform: scale(1);
     }
+
     50% {
         opacity: .45;
-        transform: scale(.8);
+        transform: scale(.82);
     }
 }
 
-/* ACHIEVEMENTS */
+
+/* =========================================================
+   9. ACHIEVEMENT ANIMATIONS
+   ========================================================= */
 
 .achievement-unlocked {
-    animation: achievementUnlock .75s var(--ease-bounce) both;
+    animation: focuslyAchievementUnlock .7s var(--ease-emphasized) both;
 }
 
-@keyframes achievementUnlock {
+@keyframes focuslyAchievementUnlock {
     0% {
         opacity: 0;
-        transform: scale(.6) rotate(-8deg);
+        transform: scale(.72) rotate(-5deg);
     }
+
     65% {
         opacity: 1;
-        transform: scale(1.12) rotate(3deg);
+        transform: scale(1.08) rotate(2deg);
     }
+
     100% {
         transform: scale(1) rotate(0);
     }
 }
 
 .achievement-icon {
-    transition: transform .3s var(--ease-bounce);
+    transition: transform .3s var(--ease-emphasized);
 }
 
-.achievement-card:hover .achievement-icon {
-    transform: rotate(-8deg) scale(1.1);
+@media (hover: hover) and (pointer: fine) {
+    .achievement-card:hover .achievement-icon {
+        transform: rotate(-7deg) scale(1.08);
+    }
 }
 
 .badge-shine {
@@ -279,50 +425,72 @@
     position: absolute;
     top: -50%;
     left: -80%;
-    width: 40%;
+    width: 38%;
     height: 200%;
-    background: rgba(255, 255, 255, .45);
+    background: rgba(255, 255, 255, .38);
     transform: rotate(25deg);
-    animation: badgeShine 3.5s ease-in-out infinite;
+    animation: focuslyBadgeShine 4s ease-in-out infinite;
+    pointer-events: none;
 }
 
-@keyframes badgeShine {
-    0%, 65% { left: -80%; }
-    100% { left: 150%; }
+@keyframes focuslyBadgeShine {
+    0%,
+    65% {
+        left: -80%;
+    }
+
+    100% {
+        left: 150%;
+    }
 }
 
-/* FLOATING ELEMENTS */
+
+/* =========================================================
+   10. FLOATING ANIMATIONS
+   ========================================================= */
 
 .float-animation {
-    animation: floating 4s ease-in-out infinite;
-}
-
-@keyframes floating {
-    0%, 100% { transform: translateY(0); }
-    50% { transform: translateY(-7px); }
+    animation: focuslyFloating 4s ease-in-out infinite;
 }
 
 .float-slow {
-    animation: floating 6s ease-in-out infinite;
+    animation: focuslyFloating 6s ease-in-out infinite;
 }
 
 .float-fast {
-    animation: floating 2.5s ease-in-out infinite;
+    animation: focuslyFloating 2.6s ease-in-out infinite;
 }
 
-/* LOADING */
+@keyframes focuslyFloating {
+    0%,
+    100% {
+        transform: translateY(0);
+    }
+
+    50% {
+        transform: translateY(-6px);
+    }
+}
+
+
+/* =========================================================
+   11. LOADING ANIMATIONS
+   ========================================================= */
 
 .spinner {
     width: 22px;
     height: 22px;
-    border: 3px solid color-mix(in srgb, var(--primary) 15%, transparent);
+    border: 3px solid
+        color-mix(in srgb, var(--primary) 16%, transparent);
     border-top-color: var(--primary);
     border-radius: 50%;
-    animation: spinnerRotate .75s linear infinite;
+    animation: focuslySpinnerRotate .75s linear infinite;
 }
 
-@keyframes spinnerRotate {
-    to { transform: rotate(360deg); }
+@keyframes focuslySpinnerRotate {
+    to {
+        transform: rotate(360deg);
+    }
 }
 
 .loading-dots {
@@ -336,22 +504,35 @@
     height: 6px;
     border-radius: 50%;
     background: currentColor;
-    animation: loadingDot 1.2s ease-in-out infinite;
+    animation: focuslyLoadingDot 1.2s ease-in-out infinite;
 }
 
-.loading-dots span:nth-child(2) { animation-delay: .15s; }
-.loading-dots span:nth-child(3) { animation-delay: .3s; }
+.loading-dots span:nth-child(2) {
+    animation-delay: .15s;
+}
 
-@keyframes loadingDot {
-    0%, 60%, 100% {
+.loading-dots span:nth-child(3) {
+    animation-delay: .3s;
+}
+
+@keyframes focuslyLoadingDot {
+    0%,
+    60%,
+    100% {
         opacity: .35;
         transform: translateY(0);
     }
+
     30% {
         opacity: 1;
         transform: translateY(-5px);
     }
 }
+
+
+/* =========================================================
+   12. SKELETON LOADING
+   ========================================================= */
 
 .skeleton {
     position: relative;
@@ -371,87 +552,112 @@
         transparent
     );
     transform: translateX(-100%);
-    animation: skeletonLoading 1.5s ease-in-out infinite;
+    animation: focuslySkeletonLoading 1.5s ease-in-out infinite;
+    pointer-events: none;
 }
 
-@keyframes skeletonLoading {
-    to { transform: translateX(100%); }
+@keyframes focuslySkeletonLoading {
+    to {
+        transform: translateX(100%);
+    }
 }
 
-/* MODALS */
+
+/* =========================================================
+   13. MODAL ANIMATIONS
+   ========================================================= */
 
 .modal {
-    transition: opacity .25s ease, visibility .25s ease;
+    transition:
+        opacity .25s ease,
+        visibility .25s ease;
 }
 
 .modal.show .modal-content {
-    animation: modalEnter .35s var(--ease-bounce) both;
+    animation: focuslyModalEnter .34s var(--ease-emphasized) both;
 }
 
-@keyframes modalEnter {
+@keyframes focuslyModalEnter {
     from {
         opacity: 0;
-        transform: translateY(20px) scale(.96);
+        transform: translateY(17px) scale(.97);
     }
+
     to {
         opacity: 1;
         transform: translateY(0) scale(1);
     }
 }
 
-/* TOASTS */
+
+/* =========================================================
+   14. TOAST ANIMATIONS
+   ========================================================= */
 
 .toast {
-    animation: toastEnter .35s var(--ease-smooth) both;
+    animation: focuslyToastEnter .32s var(--ease-smooth) both;
 }
 
 .toast.toast-exit {
-    animation: toastExit .25s ease both;
+    animation: focuslyToastExit .23s ease both;
 }
 
-@keyframes toastEnter {
+@keyframes focuslyToastEnter {
     from {
         opacity: 0;
-        transform: translateY(12px);
+        transform: translateY(10px);
     }
+
     to {
         opacity: 1;
         transform: translateY(0);
     }
 }
 
-@keyframes toastExit {
+@keyframes focuslyToastExit {
     to {
         opacity: 0;
-        transform: translateY(10px);
+        transform: translateY(8px);
     }
 }
 
-/* SEARCH */
+
+/* =========================================================
+   15. SEARCH ANIMATIONS
+   ========================================================= */
 
 .search-overlay {
-    transition: opacity .25s ease, visibility .25s ease;
+    transition:
+        opacity .25s ease,
+        visibility .25s ease;
 }
 
 .search-overlay.show .search-box {
-    animation: searchEnter .3s var(--ease-smooth) both;
+    animation: focuslySearchEnter .3s var(--ease-smooth) both;
 }
 
-@keyframes searchEnter {
+@keyframes focuslySearchEnter {
     from {
         opacity: 0;
-        transform: translateY(-12px) scale(.98);
+        transform: translateY(-10px) scale(.985);
     }
+
     to {
         opacity: 1;
         transform: translateY(0) scale(1);
     }
 }
 
-/* NOTEBOOK */
+
+/* =========================================================
+   16. NOTEBOOK ANIMATIONS
+   ========================================================= */
 
 .notebook-card {
-    transition: transform .25s var(--ease-smooth), box-shadow .25s ease;
+    transition:
+        transform .24s var(--ease-smooth),
+        box-shadow .24s ease,
+        border-color .24s ease;
 }
 
 .notebook-card:active {
@@ -459,38 +665,58 @@
 }
 
 .note-save-success {
-    animation: saveSuccess .45s var(--ease-bounce);
+    animation: focuslySaveSuccess .42s var(--ease-emphasized);
 }
 
-@keyframes saveSuccess {
-    0%, 100% { transform: scale(1); }
-    50% { transform: scale(1.04); }
+@keyframes focuslySaveSuccess {
+    0%,
+    100% {
+        transform: scale(1);
+    }
+
+    50% {
+        transform: scale(1.035);
+    }
 }
 
-/* FLASHCARDS */
+
+/* =========================================================
+   17. FLASHCARD ANIMATIONS
+   ========================================================= */
 
 .flashcard {
-    transition: box-shadow .3s ease;
+    transition:
+        box-shadow .28s ease,
+        transform .28s var(--ease-smooth);
 }
 
-.flashcard:hover {
-    box-shadow: var(--shadow-md);
+@media (hover: hover) and (pointer: fine) {
+    .flashcard:hover {
+        box-shadow: var(--shadow-md);
+    }
 }
 
-/* CALENDAR */
+
+/* =========================================================
+   18. CALENDAR INTERACTIONS
+   ========================================================= */
 
 .calendar-day {
     transition:
-        background .2s ease,
+        background-color .2s ease,
         color .2s ease,
-        transform .2s var(--ease-bounce);
+        transform .2s var(--ease-emphasized),
+        border-color .2s ease;
 }
 
 .calendar-day:active {
-    transform: scale(.9);
+    transform: scale(.94);
 }
 
-/* SIDEBAR */
+
+/* =========================================================
+   19. SIDEBAR AND NAVIGATION
+   ========================================================= */
 
 .sidebar {
     transition:
@@ -501,45 +727,91 @@
 .sidebar a,
 .nav-item {
     transition:
-        background .2s ease,
+        background-color .2s ease,
         color .2s ease,
         transform .2s ease;
 }
 
 .nav-item:active {
+    transform: scale(.975);
+}
+
+
+/* =========================================================
+   20. MOBILE NAVIGATION FEEDBACK
+   ========================================================= */
+
+.mobile-nav-item {
+    transition:
+        color .2s ease,
+        background-color .2s ease,
+        transform .18s var(--ease-standard);
+}
+
+.mobile-nav-item:active {
+    transform: scale(.94);
+}
+
+.mobile-more-menu {
+    transition:
+        opacity .22s ease,
+        visibility .22s ease,
+        transform .22s var(--ease-smooth);
+}
+
+.mobile-more-grid > button {
+    transition:
+        transform .2s var(--ease-smooth),
+        box-shadow .2s ease,
+        border-color .2s ease;
+}
+
+.mobile-more-grid > button:active {
     transform: scale(.97);
 }
 
-/* THEME TRANSITION */
+
+/* =========================================================
+   21. LIGHT / DARK THEME TRANSITIONS
+   ========================================================= */
 
 body,
 .app-container,
 .sidebar,
-.topbar,
+.top-header,
+.page-content,
+.page-section,
 .card,
 .dashboard-card,
 .subject-card,
 .notebook-card,
+.library-card,
 .modal-content,
-.form-control {
+.form-control,
+.mobile-bottom-nav,
+.mobile-more-menu {
     transition:
         background-color .25s ease,
         color .25s ease,
-        border-color .25s ease;
+        border-color .25s ease,
+        box-shadow .25s ease;
 }
 
-/* MOBILE */
+
+/* =========================================================
+   22. MOBILE MOTION OPTIMIZATION
+   ========================================================= */
 
 @media (max-width: 768px) {
+
     .card-enter {
-        animation-duration: .35s;
+        animation-duration: .34s;
     }
 
     .float-animation {
         animation-duration: 5s;
     }
 
-    .timer-glow,
     .timer-running {
         animation-duration: 4s;
     }
@@ -547,17 +819,57 @@ body,
     .achievement-unlocked {
         animation-duration: .55s;
     }
+
+    .badge-shine::after {
+        animation-duration: 5s;
+    }
 }
 
-/* ACCESSIBILITY */
+
+/* =========================================================
+   23. TOUCH DEVICE OPTIMIZATION
+   ========================================================= */
+
+@media (hover: none) and (pointer: coarse) {
+
+    .card:hover,
+    .stat-card:hover,
+    .dashboard-card:hover,
+    .subject-card:hover,
+    .notebook-card:hover,
+    .library-card:hover,
+    .achievement-card:hover,
+    .flashcard:hover {
+        transform: none;
+    }
+
+    .achievement-card:hover .achievement-icon {
+        transform: none;
+    }
+
+    .btn,
+    .icon-btn {
+        -webkit-tap-highlight-color: transparent;
+    }
+}
+
+
+/* =========================================================
+   24. ACCESSIBILITY — REDUCED MOTION
+   ========================================================= */
 
 @media (prefers-reduced-motion: reduce) {
+
+    html {
+        scroll-behavior: auto !important;
+    }
+
     *,
     *::before,
     *::after {
-        scroll-behavior: auto !important;
         animation-duration: .01ms !important;
         animation-iteration-count: 1 !important;
         transition-duration: .01ms !important;
+        scroll-behavior: auto !important;
     }
 }
