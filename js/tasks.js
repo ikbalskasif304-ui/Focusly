@@ -1,8 +1,8 @@
-/* ============================================================
+/* =========================================================
    FOCUSLY — TASKS & ASSIGNMENTS MODULE
    File: js/tasks.js
-   Storage: FocuslyStorage (LocalStorage)
-   ============================================================ */
+   Storage: FocuslyStorage
+========================================================= */
 
 (function () {
     "use strict";
@@ -15,12 +15,27 @@
         sortBy: "date",
         editingId: null,
         initialized: false,
+        previousBodyOverflow: "",
+
+        /* =================================================
+           INITIALIZATION
+        ================================================= */
 
         init() {
-            if (this.initialized) return true;
+            if (this.initialized) {
+                this.refresh();
+                return true;
+            }
 
             if (!window.FocuslyStorage) {
-                console.warn("FocuslyStorage is not available yet.");
+                console.warn("FocuslyStorage is unavailable.");
+                return false;
+            }
+
+            const page = document.getElementById("page-tasks");
+
+            if (!page) {
+                console.warn("Tasks page not found.");
                 return false;
             }
 
@@ -30,22 +45,42 @@
             this.render();
 
             this.initialized = true;
+
+            console.log("Focusly Tasks initialized.");
+
             return true;
         },
 
         loadData() {
-            const savedTasks = FocuslyStorage.get("tasks");
-            const savedSubjects = FocuslyStorage.get("subjects");
+            const savedTasks = window.FocuslyStorage.get("tasks");
+            const savedSubjects = window.FocuslyStorage.get("subjects");
 
-            this.tasks = Array.isArray(savedTasks) ? savedTasks : [];
+            this.tasks = Array.isArray(savedTasks)
+                ? savedTasks
+                : [];
+
             this.subjects = Array.isArray(savedSubjects)
                 ? savedSubjects
                 : [];
         },
 
         saveData() {
-            FocuslyStorage.set("tasks", this.tasks);
+            try {
+                const result = window.FocuslyStorage.set(
+                    "tasks",
+                    this.tasks
+                );
+
+                return result !== false;
+            } catch (error) {
+                console.error("Task storage error:", error);
+                return false;
+            }
         },
+
+        /* =================================================
+           UTILITIES
+        ================================================= */
 
         generateId() {
             return "task_" +
@@ -55,42 +90,53 @@
         },
 
         escapeHTML(value) {
-            return String(value ?? "").replace(/[&<>"']/g, function (char) {
-                const entities = {
-                    "&": "&amp;",
-                    "<": "&lt;",
-                    ">": "&gt;",
-                    '"': "&quot;",
-                    "'": "&#039;"
-                };
-
-                return entities[char];
-            });
+            return String(value ?? "").replace(/[&<>"']/g, char => ({
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#039;"
+            })[char]);
         },
 
-        formatDate(dateValue) {
-            if (!dateValue) return "No deadline";
+        getToday() {
+            const now = new Date();
 
-            const date = new Date(dateValue + "T00:00:00");
+            return [
+                now.getFullYear(),
+                String(now.getMonth() + 1).padStart(2, "0"),
+                String(now.getDate()).padStart(2, "0")
+            ].join("-");
+        },
+
+        formatDate(value) {
+            if (!value) return "No deadline";
+
+            const date = new Date(value + "T00:00:00");
 
             if (Number.isNaN(date.getTime())) {
                 return "No deadline";
             }
 
-            return date.toLocaleDateString(undefined, {
+            return date.toLocaleDateString("en-IN", {
                 day: "numeric",
                 month: "short",
                 year: "numeric"
             });
         },
 
-        getToday() {
-            const now = new Date();
-            const year = now.getFullYear();
-            const month = String(now.getMonth() + 1).padStart(2, "0");
-            const day = String(now.getDate()).padStart(2, "0");
+        getTimestamp(value) {
+            if (!value) return 0;
 
-            return `${year}-${month}-${day}`;
+            if (typeof value === "number") {
+                return value;
+            }
+
+            const timestamp = new Date(value).getTime();
+
+            return Number.isFinite(timestamp)
+                ? timestamp
+                : 0;
         },
 
         getSubjectName(subjectId) {
@@ -100,39 +146,85 @@
                 item => item.id === subjectId
             );
 
-            return subject ? subject.name : "General";
+            return subject?.name || "General";
         },
+
+        notify(message, type = "info") {
+            if (
+                window.FocuslyApp &&
+                typeof window.FocuslyApp.showToast === "function"
+            ) {
+                window.FocuslyApp.showToast(message, type);
+                return;
+            }
+
+            document.dispatchEvent(
+                new CustomEvent("focusly:toast", {
+                    detail: { message, type }
+                })
+            );
+        },
+
+        /* =================================================
+           FILTERING AND SORTING
+        ================================================= */
 
         getFilteredTasks() {
             let result = [...this.tasks];
 
-            if (this.filter === "pending") {
-                result = result.filter(task => task.status === "pending");
-            } else if (this.filter === "progress") {
-                result = result.filter(task => task.status === "progress");
-            } else if (this.filter === "completed") {
-                result = result.filter(task => task.status === "completed");
-            } else if (this.filter === "today") {
-                result = result.filter(
-                    task => task.dueDate === this.getToday()
-                );
-            } else if (this.filter === "overdue") {
-                result = result.filter(task =>
-                    task.dueDate &&
-                    task.dueDate < this.getToday() &&
-                    task.status !== "completed"
-                );
+            const today = this.getToday();
+
+            switch (this.filter) {
+                case "pending":
+                    result = result.filter(
+                        task => task.status === "pending"
+                    );
+                    break;
+
+                case "progress":
+                    result = result.filter(
+                        task => task.status === "progress"
+                    );
+                    break;
+
+                case "completed":
+                    result = result.filter(
+                        task => task.status === "completed"
+                    );
+                    break;
+
+                case "today":
+                    result = result.filter(
+                        task => task.dueDate === today
+                    );
+                    break;
+
+                case "overdue":
+                    result = result.filter(task =>
+                        task.dueDate &&
+                        task.dueDate < today &&
+                        task.status !== "completed"
+                    );
+                    break;
             }
 
             if (this.searchQuery) {
                 const query = this.searchQuery.toLowerCase();
 
                 result = result.filter(task => {
-                    const subject = this.getSubjectName(task.subjectId);
+                    const subject = this.getSubjectName(
+                        task.subjectId
+                    );
 
                     return (
-                        (task.title || "").toLowerCase().includes(query) ||
-                        (task.description || "").toLowerCase().includes(query) ||
+                        String(task.title || "")
+                            .toLowerCase()
+                            .includes(query) ||
+
+                        String(task.description || "")
+                            .toLowerCase()
+                            .includes(query) ||
+
                         subject.toLowerCase().includes(query)
                     );
                 });
@@ -149,28 +241,38 @@
                     (priorityOrder[a.priority] || 4) -
                     (priorityOrder[b.priority] || 4)
                 );
+
             } else if (this.sortBy === "date") {
                 result.sort((a, b) => {
+                    if (!a.dueDate && !b.dueDate) return 0;
                     if (!a.dueDate) return 1;
                     if (!b.dueDate) return -1;
 
                     return a.dueDate.localeCompare(b.dueDate);
                 });
+
             } else if (this.sortBy === "newest") {
                 result.sort((a, b) =>
-                    (b.createdAt || 0) - (a.createdAt || 0)
+                    this.getTimestamp(b.createdAt) -
+                    this.getTimestamp(a.createdAt)
                 );
             }
 
             return result;
         },
 
+        /* =================================================
+           INTERFACE
+        ================================================= */
+
         createInterface() {
             const page = document.getElementById("page-tasks");
 
             if (!page) return;
 
-            let container = document.getElementById("tasks-container");
+            let container = document.getElementById(
+                "tasks-container"
+            );
 
             if (!container) {
                 container = document.createElement("div");
@@ -183,17 +285,27 @@
 
                     <div class="ft-heading">
                         <div>
-                            <span class="ft-eyebrow">STAY ORGANIZED</span>
+                            <span class="ft-eyebrow">
+                                STAY ORGANIZED
+                            </span>
+
                             <h2>Tasks & Assignments</h2>
-                            <p>Plan your work and stay on top of your studies.</p>
+
+                            <p>
+                                Plan your work and stay on top of your studies.
+                            </p>
                         </div>
 
-                        <button class="ft-primary-btn" id="ft-add-task">
-                            <span>＋</span> Add New Task
+                        <button
+                            type="button"
+                            class="ft-primary-btn"
+                            id="ft-add-task">
+                            ＋ Add New Task
                         </button>
                     </div>
 
                     <div class="ft-stats">
+
                         <div class="ft-stat-card">
                             <span class="ft-stat-icon">📋</span>
                             <div>
@@ -225,31 +337,36 @@
                                 <span>Completed</span>
                             </div>
                         </div>
+
                     </div>
 
                     <div class="ft-progress-panel">
+
                         <div class="ft-progress-info">
                             <div>
                                 <strong>Task Completion</strong>
                                 <p>Your overall task progress</p>
                             </div>
+
                             <strong id="ft-progress-percent">0%</strong>
                         </div>
 
                         <div class="ft-progress-track">
                             <div id="ft-progress-bar"></div>
                         </div>
+
                     </div>
 
                     <div class="ft-toolbar">
+
                         <div class="ft-search-box">
                             <span>⌕</span>
+
                             <input
                                 type="search"
                                 id="ft-search"
                                 placeholder="Search tasks..."
-                                aria-label="Search tasks"
-                            >
+                                aria-label="Search tasks">
                         </div>
 
                         <select id="ft-sort" aria-label="Sort tasks">
@@ -257,116 +374,203 @@
                             <option value="priority">Sort by priority</option>
                             <option value="newest">Newest first</option>
                         </select>
+
                     </div>
 
                     <div class="ft-filters">
-                        <button class="active" data-filter="all">All Tasks</button>
-                        <button data-filter="today">Today</button>
-                        <button data-filter="pending">Pending</button>
-                        <button data-filter="progress">In Progress</button>
-                        <button data-filter="completed">Completed</button>
-                        <button data-filter="overdue">Overdue</button>
+
+                        <button class="active" data-filter="all">
+                            All Tasks
+                        </button>
+
+                        <button data-filter="today">
+                            Today
+                        </button>
+
+                        <button data-filter="pending">
+                            Pending
+                        </button>
+
+                        <button data-filter="progress">
+                            In Progress
+                        </button>
+
+                        <button data-filter="completed">
+                            Completed
+                        </button>
+
+                        <button data-filter="overdue">
+                            Overdue
+                        </button>
+
                     </div>
 
-                    <div id="ft-task-list" class="ft-task-list"></div>
+                    <div
+                        id="ft-task-list"
+                        class="ft-task-list">
+                    </div>
 
                     <div id="ft-task-modal" class="ft-modal" hidden>
-                        <div class="ft-modal-backdrop" data-close-modal></div>
 
-                        <div class="ft-modal-content" role="dialog"
-                             aria-modal="true" aria-labelledby="ft-modal-title">
+                        <div
+                            class="ft-modal-backdrop"
+                            data-close-modal>
+                        </div>
+
+                        <div
+                            class="ft-modal-content"
+                            role="dialog"
+                            aria-modal="true"
+                            aria-labelledby="ft-modal-title">
 
                             <div class="ft-modal-heading">
+
                                 <div>
-                                    <span class="ft-eyebrow">TASK MANAGER</span>
-                                    <h3 id="ft-modal-title">Create New Task</h3>
+                                    <span class="ft-eyebrow">
+                                        TASK MANAGER
+                                    </span>
+
+                                    <h3 id="ft-modal-title">
+                                        Create New Task
+                                    </h3>
                                 </div>
 
-                                <button type="button"
+                                <button
+                                    type="button"
                                     class="ft-close-btn"
                                     data-close-modal
-                                    aria-label="Close">×</button>
+                                    aria-label="Close">
+                                    ×
+                                </button>
+
                             </div>
 
                             <form id="ft-task-form">
 
                                 <label>
                                     Task Title *
+
                                     <input
                                         type="text"
                                         id="ft-title"
                                         maxlength="100"
                                         placeholder="e.g. Complete Physics homework"
-                                        required
-                                    >
+                                        required>
                                 </label>
 
                                 <label>
                                     Description
+
                                     <textarea
                                         id="ft-description"
                                         rows="3"
                                         maxlength="1000"
-                                        placeholder="Add task details..."
-                                    ></textarea>
+                                        placeholder="Add task details...">
+                                    </textarea>
                                 </label>
 
                                 <div class="ft-form-grid">
+
                                     <label>
                                         Subject
+
                                         <select id="ft-subject">
-                                            <option value="">General</option>
+                                            <option value="">
+                                                General
+                                            </option>
                                         </select>
                                     </label>
 
                                     <label>
                                         Task Type
+
                                         <select id="ft-type">
-                                            <option value="assignment">Assignment</option>
-                                            <option value="homework">Homework</option>
-                                            <option value="study">Study Task</option>
-                                            <option value="project">Project</option>
-                                            <option value="other">Other</option>
+                                            <option value="assignment">
+                                                Assignment
+                                            </option>
+                                            <option value="homework">
+                                                Homework
+                                            </option>
+                                            <option value="study">
+                                                Study Task
+                                            </option>
+                                            <option value="project">
+                                                Project
+                                            </option>
+                                            <option value="other">
+                                                Other
+                                            </option>
                                         </select>
                                     </label>
+
                                 </div>
 
                                 <div class="ft-form-grid">
+
                                     <label>
                                         Deadline
-                                        <input type="date" id="ft-date">
+
+                                        <input
+                                            type="date"
+                                            id="ft-date">
                                     </label>
 
                                     <label>
                                         Priority
+
                                         <select id="ft-priority">
-                                            <option value="medium">Medium</option>
-                                            <option value="high">High</option>
-                                            <option value="low">Low</option>
+                                            <option value="medium">
+                                                Medium
+                                            </option>
+                                            <option value="high">
+                                                High
+                                            </option>
+                                            <option value="low">
+                                                Low
+                                            </option>
                                         </select>
                                     </label>
+
                                 </div>
 
                                 <label>
                                     Status
+
                                     <select id="ft-status">
-                                        <option value="pending">Pending</option>
-                                        <option value="progress">In Progress</option>
-                                        <option value="completed">Completed</option>
+                                        <option value="pending">
+                                            Pending
+                                        </option>
+                                        <option value="progress">
+                                            In Progress
+                                        </option>
+                                        <option value="completed">
+                                            Completed
+                                        </option>
                                     </select>
                                 </label>
 
                                 <div class="ft-form-actions">
-                                    <button type="button"
-                                        class="ft-secondary-btn"
-                                        data-close-modal>Cancel</button>
 
-                                    <button type="submit"
+                                    <button
+                                        type="button"
+                                        class="ft-secondary-btn"
+                                        data-close-modal>
+                                        Cancel
+                                    </button>
+
+                                    <button
+                                        type="submit"
                                         class="ft-primary-btn"
-                                        id="ft-save-btn">Save Task</button>
+                                        id="ft-save-btn">
+                                        Save Task
+                                    </button>
+
                                 </div>
+
                             </form>
+
                         </div>
+
                     </div>
 
                 </section>
@@ -376,8 +580,14 @@
             this.populateSubjects();
         },
 
+        /* =================================================
+           STYLES
+        ================================================= */
+
         injectStyles() {
-            if (document.getElementById("focusly-tasks-styles")) return;
+            if (document.getElementById("focusly-tasks-styles")) {
+                return;
+            }
 
             const style = document.createElement("style");
             style.id = "focusly-tasks-styles";
@@ -842,83 +1052,129 @@
             document.head.appendChild(style);
         },
 
+        /* =================================================
+           SUBJECT OPTIONS
+        ================================================= */
+
         populateSubjects() {
             const select = document.getElementById("ft-subject");
+
             if (!select) return;
+
+            const previousValue = select.value;
 
             select.innerHTML = '<option value="">General</option>';
 
             this.subjects.forEach(subject => {
-                if (!subject || !subject.id) return;
+                if (!subject || !subject.id || subject.archived) {
+                    return;
+                }
 
                 const option = document.createElement("option");
+
                 option.value = subject.id;
                 option.textContent = subject.name || "Untitled Subject";
 
                 select.appendChild(option);
             });
+
+            if (
+                [...select.options].some(
+                    option => option.value === previousValue
+                )
+            ) {
+                select.value = previousValue;
+            }
         },
 
+        /* =================================================
+           EVENT HANDLING
+        ================================================= */
+
         bindEvents() {
-            const container = document.getElementById("tasks-container");
-            if (!container || container.dataset.eventsBound === "true") return;
+            const container = document.getElementById(
+                "tasks-container"
+            );
+
+            if (
+                !container ||
+                container.dataset.eventsBound === "true"
+            ) {
+                return;
+            }
 
             container.dataset.eventsBound = "true";
 
             container.addEventListener("click", event => {
-                const addButton = event.target.closest("#ft-add-task");
+                const target = event.target;
 
-                if (addButton) {
+                if (!(target instanceof Element)) return;
+
+                if (target.closest("#ft-add-task")) {
                     this.openModal();
                     return;
                 }
 
-                const filterButton = event.target.closest("[data-filter]");
+                const filterButton = target.closest("[data-filter]");
 
                 if (filterButton) {
                     this.filter = filterButton.dataset.filter;
 
-                    container.querySelectorAll(".ft-filters button")
-                        .forEach(button => {
-                            button.classList.toggle(
-                                "active",
-                                button === filterButton
-                            );
-                        });
+                    container.querySelectorAll(
+                        ".ft-filters button"
+                    ).forEach(button => {
+                        button.classList.toggle(
+                            "active",
+                            button === filterButton
+                        );
+                    });
 
                     this.render();
                     return;
                 }
 
-                const closeButton = event.target.closest("[data-close-modal]");
-
-                if (closeButton) {
+                if (target.closest("[data-close-modal]")) {
                     this.closeModal();
                     return;
                 }
 
-                const editButton = event.target.closest("[data-edit-task]");
+                const editButton = target.closest("[data-edit-task]");
 
                 if (editButton) {
                     this.editTask(editButton.dataset.editTask);
                     return;
                 }
 
-                const deleteButton = event.target.closest("[data-delete-task]");
+                const deleteButton = target.closest(
+                    "[data-delete-task]"
+                );
 
                 if (deleteButton) {
-                    this.deleteTask(deleteButton.dataset.deleteTask);
+                    this.deleteTask(
+                        deleteButton.dataset.deleteTask
+                    );
                 }
             });
 
             container.addEventListener("change", event => {
-                const checkbox = event.target.closest("[data-complete-task]");
+                const target = event.target;
+
+                if (!(target instanceof Element)) return;
+
+                const checkbox = target.closest(
+                    "[data-complete-task]"
+                );
 
                 if (checkbox) {
                     this.toggleComplete(
                         checkbox.dataset.completeTask,
                         checkbox.checked
                     );
+                }
+
+                if (target.id === "ft-sort") {
+                    this.sortBy = target.value;
+                    this.render();
                 }
             });
 
@@ -929,20 +1185,23 @@
                 }
             });
 
-            container.addEventListener("change", event => {
-                if (event.target.id === "ft-sort") {
-                    this.sortBy = event.target.value;
-                    this.render();
-                }
-            });
-
             container.addEventListener("submit", event => {
                 if (event.target.id === "ft-task-form") {
                     event.preventDefault();
                     this.saveTask();
                 }
             });
+
+            document.addEventListener("keydown", event => {
+                if (event.key === "Escape") {
+                    this.closeModal();
+                }
+            });
         },
+
+        /* =================================================
+           MODAL
+        ================================================= */
 
         openModal(task = null) {
             const modal = document.getElementById("ft-task-modal");
@@ -951,6 +1210,7 @@
             if (!modal || !form) return;
 
             form.reset();
+
             this.editingId = task ? task.id : null;
 
             document.getElementById("ft-modal-title").textContent =
@@ -960,23 +1220,33 @@
                 task ? "Update Task" : "Save Task";
 
             if (task) {
-                document.getElementById("ft-title").value = task.title || "";
+                document.getElementById("ft-title").value =
+                    task.title || "";
+
                 document.getElementById("ft-description").value =
                     task.description || "";
+
                 document.getElementById("ft-subject").value =
                     task.subjectId || "";
+
                 document.getElementById("ft-type").value =
                     task.type || "assignment";
+
                 document.getElementById("ft-date").value =
                     task.dueDate || "";
+
                 document.getElementById("ft-priority").value =
                     task.priority || "medium";
+
                 document.getElementById("ft-status").value =
                     task.status || "pending";
+
             } else {
                 document.getElementById("ft-status").value = "pending";
                 document.getElementById("ft-priority").value = "medium";
             }
+
+            this.previousBodyOverflow = document.body.style.overflow;
 
             modal.hidden = false;
             document.body.style.overflow = "hidden";
@@ -987,14 +1257,24 @@
         closeModal() {
             const modal = document.getElementById("ft-task-modal");
 
-            if (modal) modal.hidden = true;
+            if (!modal || modal.hidden) return;
 
-            document.body.style.overflow = "";
+            modal.hidden = true;
+
+            document.body.style.overflow =
+                this.previousBodyOverflow;
+
             this.editingId = null;
         },
 
+        /* =================================================
+           CREATE AND UPDATE TASK
+        ================================================= */
+
         saveTask() {
-            const title = document.getElementById("ft-title").value.trim();
+            const title = document.getElementById(
+                "ft-title"
+            ).value.trim();
 
             if (!title) {
                 this.notify("Please enter a task title.", "error");
@@ -1003,61 +1283,121 @@
 
             const now = Date.now();
 
+            const status = document.getElementById(
+                "ft-status"
+            ).value;
+
             const taskData = {
                 title,
-                description: document.getElementById("ft-description").value.trim(),
-                subjectId: document.getElementById("ft-subject").value,
-                type: document.getElementById("ft-type").value,
-                dueDate: document.getElementById("ft-date").value,
-                priority: document.getElementById("ft-priority").value,
-                status: document.getElementById("ft-status").value,
+                description: document.getElementById(
+                    "ft-description"
+                ).value.trim(),
+
+                subjectId: document.getElementById(
+                    "ft-subject"
+                ).value,
+
+                type: document.getElementById(
+                    "ft-type"
+                ).value,
+
+                dueDate: document.getElementById(
+                    "ft-date"
+                ).value,
+
+                priority: document.getElementById(
+                    "ft-priority"
+                ).value,
+
+                status,
                 updatedAt: now
             };
+
+            const previousTasks = [...this.tasks];
 
             if (this.editingId) {
                 const index = this.tasks.findIndex(
                     task => task.id === this.editingId
                 );
 
-                if (index === -1) return;
+                if (index === -1) {
+                    this.notify("Task not found.", "error");
+                    return;
+                }
+
+                const oldTask = this.tasks[index];
+
+                let completedAt = oldTask.completedAt || null;
+
+                if (status === "completed" && oldTask.status !== "completed") {
+                    completedAt = now;
+                }
+
+                if (status !== "completed") {
+                    completedAt = null;
+                }
 
                 this.tasks[index] = {
-                    ...this.tasks[index],
-                    ...taskData
+                    ...oldTask,
+                    ...taskData,
+                    completedAt
                 };
 
-                this.notify("Task updated successfully.", "success");
             } else {
                 this.tasks.unshift({
                     id: this.generateId(),
                     ...taskData,
                     createdAt: now,
-                    completedAt: taskData.status === "completed" ? now : null
+                    completedAt: status === "completed" ? now : null
                 });
-
-                this.notify("New task created successfully.", "success");
             }
 
-            const saved = this.saveData();
-
-            if (saved === false) {
-                this.loadData();
+            if (!this.saveData()) {
+                this.tasks = previousTasks;
                 this.render();
-                this.notify("Could not save task. Storage may be full.", "error");
+
+                this.notify(
+                    "Could not save task. Please try again.",
+                    "error"
+                );
+
                 return;
             }
 
             this.closeModal();
             this.render();
+
+            this.notify(
+                this.editingId
+                    ? "Task updated successfully."
+                    : "New task created successfully.",
+                "success"
+            );
         },
+
+        /* =================================================
+           EDIT TASK
+        ================================================= */
 
         editTask(id) {
-            const task = this.tasks.find(item => item.id === id);
-            if (task) this.openModal(task);
+            const task = this.tasks.find(
+                item => item.id === id
+            );
+
+            if (task) {
+                this.openModal(task);
+            }
         },
 
+        /* =================================================
+           DELETE TASK
+        ================================================= */
+
         deleteTask(id) {
-            const task = this.tasks.find(item => item.id === id);
+            const task = this.tasks.find(
+                item => item.id === id
+            );
+
             if (!task) return;
 
             const confirmed = window.confirm(
@@ -1068,48 +1408,80 @@
 
             const previousTasks = [...this.tasks];
 
-            this.tasks = this.tasks.filter(item => item.id !== id);
+            this.tasks = this.tasks.filter(
+                item => item.id !== id
+            );
 
-            if (this.saveData() === false) {
+            if (!this.saveData()) {
                 this.tasks = previousTasks;
+                this.render();
+
                 this.notify("Could not delete task.", "error");
                 return;
             }
 
-            this.notify("Task deleted.", "success");
             this.render();
+            this.notify("Task deleted.", "success");
         },
 
+        /* =================================================
+           COMPLETE TASK
+        ================================================= */
+
         toggleComplete(id, checked) {
-            const task = this.tasks.find(item => item.id === id);
+            const task = this.tasks.find(
+                item => item.id === id
+            );
+
             if (!task) return;
 
             const previousStatus = task.status;
             const previousCompletedAt = task.completedAt;
+            const previousUpdatedAt = task.updatedAt;
 
-            task.status = checked ? "completed" : "pending";
-            task.completedAt = checked ? Date.now() : null;
+            if (checked) {
+                task.status = "completed";
+                task.completedAt = Date.now();
+            } else {
+                task.status = "pending";
+                task.completedAt = null;
+            }
+
             task.updatedAt = Date.now();
 
-            if (this.saveData() === false) {
+            if (!this.saveData()) {
                 task.status = previousStatus;
                 task.completedAt = previousCompletedAt;
-                this.notify("Could not update task status.", "error");
+                task.updatedAt = previousUpdatedAt;
+
                 this.render();
+
+                this.notify(
+                    "Could not update task status.",
+                    "error"
+                );
+
                 return;
             }
 
             this.render();
         },
 
+        /* =================================================
+           STATISTICS
+        ================================================= */
+
         getStats() {
             const total = this.tasks.length;
+
             const pending = this.tasks.filter(
                 task => task.status === "pending"
             ).length;
+
             const progress = this.tasks.filter(
                 task => task.status === "progress"
             ).length;
+
             const completed = this.tasks.filter(
                 task => task.status === "completed"
             ).length;
@@ -1119,6 +1491,7 @@
                 pending,
                 progress,
                 completed,
+
                 percentage: total
                     ? Math.round((completed / total) * 100)
                     : 0
@@ -1128,20 +1501,51 @@
         renderStats() {
             const stats = this.getStats();
 
-            document.getElementById("ft-total").textContent = stats.total;
-            document.getElementById("ft-pending").textContent = stats.pending;
-            document.getElementById("ft-progress").textContent = stats.progress;
-            document.getElementById("ft-completed").textContent = stats.completed;
+            const elements = {
+                total: document.getElementById("ft-total"),
+                pending: document.getElementById("ft-pending"),
+                progress: document.getElementById("ft-progress"),
+                completed: document.getElementById("ft-completed"),
+                percent: document.getElementById("ft-progress-percent"),
+                bar: document.getElementById("ft-progress-bar")
+            };
 
-            document.getElementById("ft-progress-percent").textContent =
-                stats.percentage + "%";
+            if (elements.total) {
+                elements.total.textContent = stats.total;
+            }
 
-            document.getElementById("ft-progress-bar").style.width =
-                stats.percentage + "%";
+            if (elements.pending) {
+                elements.pending.textContent = stats.pending;
+            }
+
+            if (elements.progress) {
+                elements.progress.textContent = stats.progress;
+            }
+
+            if (elements.completed) {
+                elements.completed.textContent = stats.completed;
+            }
+
+            if (elements.percent) {
+                elements.percent.textContent =
+                    stats.percentage + "%";
+            }
+
+            if (elements.bar) {
+                elements.bar.style.width =
+                    stats.percentage + "%";
+            }
         },
 
+        /* =================================================
+           RENDER TASKS
+        ================================================= */
+
         render() {
-            const list = document.getElementById("ft-task-list");
+            const list = document.getElementById(
+                "ft-task-list"
+            );
+
             if (!list) return;
 
             this.renderStats();
@@ -1153,54 +1557,74 @@
                     <div class="ft-empty">
                         <div style="font-size:34px">📝</div>
                         <strong>No tasks found</strong>
-                        <span>Create a task or change your filters.</span>
+                        <span>
+                            Create a task or change your filters.
+                        </span>
                     </div>
                 `;
+
                 return;
             }
 
             list.innerHTML = tasks.map(task => {
                 const isCompleted = task.status === "completed";
+
                 const isOverdue =
                     task.dueDate &&
                     task.dueDate < this.getToday() &&
                     !isCompleted;
 
-                const priority = ["high", "medium", "low"].includes(task.priority)
+                const priority = [
+                    "high",
+                    "medium",
+                    "low"
+                ].includes(task.priority)
                     ? task.priority
                     : "medium";
 
-                const statusLabel = {
+                const statusLabels = {
                     pending: "Pending",
                     progress: "In Progress",
                     completed: "Completed"
-                }[task.status] || "Pending";
+                };
+
+                const statusLabel =
+                    statusLabels[task.status] || "Pending";
 
                 return `
-                    <article class="ft-task-card ${isCompleted ? "is-completed" : ""}">
+                    <article class="ft-task-card ${
+                        isCompleted ? "is-completed" : ""
+                    }">
 
                         <input
                             class="ft-task-check"
                             type="checkbox"
                             data-complete-task="${this.escapeHTML(task.id)}"
                             ${isCompleted ? "checked" : ""}
-                            aria-label="Mark task completed"
-                        >
+                            aria-label="Mark task completed">
 
                         <div class="ft-task-main">
+
                             <div class="ft-task-title">
                                 ${this.escapeHTML(task.title)}
                             </div>
 
-                            ${task.description ? `
-                                <p class="ft-task-description">
-                                    ${this.escapeHTML(task.description)}
-                                </p>
-                            ` : ""}
+                            ${
+                                task.description
+                                    ? `
+                                        <p class="ft-task-description">
+                                            ${this.escapeHTML(task.description)}
+                                        </p>
+                                    `
+                                    : ""
+                            }
 
                             <div class="ft-task-meta">
+
                                 <span class="ft-tag">
-                                    ${this.escapeHTML(this.getSubjectName(task.subjectId))}
+                                    ${this.escapeHTML(
+                                        this.getSubjectName(task.subjectId)
+                                    )}
                                 </span>
 
                                 <span class="ft-tag">
@@ -1208,30 +1632,53 @@
                                 </span>
 
                                 <span class="ft-tag ft-priority-${priority}">
-                                    ${priority.charAt(0).toUpperCase() + priority.slice(1)} Priority
+                                    ${
+                                        priority.charAt(0).toUpperCase() +
+                                        priority.slice(1)
+                                    } Priority
                                 </span>
 
                                 <span class="ft-tag">
                                     ${statusLabel}
                                 </span>
 
-                                ${task.dueDate ? `
-                                    <span class="ft-tag ${isOverdue ? "ft-overdue" : ""}">
-                                        ${isOverdue ? "Overdue · " : "Due · "}
-                                        ${this.formatDate(task.dueDate)}
-                                    </span>
-                                ` : ""}
+                                ${
+                                    task.dueDate
+                                        ? `
+                                            <span class="ft-tag ${
+                                                isOverdue ? "ft-overdue" : ""
+                                            }">
+                                                ${
+                                                    isOverdue
+                                                        ? "Overdue · "
+                                                        : "Due · "
+                                                }
+                                                ${this.formatDate(task.dueDate)}
+                                            </span>
+                                        `
+                                        : ""
+                                }
+
                             </div>
+
                         </div>
 
                         <div class="ft-task-actions">
-                            <button type="button"
-                                data-edit-task="${this.escapeHTML(task.id)}"
-                                aria-label="Edit task">Edit</button>
 
-                            <button type="button"
+                            <button
+                                type="button"
+                                data-edit-task="${this.escapeHTML(task.id)}"
+                                aria-label="Edit task">
+                                Edit
+                            </button>
+
+                            <button
+                                type="button"
                                 data-delete-task="${this.escapeHTML(task.id)}"
-                                aria-label="Delete task">Delete</button>
+                                aria-label="Delete task">
+                                Delete
+                            </button>
+
                         </div>
 
                     </article>
@@ -1239,30 +1686,34 @@
             }).join("");
         },
 
-        notify(message, type = "info") {
-            if (window.FocuslyApp &&
-                typeof FocuslyApp.showToast === "function") {
-                FocuslyApp.showToast(message, type);
-                return;
-            }
-
-            const event = new CustomEvent("focusly:toast", {
-                detail: { message, type }
-            });
-
-            document.dispatchEvent(event);
-        },
+        /* =================================================
+           REFRESH
+        ================================================= */
 
         refresh() {
-            if (!this.initialized) return this.init();
+            if (!window.FocuslyStorage) return;
+
+            if (!this.initialized) {
+                return this.init();
+            }
 
             this.loadData();
             this.populateSubjects();
             this.render();
+
+            return true;
         }
     };
 
+    /* =====================================================
+       PUBLIC API
+    ===================================================== */
+
     window.FocuslyTasks = FocuslyTasks;
+
+    /* =====================================================
+       AUTO INITIALIZATION
+    ===================================================== */
 
     function initializeTasks() {
         if (FocuslyTasks.init()) return;
@@ -1272,22 +1723,38 @@
         const retry = setInterval(() => {
             attempts++;
 
-            if (FocuslyTasks.init() || attempts >= 10) {
+            if (
+                FocuslyTasks.init() ||
+                attempts >= 10
+            ) {
                 clearInterval(retry);
             }
         }, 300);
     }
 
     if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", initializeTasks);
+        document.addEventListener(
+            "DOMContentLoaded",
+            initializeTasks
+        );
     } else {
         initializeTasks();
     }
 
-    document.addEventListener("focusly:page-changed", event => {
-        if (event.detail && event.detail.page === "tasks") {
-            FocuslyTasks.refresh();
+    /* =====================================================
+       PAGE NAVIGATION LISTENER
+    ===================================================== */
+
+    document.addEventListener(
+        "focusly:page-changed",
+        event => {
+            if (
+                event.detail &&
+                event.detail.page === "tasks"
+            ) {
+                FocuslyTasks.refresh();
+            }
         }
-    });
+    );
 
 })();
