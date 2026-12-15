@@ -11,13 +11,15 @@
    - Storage monitoring
    - Data migration foundation
    - Timer persistence
+   - Study session management
+   - Study analytics and streak tracking
    - Existing data protection
 
    IMPORTANT:
    No backend, no IndexedDB, no cloud storage.
    ========================================================= */
 
-(function (window) {
+(function (window, document) {
     "use strict";
 
     /* =====================================================
@@ -29,7 +31,8 @@
         databaseKey: "focusly_database",
         backupPrefix: "focusly_backup_",
         version: 1,
-        maxBackups: 5
+        maxBackups: 5,
+        estimatedLimitMB: 5
     };
 
     const STORAGE_KEYS = {
@@ -56,6 +59,26 @@
         analytics: "analytics",
         metadata: "metadata"
     };
+
+    const COLLECTION_KEYS = [
+        "subjects",
+        "chapters",
+        "notes",
+        "tasks",
+        "studySessions",
+        "calendarEvents",
+        "exams",
+        "revision",
+        "flashcards",
+        "habits",
+        "journal",
+        "achievements",
+        "notifications",
+        "library",
+        "goals",
+        "studySchedule",
+        "distractions"
+    ];
 
     const DEFAULT_DATABASE = {
         version: STORAGE_CONFIG.version,
@@ -88,8 +111,8 @@
         timer: {
             status: "idle",
             mode: "focus",
-            duration: 25 * 60,
-            remaining: 25 * 60,
+            duration: 1500,
+            remaining: 1500,
             startedAt: null,
             endAt: null,
             pausedAt: null,
@@ -134,6 +157,10 @@
        ===================================================== */
 
     function clone(value) {
+        if (value === undefined) {
+            return undefined;
+        }
+
         return JSON.parse(JSON.stringify(value));
     }
 
@@ -169,17 +196,71 @@
         try {
             return JSON.parse(value);
         } catch (error) {
-            console.error("[Focusly Storage] Invalid JSON:", error);
+            console.error(
+                "[Focusly Storage] Invalid JSON:",
+                error
+            );
+
             return fallback;
         }
+    }
+
+    function safeNumber(value, fallback = 0) {
+        const number = Number(value);
+
+        return Number.isFinite(number)
+            ? number
+            : fallback;
+    }
+
+    function getLocalDateKey(value = new Date()) {
+        const date = value instanceof Date
+            ? value
+            : new Date(value);
+
+        if (Number.isNaN(date.getTime())) {
+            return null;
+        }
+
+        const year = date.getFullYear();
+
+        const month = String(
+            date.getMonth() + 1
+        ).padStart(2, "0");
+
+        const day = String(
+            date.getDate()
+        ).padStart(2, "0");
+
+        return `${year}-${month}-${day}`;
+    }
+
+    function getDateDayNumber(dateKey) {
+        if (
+            typeof dateKey !== "string" ||
+            !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)
+        ) {
+            return null;
+        }
+
+        const parts = dateKey.split("-").map(Number);
+
+        return Math.floor(
+            Date.UTC(
+                parts[0],
+                parts[1] - 1,
+                parts[2]
+            ) / 86400000
+        );
     }
 
     function isStorageAvailable() {
         try {
             const testKey = "__focusly_storage_test__";
 
-            localStorage.setItem(testKey, "1");
-            localStorage.removeItem(testKey);
+            window.localStorage.setItem(testKey, "1");
+
+            window.localStorage.removeItem(testKey);
 
             return true;
         } catch (error) {
@@ -189,14 +270,21 @@
 
     function dispatchStorageEvent(action, key) {
         window.dispatchEvent(
-            new CustomEvent("focusly:storage-updated", {
-                detail: {
-                    action,
-                    key,
-                    timestamp: getTimestamp()
+            new CustomEvent(
+                "focusly:storage-updated",
+                {
+                    detail: {
+                        action,
+                        key,
+                        timestamp: getTimestamp()
+                    }
                 }
-            })
+            )
         );
+    }
+
+    function getStorageObject() {
+        return window.localStorage;
     }
 
     /* =====================================================
@@ -224,7 +312,7 @@
     function readDatabase() {
         ensureStorage();
 
-        const raw = localStorage.getItem(
+        const raw = getStorageObject().getItem(
             STORAGE_CONFIG.databaseKey
         );
 
@@ -247,22 +335,28 @@
         ensureStorage();
 
         if (!isPlainObject(database)) {
-            throw new Error("Invalid database object.");
+            throw new Error(
+                "Invalid database object."
+            );
         }
 
         const updatedDatabase = clone(database);
 
-        updatedDatabase.version = STORAGE_CONFIG.version;
+        updatedDatabase.version =
+            STORAGE_CONFIG.version;
 
         updatedDatabase.metadata =
             updatedDatabase.metadata || {};
 
-        updatedDatabase.metadata.updatedAt = getTimestamp();
+        updatedDatabase.metadata.updatedAt =
+            getTimestamp();
 
-        const serialized = JSON.stringify(updatedDatabase);
+        const serialized = JSON.stringify(
+            updatedDatabase
+        );
 
         try {
-            localStorage.setItem(
+            getStorageObject().setItem(
                 STORAGE_CONFIG.databaseKey,
                 serialized
             );
@@ -274,14 +368,17 @@
                 error.name === "NS_ERROR_DOM_QUOTA_REACHED"
             ) {
                 throw new Error(
-                    "Storage limit reached. Remove unnecessary stored data or export a backup."
+                    "Storage limit reached. Export a backup or remove unnecessary stored data."
                 );
             }
 
             throw error;
         }
 
-        dispatchStorageEvent("database_updated", "database");
+        dispatchStorageEvent(
+            "database_updated",
+            "database"
+        );
 
         return true;
     }
@@ -290,42 +387,15 @@
        5. DATABASE INITIALIZATION
        ===================================================== */
 
-    function initialize() {
-        ensureStorage();
-
-        let database = readDatabase();
-
-        if (!database) {
-            database = clone(DEFAULT_DATABASE);
-
-            database.metadata.createdAt = getTimestamp();
-            database.metadata.updatedAt = getTimestamp();
-
-            writeDatabase(database);
-        } else {
-            database = mergeDefaults(
-                DEFAULT_DATABASE,
-                database
-            );
-
-            writeDatabase(database);
-        }
-
-        storageStatus.initialized = true;
-
-        console.info("[Focusly Storage] Initialized.");
-
-        return true;
-    }
-
     function mergeDefaults(defaults, existing) {
-        if (
-            !isPlainObject(defaults) ||
-            !isPlainObject(existing)
-        ) {
+        if (!isPlainObject(defaults)) {
             return existing === undefined
                 ? clone(defaults)
                 : existing;
+        }
+
+        if (!isPlainObject(existing)) {
+            return clone(defaults);
         }
 
         const result = clone(existing);
@@ -352,14 +422,44 @@
         return result;
     }
 
-    /* =====================================================
-       6. DATABASE ACCESS
-       ===================================================== */
+    function initialize() {
+        ensureStorage();
 
-    function getDatabase() {
-        ensureInitialized();
+        let database = readDatabase();
 
-        return clone(readDatabase());
+        if (!database) {
+            database = clone(DEFAULT_DATABASE);
+
+            database.metadata.createdAt =
+                getTimestamp();
+
+            database.metadata.updatedAt =
+                getTimestamp();
+
+            writeDatabase(database);
+        } else {
+            database = mergeDefaults(
+                DEFAULT_DATABASE,
+                database
+            );
+
+            database.metadata =
+                database.metadata || {};
+
+            database.metadata.version =
+                STORAGE_CONFIG.version;
+
+            writeDatabase(database);
+        }
+
+        storageStatus.initialized = true;
+        storageStatus.lastError = null;
+
+        console.info(
+            "[Focusly Storage] Initialized."
+        );
+
+        return true;
     }
 
     function ensureInitialized() {
@@ -370,13 +470,25 @@
         }
     }
 
+    /* =====================================================
+       6. DATABASE ACCESS
+       ===================================================== */
+
+    function getDatabase() {
+        ensureInitialized();
+
+        return clone(readDatabase());
+    }
+
     function get(key) {
         ensureInitialized();
 
-        if (!Object.prototype.hasOwnProperty.call(
-            STORAGE_KEYS,
-            key
-        )) {
+        if (
+            !Object.prototype.hasOwnProperty.call(
+                STORAGE_KEYS,
+                key
+            )
+        ) {
             throw new Error(
                 "Unknown Focusly storage key: " + key
             );
@@ -390,10 +502,12 @@
     function set(key, value) {
         ensureInitialized();
 
-        if (!Object.prototype.hasOwnProperty.call(
-            STORAGE_KEYS,
-            key
-        )) {
+        if (
+            !Object.prototype.hasOwnProperty.call(
+                STORAGE_KEYS,
+                key
+            )
+        ) {
             throw new Error(
                 "Unknown Focusly storage key: " + key
             );
@@ -439,10 +553,12 @@
     function remove(key) {
         ensureInitialized();
 
-        if (!Object.prototype.hasOwnProperty.call(
-            STORAGE_KEYS,
-            key
-        )) {
+        if (
+            !Object.prototype.hasOwnProperty.call(
+                STORAGE_KEYS,
+                key
+            )
+        ) {
             throw new Error(
                 "Unknown Focusly storage key: " + key
             );
@@ -450,7 +566,9 @@
 
         const database = readDatabase();
 
-        database[key] = clone(DEFAULT_DATABASE[key]);
+        database[key] = clone(
+            DEFAULT_DATABASE[key]
+        );
 
         writeDatabase(database);
 
@@ -465,6 +583,14 @@
 
     function validateCollection(collectionName) {
         ensureInitialized();
+
+        if (
+            !COLLECTION_KEYS.includes(collectionName)
+        ) {
+            throw new Error(
+                "Invalid collection: " + collectionName
+            );
+        }
 
         if (!Array.isArray(get(collectionName))) {
             throw new Error(
@@ -527,9 +653,11 @@
 
         const collection = get(collectionName);
 
-        const index = collection.findIndex(function (item) {
-            return item.id === id;
-        });
+        const index = collection.findIndex(
+            function (item) {
+                return item.id === id;
+            }
+        );
 
         if (index === -1) {
             return null;
@@ -559,7 +687,9 @@
             }
         );
 
-        if (updatedCollection.length === collection.length) {
+        if (
+            updatedCollection.length === collection.length
+        ) {
             return false;
         }
 
@@ -586,7 +716,9 @@
 
     function saveTimerState(timerState) {
         if (!isPlainObject(timerState)) {
-            throw new Error("Invalid timer state.");
+            throw new Error(
+                "Invalid timer state."
+            );
         }
 
         const allowedStatuses = [
@@ -600,7 +732,9 @@
             timerState.status &&
             !allowedStatuses.includes(timerState.status)
         ) {
-            throw new Error("Invalid timer status.");
+            throw new Error(
+                "Invalid timer status."
+            );
         }
 
         return set("timer", {
@@ -629,7 +763,7 @@
         ) {
             return Math.max(
                 0,
-                Number(timerState?.remaining || 0)
+                safeNumber(timerState?.remaining)
             );
         }
 
@@ -640,63 +774,200 @@
         if (!Number.isFinite(endTime)) {
             return Math.max(
                 0,
-                Number(timerState.remaining || 0)
+                safeNumber(timerState.remaining)
             );
         }
 
         return Math.max(
             0,
-            Math.ceil((endTime - Date.now()) / 1000)
+            Math.ceil(
+                (endTime - Date.now()) / 1000
+            )
         );
     }
 
     /* =====================================================
-       9. STUDY SESSION MANAGEMENT
+       9. STUDY ANALYTICS
        ===================================================== */
 
-    function saveStudySession(session) {
-        if (!isPlainObject(session)) {
-            throw new Error("Invalid study session.");
-        }
-
-        const duration = Number(session.durationMinutes);
-
-        if (
-            !Number.isFinite(duration) ||
-            duration <= 0
-        ) {
-            throw new Error(
-                "Study session duration must be positive."
-            );
-        }
-
-        const savedSession = addItem(
-            "studySessions",
-            {
-                ...session,
-                durationMinutes: duration,
-                completedAt: session.completedAt || getTimestamp()
-            }
+    function normalizeAnalytics(analytics) {
+        const result = mergeDefaults(
+            DEFAULT_DATABASE.analytics,
+            isPlainObject(analytics)
+                ? analytics
+                : {}
         );
 
-        updateAnalyticsAfterSession(savedSession);
+        result.totalStudyMinutes = Math.max(
+            0,
+            safeNumber(result.totalStudyMinutes)
+        );
 
-        return savedSession;
+        result.totalSessions = Math.max(
+            0,
+            safeNumber(result.totalSessions)
+        );
+
+        result.currentStreak = Math.max(
+            0,
+            safeNumber(result.currentStreak)
+        );
+
+        result.longestStreak = Math.max(
+            0,
+            safeNumber(result.longestStreak)
+        );
+
+        if (!isPlainObject(result.dailyRecords)) {
+            result.dailyRecords = {};
+        }
+
+        return result;
+    }
+
+    function calculateStreakFromRecords(dailyRecords) {
+        const todayKey = getLocalDateKey();
+
+        const todayNumber =
+            getDateDayNumber(todayKey);
+
+        if (todayNumber === null) {
+            return {
+                currentStreak: 0,
+                longestStreak: 0,
+                lastStudyDate: null
+            };
+        }
+
+        const studiedDays = Object.keys(
+            dailyRecords
+        ).filter(function (dateKey) {
+            const record = dailyRecords[dateKey];
+
+            return (
+                getDateDayNumber(dateKey) !== null &&
+                isPlainObject(record) &&
+                safeNumber(record.studyMinutes) > 0
+            );
+        });
+
+        if (studiedDays.length === 0) {
+            return {
+                currentStreak: 0,
+                longestStreak: 0,
+                lastStudyDate: null
+            };
+        }
+
+        studiedDays.sort(function (a, b) {
+            return getDateDayNumber(a) -
+                getDateDayNumber(b);
+        });
+
+        let longestStreak = 0;
+        let runningStreak = 0;
+        let previousDay = null;
+
+        studiedDays.forEach(function (dateKey) {
+            const currentDay =
+                getDateDayNumber(dateKey);
+
+            if (
+                previousDay !== null &&
+                currentDay - previousDay === 1
+            ) {
+                runningStreak++;
+            } else {
+                runningStreak = 1;
+            }
+
+            longestStreak = Math.max(
+                longestStreak,
+                runningStreak
+            );
+
+            previousDay = currentDay;
+        });
+
+        const lastStudyDate =
+            studiedDays[studiedDays.length - 1];
+
+        const lastDay =
+            getDateDayNumber(lastStudyDate);
+
+        const daysSinceLastStudy =
+            todayNumber - lastDay;
+
+        let currentStreak = 0;
+
+        if (
+            daysSinceLastStudy === 0 ||
+            daysSinceLastStudy === 1
+        ) {
+            currentStreak = 1;
+
+            for (
+                let index = studiedDays.length - 1;
+                index > 0;
+                index--
+            ) {
+                const current =
+                    getDateDayNumber(
+                        studiedDays[index]
+                    );
+
+                const previous =
+                    getDateDayNumber(
+                        studiedDays[index - 1]
+                    );
+
+                if (current - previous === 1) {
+                    currentStreak++;
+                } else {
+                    break;
+                }
+            }
+        }
+
+        return {
+            currentStreak,
+            longestStreak,
+            lastStudyDate
+        };
     }
 
     function updateAnalyticsAfterSession(session) {
-        const analytics = get("analytics");
+        if (!isPlainObject(session)) {
+            throw new Error(
+                "Invalid session analytics data."
+            );
+        }
 
-        const minutes = Number(
-            session.durationMinutes || 0
+        const minutes = safeNumber(
+            session.durationMinutes
         );
 
-        analytics.totalStudyMinutes += minutes;
-        analytics.totalSessions += 1;
+        if (minutes <= 0) {
+            return false;
+        }
 
-        const dateKey = new Date(
-            session.completedAt || Date.now()
-        ).toLocaleDateString("en-CA");
+        const completedAt = new Date(
+            session.completedAt || getTimestamp()
+        );
+
+        if (Number.isNaN(completedAt.getTime())) {
+            throw new Error(
+                "Invalid study session date."
+            );
+        }
+
+        const dateKey = getLocalDateKey(
+            completedAt
+        );
+
+        const analytics = normalizeAnalytics(
+            get("analytics")
+        );
 
         if (!analytics.dailyRecords[dateKey]) {
             analytics.dailyRecords[dateKey] = {
@@ -705,16 +976,155 @@
             };
         }
 
-        analytics.dailyRecords[dateKey].studyMinutes += minutes;
-        analytics.dailyRecords[dateKey].sessions += 1;
+        const dailyRecord =
+            analytics.dailyRecords[dateKey];
 
-        analytics.lastStudyDate = dateKey;
+        dailyRecord.studyMinutes =
+            safeNumber(dailyRecord.studyMinutes) +
+            minutes;
+
+        dailyRecord.sessions =
+            safeNumber(dailyRecord.sessions) + 1;
+
+        analytics.totalStudyMinutes += minutes;
+
+        analytics.totalSessions += 1;
+
+        const streakData =
+            calculateStreakFromRecords(
+                analytics.dailyRecords
+            );
+
+        analytics.currentStreak =
+            streakData.currentStreak;
+
+        analytics.longestStreak = Math.max(
+            analytics.longestStreak,
+            streakData.longestStreak
+        );
+
+        analytics.lastStudyDate =
+            streakData.lastStudyDate;
 
         set("analytics", analytics);
+
+        return true;
+    }
+
+    function getAnalytics() {
+        return normalizeAnalytics(
+            get("analytics")
+        );
+    }
+
+    function getDailyStudyRecord(date = new Date()) {
+        const analytics = getAnalytics();
+
+        const dateKey = getLocalDateKey(date);
+
+        return clone(
+            analytics.dailyRecords[dateKey] || {
+                studyMinutes: 0,
+                sessions: 0
+            }
+        );
+    }
+
+    function getWeeklyStudyRecords() {
+        const analytics = getAnalytics();
+
+        const today = new Date();
+
+        const day = today.getDay();
+
+        const difference = day === 0
+            ? -6
+            : 1 - day;
+
+        const monday = new Date(today);
+
+        monday.setHours(0, 0, 0, 0);
+
+        monday.setDate(
+            monday.getDate() + difference
+        );
+
+        const records = [];
+
+        for (let index = 0; index < 7; index++) {
+            const date = new Date(monday);
+
+            date.setDate(
+                monday.getDate() + index
+            );
+
+            const dateKey = getLocalDateKey(date);
+
+            records.push({
+                date: dateKey,
+                studyMinutes: safeNumber(
+                    analytics.dailyRecords[dateKey]?.studyMinutes
+                ),
+                sessions: safeNumber(
+                    analytics.dailyRecords[dateKey]?.sessions
+                )
+            });
+        }
+
+        return records;
     }
 
     /* =====================================================
-       10. PROFILE & SETTINGS
+       10. STUDY SESSION MANAGEMENT
+       ===================================================== */
+
+    function saveStudySession(session) {
+        if (!isPlainObject(session)) {
+            throw new Error(
+                "Invalid study session."
+            );
+        }
+
+        const duration = safeNumber(
+            session.durationMinutes
+        );
+
+        if (duration <= 0) {
+            throw new Error(
+                "Study session duration must be positive."
+            );
+        }
+
+        const completedAt = session.completedAt ||
+            getTimestamp();
+
+        const savedSession = addItem(
+            "studySessions",
+            {
+                ...session,
+                durationMinutes: duration,
+                completedAt
+            }
+        );
+
+        try {
+            updateAnalyticsAfterSession(
+                savedSession
+            );
+        } catch (error) {
+            console.error(
+                "[Focusly Storage] Analytics update failed:",
+                error
+            );
+
+            throw error;
+        }
+
+        return savedSession;
+    }
+
+    /* =====================================================
+       11. PROFILE & SETTINGS
        ===================================================== */
 
     function getProfile() {
@@ -723,7 +1133,9 @@
 
     function updateProfile(profileChanges) {
         if (!isPlainObject(profileChanges)) {
-            throw new Error("Invalid profile data.");
+            throw new Error(
+                "Invalid profile data."
+            );
         }
 
         return set("profile", {
@@ -738,7 +1150,9 @@
 
     function updateSettings(settingsChanges) {
         if (!isPlainObject(settingsChanges)) {
-            throw new Error("Invalid settings.");
+            throw new Error(
+                "Invalid settings."
+            );
         }
 
         return set("settings", {
@@ -748,7 +1162,7 @@
     }
 
     /* =====================================================
-       11. BACKUP MANAGEMENT
+       12. BACKUP MANAGEMENT
        ===================================================== */
 
     function createBackup() {
@@ -764,13 +1178,16 @@
             data: database
         };
 
-        const backupString = JSON.stringify(backup);
+        const backupString = JSON.stringify(
+            backup
+        );
 
         const backupKey =
-            STORAGE_CONFIG.backupPrefix + Date.now();
+            STORAGE_CONFIG.backupPrefix +
+            Date.now();
 
         try {
-            localStorage.setItem(
+            getStorageObject().setItem(
                 backupKey,
                 backupString
             );
@@ -790,7 +1207,7 @@
             );
         }
 
-        return backup;
+        return clone(backup);
     }
 
     function exportBackup() {
@@ -802,7 +1219,11 @@
             data: getDatabase()
         };
 
-        const json = JSON.stringify(backup, null, 2);
+        const json = JSON.stringify(
+            backup,
+            null,
+            2
+        );
 
         const blob = new Blob(
             [json],
@@ -837,7 +1258,9 @@
 
     function validateBackup(backup) {
         if (!isPlainObject(backup)) {
-            throw new Error("Invalid backup file.");
+            throw new Error(
+                "Invalid backup file."
+            );
         }
 
         if (
@@ -864,6 +1287,21 @@
             );
         }
 
+        const validation =
+            validateDatabase(
+                mergeDefaults(
+                    DEFAULT_DATABASE,
+                    backup.data
+                )
+            );
+
+        if (!validation.valid) {
+            throw new Error(
+                "Backup validation failed: " +
+                validation.errors.join(" ")
+            );
+        }
+
         return true;
     }
 
@@ -877,25 +1315,27 @@
             backup.data
         );
 
-        const restoredDatabase = {
-            ...incomingDatabase,
-            metadata: {
-                ...incomingDatabase.metadata,
-                updatedAt: getTimestamp(),
-                restoredAt: getTimestamp()
-            }
-        };
+        let restoredDatabase;
 
         if (options.merge === true) {
-            const mergedDatabase = mergeDefaults(
+            restoredDatabase = mergeDefaults(
                 currentDatabase,
-                restoredDatabase
+                incomingDatabase
             );
-
-            writeDatabase(mergedDatabase);
         } else {
-            writeDatabase(restoredDatabase);
+            restoredDatabase = incomingDatabase;
         }
+
+        restoredDatabase.metadata =
+            restoredDatabase.metadata || {};
+
+        restoredDatabase.metadata.updatedAt =
+            getTimestamp();
+
+        restoredDatabase.metadata.restoredAt =
+            getTimestamp();
+
+        writeDatabase(restoredDatabase);
 
         dispatchStorageEvent(
             "backup_restored",
@@ -908,17 +1348,26 @@
     function importBackupFile(file) {
         return new Promise(function (resolve, reject) {
             if (!file) {
-                reject(new Error("No backup file selected."));
+                reject(
+                    new Error(
+                        "No backup file selected."
+                    )
+                );
+
                 return;
             }
 
             if (
                 file.type &&
-                file.type !== "application/json"
+                file.type !== "application/json" &&
+                file.type !== "text/json"
             ) {
                 reject(
-                    new Error("Please select a JSON backup file.")
+                    new Error(
+                        "Please select a JSON backup file."
+                    )
                 );
+
                 return;
             }
 
@@ -926,11 +1375,14 @@
 
             reader.onload = function () {
                 try {
-                    const backup = JSON.parse(reader.result);
+                    const backup = JSON.parse(
+                        reader.result
+                    );
 
                     validateBackup(backup);
 
                     resolve(backup);
+
                 } catch (error) {
                     reject(error);
                 }
@@ -938,7 +1390,9 @@
 
             reader.onerror = function () {
                 reject(
-                    new Error("Could not read backup file.")
+                    new Error(
+                        "Could not read backup file."
+                    )
                 );
             };
 
@@ -947,14 +1401,16 @@
     }
 
     function cleanupOldBackups() {
+        const storage = getStorageObject();
+
         const backupKeys = [];
 
         for (
             let index = 0;
-            index < localStorage.length;
+            index < storage.length;
             index++
         ) {
-            const key = localStorage.key(index);
+            const key = storage.key(index);
 
             if (
                 key &&
@@ -974,19 +1430,21 @@
         ) {
             const oldKey = backupKeys.shift();
 
-            localStorage.removeItem(oldKey);
+            storage.removeItem(oldKey);
         }
     }
 
     function getStoredBackups() {
+        const storage = getStorageObject();
+
         const backups = [];
 
         for (
             let index = 0;
-            index < localStorage.length;
+            index < storage.length;
             index++
         ) {
-            const key = localStorage.key(index);
+            const key = storage.key(index);
 
             if (
                 key &&
@@ -995,7 +1453,7 @@
                 )
             ) {
                 const backup = safeParse(
-                    localStorage.getItem(key),
+                    storage.getItem(key),
                     null
                 );
 
@@ -1010,32 +1468,37 @@
         }
 
         return backups.sort(function (a, b) {
-            return new Date(b.createdAt) -
-                new Date(a.createdAt);
+            return (
+                new Date(b.createdAt) -
+                new Date(a.createdAt)
+            );
         });
     }
 
     /* =====================================================
-       12. STORAGE MONITORING
+       13. STORAGE MONITORING
        ===================================================== */
 
     function getStorageUsage() {
         ensureStorage();
 
+        const storage = getStorageObject();
+
         let usedBytes = 0;
 
         for (
             let index = 0;
-            index < localStorage.length;
+            index < storage.length;
             index++
         ) {
-            const key = localStorage.key(index);
+            const key = storage.key(index);
 
             if (!key) {
                 continue;
             }
 
-            const value = localStorage.getItem(key) || "";
+            const value =
+                storage.getItem(key) || "";
 
             usedBytes +=
                 (key.length + value.length) * 2;
@@ -1043,15 +1506,22 @@
 
         return {
             usedBytes,
+
             usedKB: Number(
                 (usedBytes / 1024).toFixed(2)
             ),
+
             usedMB: Number(
                 (usedBytes / (1024 * 1024)).toFixed(3)
             ),
-            totalKeys: localStorage.length,
-            estimatedLimitMB: 5,
-            warning: usedBytes > 3 * 1024 * 1024
+
+            totalKeys: storage.length,
+
+            estimatedLimitMB:
+                STORAGE_CONFIG.estimatedLimitMB,
+
+            warning:
+                usedBytes > 3 * 1024 * 1024
         };
     }
 
@@ -1063,14 +1533,16 @@
     }
 
     /* =====================================================
-       13. DATA VALIDATION
+       14. DATA VALIDATION
        ===================================================== */
 
     function validateDatabase(database) {
         if (!isPlainObject(database)) {
             return {
                 valid: false,
-                errors: ["Database must be an object."]
+                errors: [
+                    "Database must be an object."
+                ]
             };
         }
 
@@ -1091,25 +1563,7 @@
             }
         );
 
-        const collectionKeys = [
-            "subjects",
-            "chapters",
-            "notes",
-            "tasks",
-            "studySessions",
-            "calendarEvents",
-            "exams",
-            "revision",
-            "flashcards",
-            "habits",
-            "journal",
-            "achievements",
-            "notifications",
-            "library",
-            "goals"
-        ];
-
-        collectionKeys.forEach(function (key) {
+        COLLECTION_KEYS.forEach(function (key) {
             if (!Array.isArray(database[key])) {
                 errors.push(
                     key + " must be an array."
@@ -1123,9 +1577,35 @@
             );
         }
 
+        if (!isPlainObject(database.profile)) {
+            errors.push(
+                "Profile must be an object."
+            );
+        }
+
+        if (!isPlainObject(database.timer)) {
+            errors.push(
+                "Timer must be an object."
+            );
+        }
+
         if (!isPlainObject(database.analytics)) {
             errors.push(
                 "Analytics must be an object."
+            );
+        } else if (
+            !isPlainObject(
+                database.analytics.dailyRecords
+            )
+        ) {
+            errors.push(
+                "Analytics dailyRecords must be an object."
+            );
+        }
+
+        if (!isPlainObject(database.metadata)) {
+            errors.push(
+                "Metadata must be an object."
             );
         }
 
@@ -1136,20 +1616,30 @@
     }
 
     /* =====================================================
-       14. DATA MIGRATION FOUNDATION
+       15. DATA MIGRATION FOUNDATION
        ===================================================== */
 
     function getLegacyData(keys = []) {
         ensureStorage();
 
+        if (!Array.isArray(keys)) {
+            throw new Error(
+                "Legacy keys must be an array."
+            );
+        }
+
         const result = {};
 
         keys.forEach(function (key) {
             try {
-                const value = localStorage.getItem(key);
+                const value =
+                    getStorageObject().getItem(key);
 
                 if (value !== null) {
-                    result[key] = safeParse(value, value);
+                    result[key] = safeParse(
+                        value,
+                        value
+                    );
                 }
             } catch (error) {
                 console.warn(
@@ -1164,6 +1654,12 @@
 
     function importLegacyData(mapping = {}) {
         ensureInitialized();
+
+        if (!isPlainObject(mapping)) {
+            throw new Error(
+                "Legacy mapping must be an object."
+            );
+        }
 
         const report = {
             imported: [],
@@ -1188,9 +1684,10 @@
                         return;
                     }
 
-                    const raw = localStorage.getItem(
-                        legacyKey
-                    );
+                    const raw =
+                        getStorageObject().getItem(
+                            legacyKey
+                        );
 
                     if (raw === null) {
                         report.skipped.push({
@@ -1201,7 +1698,10 @@
                         return;
                     }
 
-                    const parsed = safeParse(raw, raw);
+                    const parsed = safeParse(
+                        raw,
+                        raw
+                    );
 
                     const currentValue = get(targetKey);
 
@@ -1221,6 +1721,7 @@
 
                         parsed.forEach(function (item) {
                             if (
+                                !isPlainObject(item) ||
                                 !item.id ||
                                 !existingIds.has(item.id)
                             ) {
@@ -1255,7 +1756,8 @@
                     } else {
                         report.skipped.push({
                             legacyKey,
-                            reason: "Existing target data preserved."
+                            reason:
+                                "Existing target data preserved."
                         });
 
                         return;
@@ -1279,7 +1781,7 @@
     }
 
     /* =====================================================
-       15. DATABASE RESET
+       16. DATABASE RESET
        ===================================================== */
 
     function resetDatabase(options = {}) {
@@ -1297,7 +1799,8 @@
             createBackup();
         }
 
-        const freshDatabase = clone(DEFAULT_DATABASE);
+        const freshDatabase =
+            clone(DEFAULT_DATABASE);
 
         freshDatabase.metadata.createdAt =
             getTimestamp();
@@ -1307,11 +1810,16 @@
 
         writeDatabase(freshDatabase);
 
+        dispatchStorageEvent(
+            "database_reset",
+            "database"
+        );
+
         return true;
     }
 
     /* =====================================================
-       16. PUBLIC API
+       17. PUBLIC API
        ===================================================== */
 
     const FocuslyStorage = {
@@ -1350,6 +1858,10 @@
 
         saveStudySession,
 
+        getAnalytics,
+        getDailyStudyRecord,
+        getWeeklyStudyRecords,
+
         createBackup,
         exportBackup,
         validateBackup,
@@ -1369,7 +1881,7 @@
     };
 
     /* =====================================================
-       17. INITIALIZE SAFELY
+       18. INITIALIZE SAFELY
        ===================================================== */
 
     try {
@@ -1390,9 +1902,9 @@
     }
 
     /* =====================================================
-       18. EXPOSE API
+       19. EXPOSE API
        ===================================================== */
 
     window.FocuslyStorage = FocuslyStorage;
 
-})(window);
+})(window, document);
