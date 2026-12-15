@@ -1,243 +1,145 @@
 /* =========================================================
-   FOCUSLY — NAVIGATION + CUSTOM TIMER VISUAL REFINEMENTS
-   Add after premium-ui.css.
+   FOCUSLY — NAVIGATION + CUSTOM TIMER ENHANCEMENTS
+   Add-on module. Keeps existing Focusly modules intact.
 ========================================================= */
+(() => {
+    "use strict";
 
-.sidebar-navigation .nav-link[data-page="analytics"] {
-    margin-top: 5px;
-    position: relative;
-}
+    const MODES = [
+        { key: "focus", label: "Focus", selector: "#focus-duration", fallback: 25 },
+        { key: "shortBreak", label: "Short Break", selector: "#short-break-duration", fallback: 5 },
+        { key: "longBreak", label: "Long Break", selector: "#long-break-duration", fallback: 20 }
+    ];
 
-.sidebar-navigation .nav-link[data-page="analytics"]::before {
-    content: "";
-    position: absolute;
-    left: -1px;
-    top: 8px;
-    bottom: 8px;
-    width: 3px;
-    border-radius: 0 4px 4px 0;
-    background: var(--primary);
-    opacity: 0;
-    transition: opacity .2s ease;
-}
+    function moveAnalyticsAfterTimer() {
+        const sidebar = document.querySelector(
+            '.sidebar-navigation [data-page="timer"]'
+        );
+        const analytics = document.querySelector(
+            '.sidebar-navigation [data-page="analytics"]'
+        );
 
-.sidebar-navigation .nav-link[data-page="analytics"]:hover::before,
-.sidebar-navigation .nav-link[data-page="analytics"].active::before {
-    opacity: 1;
-}
-
-.mobile-bottom-nav {
-    padding: 8px 10px max(8px, env(safe-area-inset-bottom));
-    border-top: 1px solid var(--border);
-    background: color-mix(in srgb, var(--surface) 94%, transparent);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
-}
-
-.mobile-nav-item {
-    min-height: 54px;
-    border-radius: 15px;
-    transition: background .2s ease, color .2s ease, transform .2s ease;
-}
-
-.mobile-nav-item:active {
-    transform: scale(.96);
-}
-
-.mobile-nav-item.active:not(.mobile-nav-main) {
-    color: var(--primary);
-    background: var(--primary-light);
-}
-
-.mobile-nav-main .mobile-nav-main-icon {
-    box-shadow: 0 7px 18px color-mix(in srgb, var(--primary) 28%, transparent);
-}
-
-.mobile-more-menu {
-    border: 1px solid var(--border);
-    border-radius: 22px 22px 0 0;
-    background: var(--surface);
-    box-shadow: 0 -14px 45px rgba(20, 25, 60, .16);
-    padding: 18px 16px max(18px, env(safe-area-inset-bottom));
-}
-
-.mobile-more-header {
-    padding-bottom: 14px;
-    border-bottom: 1px solid var(--border);
-    margin-bottom: 14px;
-}
-
-.mobile-more-header h3 {
-    font-size: 17px;
-    font-weight: 800;
-    letter-spacing: -.3px;
-}
-
-.mobile-more-grid {
-    gap: 10px;
-}
-
-.mobile-more-grid button {
-    min-height: 86px;
-    padding: 13px 8px;
-    border: 1px solid var(--border);
-    border-radius: 17px;
-    background: var(--surface-soft);
-    color: var(--text-primary);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 9px;
-    font: inherit;
-    font-size: 11px;
-    font-weight: 700;
-    transition: transform .2s ease, border-color .2s ease,
-        background .2s ease, box-shadow .2s ease;
-}
-
-.mobile-more-grid button i {
-    width: 21px;
-    height: 21px;
-    color: var(--primary);
-}
-
-.mobile-more-grid button:hover,
-.mobile-more-grid button:focus-visible {
-    border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
-    background: var(--primary-light);
-    box-shadow: var(--shadow-sm);
-    transform: translateY(-2px);
-}
-
-.focusly-custom-duration {
-    margin-top: 17px;
-    padding: 18px;
-    border: 1px solid var(--border);
-    border-radius: 18px;
-    background: linear-gradient(145deg, var(--surface), var(--surface-soft));
-}
-
-.focusly-custom-heading {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 10px;
-    margin-bottom: 16px;
-}
-
-.focusly-custom-heading h4 {
-    margin: 4px 0 0;
-    color: var(--text-primary);
-    font-size: 15px;
-    font-weight: 800;
-}
-
-.focusly-custom-eyebrow {
-    color: var(--primary);
-    font-size: 9px;
-    font-weight: 800;
-    letter-spacing: .9px;
-}
-
-.focusly-custom-badge {
-    padding: 6px 9px;
-    border-radius: 30px;
-    color: var(--primary);
-    background: var(--primary-light);
-    font-size: 9px;
-    font-weight: 800;
-    white-space: nowrap;
-}
-
-.focusly-custom-label,
-.focusly-duration-fields label span {
-    display: block;
-    margin-bottom: 7px;
-    color: var(--text-secondary);
-    font-size: 11px;
-    font-weight: 700;
-}
-
-.focusly-custom-input {
-    width: 100%;
-    min-height: 43px;
-    padding: 10px 12px;
-    border: 1px solid var(--border);
-    border-radius: 11px;
-    outline: none;
-    color: var(--text-primary);
-    background: var(--surface);
-    font: inherit;
-    font-size: 13px;
-}
-
-.focusly-custom-input:focus {
-    border-color: var(--primary);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 13%, transparent);
-}
-
-.focusly-duration-fields {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
-    margin-top: 13px;
-}
-
-.focusly-duration-fields label {
-    min-width: 0;
-}
-
-.focusly-custom-hint {
-    margin: 10px 0 13px;
-    color: var(--text-muted);
-    font-size: 10px;
-    line-height: 1.5;
-}
-
-.focusly-apply-button {
-    width: 100%;
-    min-height: 44px;
-    padding: 11px 14px;
-    border: 0;
-    border-radius: 12px;
-    color: #fff;
-    background: var(--primary);
-    font: inherit;
-    font-size: 12px;
-    font-weight: 800;
-    cursor: pointer;
-    box-shadow: 0 7px 17px color-mix(in srgb, var(--primary) 22%, transparent);
-    transition: transform .2s ease, filter .2s ease;
-}
-
-.focusly-apply-button:hover {
-    filter: brightness(1.06);
-    transform: translateY(-1px);
-}
-
-.focusly-duration-feedback {
-    min-height: 16px;
-    margin: 9px 0 0;
-    font-size: 10px;
-    font-weight: 700;
-}
-
-.focusly-duration-feedback[data-state="success"] {
-    color: var(--success);
-}
-
-.focusly-duration-feedback[data-state="error"] {
-    color: var(--danger);
-}
-
-@media (max-width: 480px) {
-    .focusly-custom-duration {
-        padding: 15px;
+        if (sidebar && analytics && sidebar.parentElement === analytics.parentElement) {
+            sidebar.insertAdjacentElement("afterend", analytics);
+        }
     }
 
-    .mobile-more-grid button {
-        min-height: 78px;
-        border-radius: 14px;
+    function buildCustomDurationEditor() {
+        const page = document.querySelector("#page-timer");
+        const settingsCard = page?.querySelector(".timer-side-panel .dashboard-card");
+        if (!settingsCard || settingsCard.querySelector(".focusly-custom-duration")) return;
+
+        const section = document.createElement("section");
+        section.className = "focusly-custom-duration";
+        section.setAttribute("aria-labelledby", "focusly-custom-duration-title");
+        section.innerHTML = `
+            <div class="focusly-custom-heading">
+                <div>
+                    <span class="focusly-custom-eyebrow">PERSONALIZE YOUR SESSION</span>
+                    <h4 id="focusly-custom-duration-title">Custom Duration</h4>
+                </div>
+                <span class="focusly-custom-badge">Up to 5 hours</span>
+            </div>
+            <label class="focusly-custom-label" for="focusly-duration-mode">Apply to</label>
+            <select id="focusly-duration-mode" class="focusly-custom-input">
+                <option value="focus">Focus</option>
+                <option value="shortBreak">Short Break</option>
+                <option value="longBreak">Long Break</option>
+            </select>
+            <div class="focusly-duration-fields">
+                <label>
+                    <span>Hours</span>
+                    <input id="focusly-duration-hours" class="focusly-custom-input"
+                        type="number" inputmode="numeric" min="0" max="5" value="0">
+                </label>
+                <label>
+                    <span>Minutes</span>
+                    <input id="focusly-duration-minutes" class="focusly-custom-input"
+                        type="number" inputmode="numeric" min="0" max="59" value="25">
+                </label>
+            </div>
+            <p class="focusly-custom-hint">Choose a duration from 1 minute to 5 hours.</p>
+            <button type="button" id="focusly-apply-duration" class="focusly-apply-button">
+                Apply Custom Duration
+            </button>
+            <p id="focusly-duration-feedback" class="focusly-duration-feedback"
+                role="status" aria-live="polite"></p>
+        `;
+
+        settingsCard.appendChild(section);
+
+        const modeSelect = section.querySelector("#focusly-duration-mode");
+        const hoursInput = section.querySelector("#focusly-duration-hours");
+        const minutesInput = section.querySelector("#focusly-duration-minutes");
+        const feedback = section.querySelector("#focusly-duration-feedback");
+
+        function loadCurrentDuration() {
+            const mode = modeSelect.value;
+            const modeConfig = MODES.find(item => item.key === mode);
+            const nativeSelect = document.querySelector(modeConfig.selector);
+            const total = Math.max(1, Number(nativeSelect?.value || modeConfig.fallback));
+            hoursInput.value = String(Math.floor(total / 60));
+            minutesInput.value = String(total % 60);
+        }
+
+        modeSelect.addEventListener("change", loadCurrentDuration);
+        loadCurrentDuration();
+
+        section.querySelector("#focusly-apply-duration").addEventListener("click", () => {
+            const hours = Number(hoursInput.value);
+            const minutes = Number(minutesInput.value);
+
+            if (!Number.isInteger(hours) || !Number.isInteger(minutes) ||
+                hours < 0 || hours > 5 || minutes < 0 || minutes > 59) {
+                feedback.textContent = "Enter valid hours and minutes.";
+                feedback.dataset.state = "error";
+                return;
+            }
+
+            const totalMinutes = hours * 60 + minutes;
+            if (totalMinutes < 1 || totalMinutes > 300) {
+                feedback.textContent = "Duration must be between 1 minute and 5 hours.";
+                feedback.dataset.state = "error";
+                return;
+            }
+
+            const mode = modeSelect.value;
+            const modeConfig = MODES.find(item => item.key === mode);
+            const nativeSelect = document.querySelector(modeConfig.selector);
+
+            // Keep the original select in sync for compatibility with existing settings.
+            if (nativeSelect) {
+                let option = Array.from(nativeSelect.options)
+                    .find(item => Number(item.value) === totalMinutes);
+                if (!option) {
+                    option = new Option(`${totalMinutes} Minutes`, String(totalMinutes));
+                    nativeSelect.add(option);
+                }
+                nativeSelect.value = String(totalMinutes);
+            }
+
+            if (window.FocuslyTimer?.setDuration) {
+                window.FocuslyTimer.setDuration(mode, totalMinutes);
+                feedback.textContent = "Custom duration applied and saved.";
+                feedback.dataset.state = "success";
+            } else {
+                feedback.textContent = "Timer is still loading. Please try again.";
+                feedback.dataset.state = "error";
+            }
+        });
     }
-}
+
+    function init() {
+        moveAnalyticsAfterTimer();
+        buildCustomDurationEditor();
+    }
+
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", init, { once: true });
+    } else {
+        init();
+    }
+
+    // Focusly's timer module may initialize after this add-on on some deployments.
+    window.addEventListener("load", init, { once: true });
+})();
