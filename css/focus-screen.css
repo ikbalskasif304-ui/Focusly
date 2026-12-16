@@ -1,0 +1,1425 @@
+/* =========================================================
+   FOCUSLY — SIGNATURE FOCUS SCREEN
+   File: css/focus-screen.css
+   Design: Color Theory + Texture + Motion Graphics
+   ========================================================= */
+
+#page-timer {
+    --focus-indigo: #6158e8;
+    --focus-violet: #9b65ed;
+    --focus-cyan: #38c9d5;
+    --focus-teal: #20b99d;
+    --focus-amber: #f5ad54;
+    --focus-pink: #ed78a8;
+
+    --focus-gradient:
+        linear-gradient(125deg,
+            #6158e8 0%,
+            #8b63e9 38%,
+            #38bfcf 72%,
+            #20b99d 100%);
+
+    --focus-panel:
+        linear-gradient(145deg,
+            rgba(255,255,255,.96),
+            rgba(245,245,255,.92));
+
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    padding-bottom: 36px;
+}
+
+/* =========================================================
+   1. BACKGROUND ATMOSPHERE
+   ========================================================= */
+
+#page-timer::before {
+    content: "";
+    position: absolute;
+    z-index: -2;
+    inset: -100px -60px auto;
+    height: 680px;
+    pointer-events: none;
+
+    background:
+        radial-gradient(
+            ellipse at 12% 18%,
+            rgba(97,88,232,.15),
+            transparent 38%
+        ),
+        radial-gradient(
+            ellipse at 88% 15%,
+            rgba(56,201,213,.14),
+            transparent 35%
+        ),
+        radial-gradient(
+            ellipse at 55% 85%,
+            rgba(237,120,168,.09),
+            transparent 38%
+        );
+
+    animation: focusAtmosphere 14s ease-in-out infinite alternate;
+}
+
+#page-timer::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    pointer-events: none;
+    opacity: .22;
+
+    background-image:
+        radial-gradient(rgba(97,88,232,.15) .7px, transparent .7px);
+
+    background-size: 17px 17px;
+
+    mask-image:
+        linear-gradient(to bottom, black, transparent 78%);
+}
+
+@keyframes focusAtmosphere {
+    0% {
+        transform: translate3d(-12px, 0, 0) scale(1);
+    }
+
+    100% {
+        transform: translate3d(15px, 18px, 0) scale(1.06);
+    }
+}
+
+/* =========================================================
+   2. MAIN HEADING
+   ========================================================= */
+
+#page-timer > .page-heading {
+    position: relative;
+    margin-bottom: 27px;
+    animation: focusHeadingEnter .7s cubic-bezier(.2,.8,.2,1) both;
+}
+
+#page-timer > .page-heading .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+
+    padding: 7px 12px;
+    border-radius: 999px;
+
+    color: var(--focus-indigo);
+    background: rgba(97,88,232,.09);
+
+    font-size: .68rem;
+    font-weight: 850;
+    letter-spacing: .14em;
+}
+
+#page-timer > .page-heading .eyebrow::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+
+    background: var(--focus-teal);
+    box-shadow: 0 0 0 4px rgba(32,185,157,.12);
+
+    animation: focusStatusPulse 2s ease-in-out infinite;
+}
+
+#page-timer > .page-heading h1 {
+    margin-top: 12px;
+
+    font-size: clamp(2rem, 4vw, 3.1rem);
+    font-weight: 850;
+    letter-spacing: -.055em;
+    line-height: 1.1;
+
+    background: linear-gradient(
+        105deg,
+        #4f49c9,
+        #9660e7 48%,
+        #22aeb2
+    );
+
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+}
+
+#page-timer > .page-heading p {
+    max-width: 550px;
+    line-height: 1.7;
+}
+
+/* =========================================================
+   3. MAIN LAYOUT
+   ========================================================= */
+
+#page-timer .timer-layout {
+    position: relative;
+    z-index: 1;
+
+    gap: clamp(18px, 2.5vw, 30px);
+    max-width: 1240px;
+}
+
+/* =========================================================
+   4. MAIN TIMER PANEL
+   ========================================================= */
+
+#page-timer .timer-panel {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+
+    border: 1px solid rgba(126,112,230,.18);
+    border-radius: 30px;
+
+    background:
+        radial-gradient(
+            circle at 8% 5%,
+            rgba(97,88,232,.10),
+            transparent 34%
+        ),
+        radial-gradient(
+            circle at 95% 90%,
+            rgba(56,201,213,.11),
+            transparent 35%
+        ),
+        var(--focus-panel);
+
+    box-shadow:
+        0 25px 70px rgba(72,68,150,.10),
+        0 5px 18px rgba(72,68,150,.05),
+        inset 0 1px 0 rgba(255,255,255,.8);
+
+    animation: focusPanelEnter .75s cubic-bezier(.2,.8,.2,1) both;
+}
+
+#page-timer .timer-panel::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+
+    width: 320px;
+    height: 320px;
+
+    top: -190px;
+    right: -110px;
+
+    border-radius: 50%;
+
+    background: linear-gradient(
+        135deg,
+        rgba(155,101,237,.15),
+        rgba(56,201,213,.04)
+    );
+
+    filter: blur(5px);
+    animation: focusOrbFloat 11s ease-in-out infinite alternate;
+}
+
+#page-timer .timer-panel::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    pointer-events: none;
+
+    background:
+        repeating-linear-gradient(
+            135deg,
+            transparent 0,
+            transparent 28px,
+            rgba(97,88,232,.018) 29px,
+            transparent 30px
+        );
+
+    opacity: .7;
+}
+
+/* =========================================================
+   5. SESSION CONTEXT CARD
+   ========================================================= */
+
+#page-timer .timer-session-context {
+    position: relative;
+    overflow: hidden;
+
+    width: 100%;
+    max-width: 760px;
+
+    padding: 21px;
+    margin: 0 auto 22px;
+
+    border: 1px solid rgba(112,102,225,.19);
+    border-radius: 22px;
+
+    background:
+        linear-gradient(
+            120deg,
+            rgba(97,88,232,.09),
+            rgba(155,101,237,.07) 48%,
+            rgba(56,201,213,.09)
+        );
+
+    box-shadow:
+        inset 0 1px 0 rgba(255,255,255,.6),
+        0 10px 28px rgba(97,88,232,.05);
+}
+
+#page-timer .timer-session-context::after {
+    content: "";
+    position: absolute;
+
+    top: -90px;
+    right: -80px;
+
+    width: 180px;
+    height: 180px;
+
+    border-radius: 50%;
+    background: rgba(155,101,237,.09);
+    filter: blur(22px);
+
+    pointer-events: none;
+}
+
+#page-timer .timer-session-heading {
+    position: relative;
+    z-index: 1;
+
+    display: flex;
+    align-items: center;
+    gap: 13px;
+
+    margin-bottom: 18px;
+}
+
+#page-timer .timer-context-icon {
+    width: 48px;
+    height: 48px;
+    flex: 0 0 48px;
+
+    display: grid;
+    place-items: center;
+
+    border-radius: 16px;
+
+    color: white;
+
+    background: linear-gradient(
+        140deg,
+        #6158e8,
+        #a16be9 55%,
+        #40bdca
+    );
+
+    box-shadow:
+        0 8px 20px rgba(97,88,232,.25),
+        inset 0 1px 0 rgba(255,255,255,.3);
+
+    animation: focusIconFloat 4s ease-in-out infinite;
+}
+
+#page-timer .timer-context-icon svg {
+    width: 22px;
+    height: 22px;
+}
+
+#page-timer .timer-context-eyebrow {
+    color: var(--focus-indigo);
+    font-size: .67rem;
+    font-weight: 850;
+    letter-spacing: .13em;
+}
+
+#page-timer .timer-session-heading strong {
+    display: block;
+    margin-top: 4px;
+
+    color: var(--text-primary);
+    font-size: 1.05rem;
+    font-weight: 800;
+}
+
+/* Input grid */
+
+#page-timer .timer-context-fields {
+    position: relative;
+    z-index: 1;
+
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 15px;
+}
+
+#page-timer .timer-context-field {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+}
+
+#page-timer .timer-context-field label {
+    color: var(--text-primary);
+    font-size: .82rem;
+    font-weight: 750;
+}
+
+#page-timer .timer-context-field label span {
+    color: var(--text-muted);
+    font-weight: 500;
+}
+
+#page-timer .timer-context-field select,
+#page-timer .timer-context-field input {
+    width: 100%;
+    min-width: 0;
+    min-height: 47px;
+
+    padding: 11px 14px;
+
+    border: 1px solid rgba(112,102,225,.20);
+    border-radius: 13px;
+
+    color: var(--text-primary);
+    background: var(--surface);
+
+    font: inherit;
+    outline: none;
+
+    transition:
+        border-color .25s ease,
+        box-shadow .25s ease,
+        transform .25s ease;
+}
+
+#page-timer .timer-context-field select:focus,
+#page-timer .timer-context-field input:focus {
+    border-color: var(--focus-indigo);
+
+    box-shadow:
+        0 0 0 4px rgba(97,88,232,.12),
+        0 5px 15px rgba(97,88,232,.07);
+
+    transform: translateY(-1px);
+}
+
+#page-timer .timer-context-field small {
+    color: var(--text-muted);
+    font-size: .72rem;
+    line-height: 1.5;
+}
+
+/* =========================================================
+   6. TIMER MODE SELECTOR
+   ========================================================= */
+
+#page-timer .timer-mode-tabs {
+    position: relative;
+
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+
+    width: 100%;
+    max-width: 470px;
+
+    gap: 8px;
+    padding: 7px;
+
+    border: 1px solid rgba(112,102,225,.13);
+    border-radius: 17px;
+
+    background: rgba(97,88,232,.055);
+}
+
+#page-timer .timer-mode-tabs button {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+
+    flex: 1 1 110px;
+
+    min-height: 44px;
+    padding: 10px 15px;
+
+    border: 1px solid transparent;
+    border-radius: 12px;
+
+    color: var(--text-secondary);
+    background: transparent;
+
+    font-size: .82rem;
+    font-weight: 750;
+
+    transition:
+        color .25s ease,
+        background .25s ease,
+        transform .25s ease,
+        box-shadow .25s ease;
+}
+
+#page-timer .timer-mode-tabs button:hover {
+    color: var(--focus-indigo);
+    transform: translateY(-2px);
+}
+
+#page-timer .timer-mode-tabs button.active {
+    color: white;
+
+    border-color: transparent;
+
+    background: linear-gradient(
+        115deg,
+        #6158e8,
+        #8c65e8
+    );
+
+    box-shadow:
+        0 6px 17px rgba(97,88,232,.24),
+        inset 0 1px 0 rgba(255,255,255,.25);
+}
+
+/* =========================================================
+   7. TIMER DISPLAY STAGE
+   ========================================================= */
+
+#page-timer .timer-display-wrap {
+    position: relative;
+
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+
+    width: 100%;
+    gap: 17px;
+
+    padding: 16px 0 10px;
+}
+
+#page-timer .timer-display-wrap::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+
+    width: min(420px, 85%);
+    aspect-ratio: 1;
+
+    border-radius: 50%;
+
+    background:
+        radial-gradient(
+            circle,
+            rgba(97,88,232,.075),
+            rgba(56,201,213,.035) 45%,
+            transparent 70%
+        );
+
+    animation: focusStageBreath 5s ease-in-out infinite;
+}
+
+/* =========================================================
+   8. PREMIUM TIMER RING
+   ========================================================= */
+
+#page-timer .timer-progress-ring {
+    position: relative;
+    isolation: isolate;
+
+    display: grid;
+    place-items: center;
+
+    width: clamp(245px, 29vw, 355px);
+    aspect-ratio: 1;
+
+    border-radius: 50%;
+
+    border: 7px solid rgba(97,88,232,.12);
+
+    background:
+        radial-gradient(
+            circle,
+            var(--surface) 0 61%,
+            transparent 62%
+        );
+
+    box-shadow:
+        0 0 0 10px rgba(97,88,232,.045),
+        0 0 0 22px rgba(56,201,213,.025),
+        0 18px 55px rgba(97,88,232,.12),
+        inset 0 0 35px rgba(97,88,232,.045);
+
+    animation: focusRingFloat 6s ease-in-out infinite;
+}
+
+#page-timer .timer-progress-ring::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+
+    inset: -17px;
+
+    border-radius: 50%;
+    border: 1px dashed rgba(97,88,232,.22);
+
+    animation: focusOrbit 35s linear infinite;
+}
+
+#page-timer .timer-progress-ring::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+
+    inset: -29px;
+
+    border-radius: 50%;
+
+    border: 1px solid rgba(56,201,213,.13);
+
+    animation: focusOrbitReverse 48s linear infinite;
+}
+
+#page-timer #timer-display {
+    position: relative;
+    z-index: 2;
+
+    color: var(--text-primary);
+
+    font-family: "Plus Jakarta Sans", sans-serif;
+    font-size: clamp(2.6rem, 6.5vw, 4.7rem);
+
+    font-weight: 850;
+    letter-spacing: -.075em;
+    line-height: 1;
+
+    font-variant-numeric: tabular-nums;
+
+    text-shadow:
+        0 5px 24px rgba(97,88,232,.10);
+}
+
+#page-timer .timer-status {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+
+    min-height: 30px;
+    padding: 7px 15px;
+
+    border: 1px solid rgba(97,88,232,.12);
+    border-radius: 999px;
+
+    color: var(--focus-indigo);
+    background: rgba(97,88,232,.065);
+
+    font-size: .76rem;
+    font-weight: 800;
+    letter-spacing: .08em;
+    text-align: center;
+}
+
+#page-timer .timer-status::before {
+    content: "";
+
+    width: 7px;
+    height: 7px;
+
+    border-radius: 50%;
+    background: var(--focus-teal);
+
+    box-shadow: 0 0 0 4px rgba(32,185,157,.12);
+}
+
+/* =========================================================
+   9. TIMER CONTROLS
+   ========================================================= */
+
+#page-timer .timer-controls {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+
+    width: 100%;
+    gap: 11px;
+}
+
+#page-timer .timer-controls button {
+    position: relative;
+    overflow: hidden;
+
+    min-height: 49px;
+    border-radius: 14px;
+
+    font-weight: 800;
+
+    transition:
+        transform .22s ease,
+        box-shadow .22s ease,
+        filter .22s ease;
+}
+
+#page-timer .timer-controls button:active {
+    transform: scale(.96);
+}
+
+#page-timer .timer-controls .timer-start {
+    flex: 1 1 165px;
+    max-width: 240px;
+
+    color: white;
+
+    border: 0;
+
+    background: linear-gradient(
+        115deg,
+        #6158e8,
+        #8d63e9 52%,
+        #a16ae5
+    );
+
+    box-shadow:
+        0 9px 23px rgba(97,88,232,.27),
+        inset 0 1px 0 rgba(255,255,255,.25);
+}
+
+#page-timer .timer-controls .timer-start:hover {
+    transform: translateY(-3px);
+
+    box-shadow:
+        0 14px 29px rgba(97,88,232,.32),
+        inset 0 1px 0 rgba(255,255,255,.3);
+}
+
+#page-timer .timer-controls #timer-reset {
+    flex: 1 1 110px;
+    max-width: 180px;
+
+    color: var(--focus-indigo);
+
+    border: 1px solid rgba(97,88,232,.18);
+    background: rgba(97,88,232,.07);
+}
+
+#page-timer .timer-controls #timer-reset:hover {
+    background: rgba(97,88,232,.13);
+    transform: translateY(-2px);
+}
+
+#page-timer .timer-controls #timer-skip {
+    width: 49px;
+    min-width: 49px;
+
+    color: var(--focus-teal);
+
+    border: 1px solid rgba(32,185,157,.2);
+    background: rgba(32,185,157,.09);
+}
+
+#page-timer .timer-controls #timer-skip:hover {
+    transform: translateY(-2px) rotate(4deg);
+    background: rgba(32,185,157,.16);
+}
+
+/* =========================================================
+   10. SESSION FOOTER
+   ========================================================= */
+
+#page-timer .timer-session-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+
+    width: 100%;
+    gap: 10px;
+
+    padding-top: 15px;
+
+    border-top: 1px solid rgba(112,102,225,.12);
+
+    color: var(--text-muted);
+    font-size: .76rem;
+}
+
+#page-timer .timer-session-meta span {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+
+#page-timer .timer-session-meta svg {
+    color: var(--focus-teal);
+}
+
+/* =========================================================
+   11. SETTINGS PANEL
+   ========================================================= */
+
+#page-timer .timer-settings-panel {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+
+    border: 1px solid rgba(112,102,225,.15);
+    border-radius: 26px;
+
+    background:
+        linear-gradient(
+            150deg,
+            rgba(255,255,255,.96),
+            rgba(247,246,255,.94)
+        );
+
+    box-shadow:
+        0 20px 55px rgba(72,68,150,.08),
+        inset 0 1px 0 rgba(255,255,255,.8);
+
+    animation: focusPanelEnter .9s .12s cubic-bezier(.2,.8,.2,1) both;
+}
+
+#page-timer .timer-settings-panel::before {
+    content: "";
+
+    position: absolute;
+    z-index: -1;
+
+    width: 210px;
+    height: 210px;
+
+    right: -125px;
+    bottom: -125px;
+
+    border-radius: 50%;
+
+    background: rgba(56,201,213,.10);
+    filter: blur(12px);
+}
+
+#page-timer .timer-settings-panel .panel-heading {
+    padding-bottom: 16px;
+    border-bottom: 1px solid rgba(112,102,225,.13);
+}
+
+#page-timer .timer-settings-panel .panel-heading h3 {
+    color: var(--text-primary);
+    font-size: 1.12rem;
+    font-weight: 850;
+}
+
+#page-timer .timer-settings-panel .panel-heading p {
+    margin-top: 5px;
+    color: var(--text-muted);
+    font-size: .8rem;
+}
+
+#page-timer .timer-settings-panel .panel-heading > i {
+    display: grid;
+    place-items: center;
+
+    width: 42px;
+    height: 42px;
+
+    border-radius: 14px;
+
+    color: white;
+    background: linear-gradient(135deg,#6158e8,#38bfcf);
+
+    box-shadow: 0 7px 17px rgba(97,88,232,.2);
+}
+
+/* Setting rows */
+
+#page-timer .timer-setting-row {
+    position: relative;
+
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+
+    gap: 12px;
+
+    padding: 13px 0;
+
+    border-bottom: 1px solid rgba(112,102,225,.10);
+}
+
+#page-timer .timer-setting-row label {
+    color: var(--text-primary);
+    font-size: .83rem;
+    font-weight: 750;
+}
+
+#page-timer .timer-setting-row .setting-control {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+
+    padding: 5px 10px;
+
+    border: 1px solid rgba(97,88,232,.16);
+    border-radius: 12px;
+
+    background: rgba(97,88,232,.055);
+}
+
+#page-timer .timer-setting-row .setting-control input {
+    width: 62px;
+    min-height: 32px;
+
+    border: 0;
+    outline: 0;
+
+    color: var(--focus-indigo);
+    background: transparent;
+
+    font: inherit;
+    font-weight: 850;
+    text-align: center;
+}
+
+#page-timer .timer-setting-row .setting-control span {
+    color: var(--text-muted);
+    font-size: .75rem;
+    font-weight: 700;
+}
+
+/* =========================================================
+   12. CUSTOM TIMER BOX
+   ========================================================= */
+
+#page-timer .custom-timer-box {
+    position: relative;
+    overflow: hidden;
+
+    padding: 17px;
+
+    border: 1px solid rgba(155,101,237,.18);
+    border-radius: 19px;
+
+    background:
+        linear-gradient(
+            125deg,
+            rgba(97,88,232,.09),
+            rgba(155,101,237,.07),
+            rgba(56,201,213,.08)
+        );
+}
+
+#page-timer .custom-timer-box > div:first-child strong {
+    color: var(--focus-indigo);
+    font-size: .92rem;
+    font-weight: 850;
+}
+
+#page-timer .custom-timer-box > div:first-child p {
+    margin-top: 4px;
+    color: var(--text-muted);
+    font-size: .75rem;
+}
+
+#page-timer .custom-timer-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+
+    gap: 8px;
+    margin-top: 13px;
+}
+
+#page-timer .custom-timer-controls select,
+#page-timer .custom-timer-controls input {
+    min-height: 41px;
+    min-width: 0;
+
+    padding: 8px 10px;
+
+    border: 1px solid rgba(97,88,232,.18);
+    border-radius: 10px;
+
+    color: var(--text-primary);
+    background: var(--surface);
+
+    font: inherit;
+    font-size: .8rem;
+}
+
+#page-timer .custom-timer-controls select {
+    flex: 1 1 100%;
+}
+
+#page-timer .custom-timer-controls input {
+    width: 80px;
+}
+
+#page-timer .custom-timer-controls span {
+    color: var(--text-muted);
+    font-size: .75rem;
+}
+
+#page-timer .custom-timer-controls button {
+    min-height: 41px;
+    padding: 8px 16px;
+
+    border: 0;
+    border-radius: 10px;
+
+    color: white;
+    background: linear-gradient(115deg,#6158e8,#9565e9);
+
+    font-size: .8rem;
+    font-weight: 800;
+
+    box-shadow: 0 5px 14px rgba(97,88,232,.18);
+
+    transition: transform .2s ease, box-shadow .2s ease;
+}
+
+#page-timer .custom-timer-controls button:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 18px rgba(97,88,232,.24);
+}
+
+#page-timer #focusly-duration-feedback {
+    display: block;
+    margin-top: 9px;
+
+    color: var(--focus-teal);
+    font-size: .75rem;
+}
+
+/* =========================================================
+   13. MOTION GRAPHICS
+   ========================================================= */
+
+@keyframes focusHeadingEnter {
+    from {
+        opacity: 0;
+        transform: translateY(18px);
+        filter: blur(5px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+        filter: blur(0);
+    }
+}
+
+@keyframes focusPanelEnter {
+    from {
+        opacity: 0;
+        transform: translateY(24px) scale(.985);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes focusIconFloat {
+    0%, 100% {
+        transform: translateY(0) rotate(0);
+    }
+
+    50% {
+        transform: translateY(-4px) rotate(3deg);
+    }
+}
+
+@keyframes focusOrbFloat {
+    from {
+        transform: translate3d(0,0,0);
+    }
+
+    to {
+        transform: translate3d(-28px,25px,0);
+    }
+}
+
+@keyframes focusRingFloat {
+    0%, 100% {
+        transform: translateY(0);
+    }
+
+    50% {
+        transform: translateY(-6px);
+    }
+}
+
+@keyframes focusOrbit {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes focusOrbitReverse {
+    to {
+        transform: rotate(-360deg);
+    }
+}
+
+@keyframes focusStageBreath {
+    0%, 100% {
+        transform: scale(.94);
+        opacity: .65;
+    }
+
+    50% {
+        transform: scale(1.06);
+        opacity: 1;
+    }
+}
+
+@keyframes focusStatusPulse {
+    0%, 100% {
+        box-shadow: 0 0 0 4px rgba(32,185,157,.12);
+    }
+
+    50% {
+        box-shadow: 0 0 0 7px rgba(32,185,157,.045);
+    }
+}
+
+/* =========================================================
+   14. TIMER RUNNING STATE
+   ========================================================= */
+
+#page-timer .timer-panel.timer-running .timer-progress-ring {
+    animation:
+        focusRingFloat 6s ease-in-out infinite,
+        focusRunningGlow 3s ease-in-out infinite;
+}
+
+#page-timer .timer-panel.timer-running .timer-status::before {
+    animation: focusStatusPulse 1.2s ease-in-out infinite;
+}
+
+@keyframes focusRunningGlow {
+    0%, 100% {
+        box-shadow:
+            0 0 0 10px rgba(97,88,232,.045),
+            0 0 25px rgba(97,88,232,.12),
+            0 18px 55px rgba(97,88,232,.12);
+    }
+
+    50% {
+        box-shadow:
+            0 0 0 13px rgba(97,88,232,.055),
+            0 0 45px rgba(56,201,213,.19),
+            0 18px 65px rgba(97,88,232,.16);
+    }
+}
+
+/* =========================================================
+   15. DARK THEME
+   ========================================================= */
+
+[data-theme="dark"] #page-timer,
+.dark-theme #page-timer {
+    --focus-panel:
+        linear-gradient(145deg,#20243a,#1a2032);
+
+    --focus-gradient:
+        linear-gradient(125deg,#8178ff,#ae79f5,#45cbd4);
+
+    color: var(--text-primary);
+}
+
+[data-theme="dark"] #page-timer::before,
+.dark-theme #page-timer::before {
+    opacity: .65;
+}
+
+[data-theme="dark"] #page-timer::after,
+.dark-theme #page-timer::after {
+    opacity: .12;
+}
+
+[data-theme="dark"] #page-timer > .page-heading h1,
+.dark-theme #page-timer > .page-heading h1 {
+    background-image: linear-gradient(
+        105deg,
+        #a59dff,
+        #c39aff 48%,
+        #65d9df
+    );
+    background-clip: text;
+    -webkit-background-clip: text;
+}
+
+[data-theme="dark"] #page-timer .timer-panel,
+.dark-theme #page-timer .timer-panel {
+    border-color: rgba(164,151,255,.18);
+
+    background:
+        radial-gradient(
+            circle at 8% 5%,
+            rgba(129,120,255,.14),
+            transparent 36%
+        ),
+        radial-gradient(
+            circle at 95% 90%,
+            rgba(56,201,213,.10),
+            transparent 36%
+        ),
+        var(--focus-panel);
+
+    box-shadow:
+        0 25px 70px rgba(0,0,0,.22),
+        inset 0 1px 0 rgba(255,255,255,.045);
+}
+
+[data-theme="dark"] #page-timer .timer-session-context,
+.dark-theme #page-timer .timer-session-context {
+    border-color: rgba(164,151,255,.2);
+
+    background:
+        linear-gradient(
+            120deg,
+            rgba(129,120,255,.14),
+            rgba(155,101,237,.11) 48%,
+            rgba(56,201,213,.10)
+        );
+}
+
+[data-theme="dark"] #page-timer .timer-context-field select,
+[data-theme="dark"] #page-timer .timer-context-field input,
+.dark-theme #page-timer .timer-context-field select,
+.dark-theme #page-timer .timer-context-field input {
+    border-color: rgba(164,151,255,.22);
+    background: #252b40;
+}
+
+[data-theme="dark"] #page-timer .timer-mode-tabs,
+.dark-theme #page-timer .timer-mode-tabs {
+    border-color: rgba(164,151,255,.14);
+    background: rgba(129,120,255,.09);
+}
+
+[data-theme="dark"] #page-timer .timer-progress-ring,
+.dark-theme #page-timer .timer-progress-ring {
+    border-color: rgba(164,151,255,.20);
+
+    background:
+        radial-gradient(
+            circle,
+            #20243a 0 61%,
+            transparent 62%
+        );
+
+    box-shadow:
+        0 0 0 10px rgba(129,120,255,.06),
+        0 0 0 22px rgba(56,201,213,.035),
+        0 18px 55px rgba(0,0,0,.28),
+        inset 0 0 35px rgba(129,120,255,.07);
+}
+
+[data-theme="dark"] #page-timer .timer-progress-ring::before,
+.dark-theme #page-timer .timer-progress-ring::before {
+    border-color: rgba(164,151,255,.25);
+}
+
+[data-theme="dark"] #page-timer .timer-progress-ring::after,
+.dark-theme #page-timer .timer-progress-ring::after {
+    border-color: rgba(56,201,213,.20);
+}
+
+[data-theme="dark"] #page-timer .timer-settings-panel,
+.dark-theme #page-timer .timer-settings-panel {
+    border-color: rgba(164,151,255,.17);
+
+    background:
+        linear-gradient(
+            150deg,
+            rgba(35,40,61,.98),
+            rgba(27,33,51,.98)
+        );
+
+    box-shadow:
+        0 20px 55px rgba(0,0,0,.22),
+        inset 0 1px 0 rgba(255,255,255,.04);
+}
+
+[data-theme="dark"] #page-timer .timer-setting-row,
+.dark-theme #page-timer .timer-setting-row {
+    border-color: rgba(164,151,255,.12);
+}
+
+[data-theme="dark"] #page-timer .timer-setting-row .setting-control,
+.dark-theme #page-timer .timer-setting-row .setting-control {
+    border-color: rgba(164,151,255,.2);
+    background: rgba(129,120,255,.09);
+}
+
+[data-theme="dark"] #page-timer .timer-setting-row .setting-control input,
+.dark-theme #page-timer .timer-setting-row .setting-control input {
+    color: #b9b2ff;
+}
+
+[data-theme="dark"] #page-timer .custom-timer-box,
+.dark-theme #page-timer .custom-timer-box {
+    border-color: rgba(164,151,255,.2);
+
+    background:
+        linear-gradient(
+            125deg,
+            rgba(129,120,255,.13),
+            rgba(155,101,237,.10),
+            rgba(56,201,213,.08)
+        );
+}
+
+[data-theme="dark"] #page-timer .custom-timer-controls select,
+[data-theme="dark"] #page-timer .custom-timer-controls input,
+.dark-theme #page-timer .custom-timer-controls select,
+.dark-theme #page-timer .custom-timer-controls input {
+    border-color: rgba(164,151,255,.2);
+    background: #252b40;
+    color: var(--text-primary);
+}
+
+/* =========================================================
+   16. RESPONSIVE
+   ========================================================= */
+
+@media (max-width: 900px) {
+    #page-timer .timer-layout {
+        grid-template-columns: minmax(0,1fr);
+        max-width: 720px;
+    }
+
+    #page-timer .timer-panel,
+    #page-timer .timer-settings-panel {
+        border-radius: 24px;
+    }
+}
+
+@media (max-width: 600px) {
+    #page-timer {
+        padding-bottom: 22px;
+    }
+
+    #page-timer > .page-heading {
+        margin-bottom: 18px;
+    }
+
+    #page-timer > .page-heading h1 {
+        font-size: 2.15rem;
+    }
+
+    #page-timer .timer-panel,
+    #page-timer .timer-settings-panel {
+        padding: 17px;
+        border-radius: 21px;
+    }
+
+    #page-timer .timer-session-context {
+        padding: 15px;
+        margin-bottom: 15px;
+        border-radius: 17px;
+    }
+
+    #page-timer .timer-context-fields {
+        grid-template-columns: minmax(0,1fr);
+        gap: 12px;
+    }
+
+    #page-timer .timer-mode-tabs {
+        display: grid;
+        grid-template-columns: repeat(3,minmax(0,1fr));
+        gap: 5px;
+        padding: 5px;
+    }
+
+    #page-timer .timer-mode-tabs button {
+        min-width: 0;
+        min-height: 42px;
+        padding: 7px 4px;
+        font-size: .7rem;
+        white-space: normal;
+    }
+
+    #page-timer .timer-progress-ring {
+        width: min(73vw,290px);
+    }
+
+    #page-timer #timer-display {
+        font-size: clamp(2.5rem,12vw,3.7rem);
+    }
+
+    #page-timer .timer-session-meta {
+        justify-content: center;
+        text-align: center;
+    }
+
+    #page-timer .timer-controls {
+        display: grid;
+        grid-template-columns: minmax(0,1fr) minmax(0,1fr) 46px;
+        gap: 7px;
+    }
+
+    #page-timer .timer-controls .timer-start,
+    #page-timer .timer-controls #timer-reset {
+        width: 100%;
+        max-width: none;
+        min-width: 0;
+        padding-inline: 8px;
+    }
+
+    #page-timer .timer-controls #timer-skip {
+        width: 46px;
+        min-width: 46px;
+        min-height: 46px;
+    }
+
+    #page-timer .custom-timer-controls {
+        display: grid;
+        grid-template-columns: minmax(0,1fr) 70px auto;
+    }
+
+    #page-timer .custom-timer-controls select {
+        grid-column: 1 / -1;
+        width: 100%;
+    }
+
+    #page-timer .custom-timer-controls input {
+        width: 100%;
+    }
+}
+
+@media (max-width: 360px) {
+    #page-timer .timer-panel,
+    #page-timer .timer-settings-panel {
+        padding: 13px;
+    }
+
+    #page-timer .timer-progress-ring {
+        width: min(70vw,250px);
+    }
+
+    #page-timer #timer-display {
+        font-size: 2.35rem;
+    }
+}
+
+/* =========================================================
+   17. ACCESSIBILITY
+   ========================================================= */
+
+@media (prefers-reduced-motion: reduce) {
+    #page-timer *,
+    #page-timer *::before,
+    #page-timer *::after {
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .01ms !important;
+        scroll-behavior: auto !important;
+    }
+}
