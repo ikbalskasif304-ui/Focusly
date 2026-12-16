@@ -22,7 +22,7 @@
 
     const DEFAULT_SETTINGS = {
         theme: "light",
-        dailyStudyGoal: 180,
+        dailyStudyGoal: 240,
         focusDuration: 25,
         shortBreakDuration: 5,
         longBreakDuration: 15,
