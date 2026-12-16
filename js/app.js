@@ -1,12 +1,11 @@
 /* =========================================================
    FOCUSLY — MAIN APPLICATION CONTROLLER
    File: js/app.js
-   Version: 3.0.0
+   Version: 4.0.0
    ========================================================= */
 
 (function (window, document) {
     "use strict";
-
 
     /* =====================================================
        1. APP CONFIGURATION
@@ -14,11 +13,12 @@
 
     const APP_CONFIG = {
         name: "Focusly",
-        version: "3.0.0",
+        version: "4.0.0",
         defaultPage: "dashboard",
-        defaultTheme: "light"
+        defaultTheme: "light",
+        mobileBreakpoint: 900,
+        toastDuration: 3000
     };
-
 
     const SELECTORS = {
         sidebar: ".sidebar",
@@ -66,7 +66,6 @@
             ".toast-container"
     };
 
-
     const state = {
         initialized: false,
 
@@ -77,16 +76,19 @@
 
         sidebarOpen: false,
         mobileMenuOpen: false,
-        modalOpen: false
+        modalOpen: false,
+        confirmationOpen: false
     };
-
 
     let historyNavigationQueued = false;
 
     let lastFocusedElement = null;
+    let modalPreviousFocus = null;
 
     let bodyScrollLocked = false;
     let previousBodyOverflow = "";
+
+    let confirmationDialog = null;
 
 
     /* =====================================================
@@ -97,13 +99,11 @@
         return parent.querySelector(selector);
     }
 
-
     function $$(selector, parent = document) {
         return Array.from(
             parent.querySelectorAll(selector)
         );
     }
-
 
     function createElement(tag, className, text) {
         const element = document.createElement(tag);
@@ -119,6 +119,9 @@
         return element;
     }
 
+    function isElement(value) {
+        return value instanceof Element;
+    }
 
     function safeFocus(element) {
         if (
@@ -136,31 +139,35 @@
         }
     }
 
-
-    function isElement(value) {
-        return value instanceof Element;
-    }
-
-
     function emitEvent(name, detail = {}) {
         document.dispatchEvent(
             new CustomEvent("focusly:" + name, {
-                detail: detail
+                detail
             })
         );
     }
 
-
     function isMobileLayout() {
-        return (
+        return Boolean(
             window.matchMedia &&
             (
-                window.matchMedia("(max-width: 900px)").matches ||
+                window.matchMedia(
+                    "(max-width: 900px)"
+                ).matches ||
                 window.matchMedia(
                     "(hover: none) and (pointer: coarse)"
                 ).matches
             )
         );
+    }
+
+    function normalizePageName(pageName) {
+        return String(pageName || "")
+            .trim()
+            .replace(/^#/, "")
+            .replace(/^page-/, "")
+            .replace(/-page$/, "")
+            .toLowerCase();
     }
 
 
@@ -175,15 +182,18 @@
                 state.sidebarOpen &&
                 isMobileLayout()
             ) ||
-            state.modalOpen
+            state.modalOpen ||
+            state.confirmationOpen
         );
     }
-
 
     function updateBodyScrollLock() {
         const shouldLock = shouldLockBodyScroll();
 
-        if (shouldLock && !bodyScrollLocked) {
+        if (
+            shouldLock &&
+            !bodyScrollLocked
+        ) {
             previousBodyOverflow =
                 document.body.style.overflow;
 
@@ -194,7 +204,10 @@
             return;
         }
 
-        if (!shouldLock && bodyScrollLocked) {
+        if (
+            !shouldLock &&
+            bodyScrollLocked
+        ) {
             document.body.style.overflow =
                 previousBodyOverflow;
 
@@ -210,7 +223,6 @@
     function getStorage() {
         return window.FocuslyStorage || null;
     }
-
 
     function getSavedSettings() {
         const storage = getStorage();
@@ -230,7 +242,6 @@
             return {};
         }
     }
-
 
     function saveSetting(key, value) {
         const storage = getStorage();
@@ -254,7 +265,6 @@
             return false;
         }
     }
-
 
     function initializeStorage() {
         const storage = getStorage();
@@ -333,16 +343,6 @@
        6. PAGE NAVIGATION
        ===================================================== */
 
-    function normalizePageName(pageName) {
-        return String(pageName || "")
-            .trim()
-            .replace(/^#/, "")
-            .replace(/^page-/, "")
-            .replace(/-page$/, "")
-            .toLowerCase();
-    }
-
-
     function getPageElement(pageName) {
         const page = normalizePageName(pageName);
 
@@ -360,7 +360,6 @@
             $('.app-page[data-page="' + page + '"]')
         );
     }
-
 
     function getAllPageElements() {
         const primaryPages = $$(".page-section");
@@ -387,7 +386,6 @@
 
         return Array.from(elements);
     }
-
 
     function navigateTo(pageName, options = {}) {
         const targetPage = normalizePageName(pageName);
@@ -425,20 +423,9 @@
         getAllPageElements().forEach(function (page) {
             const active = page === targetElement;
 
-            page.classList.toggle(
-                "active",
-                active
-            );
-
-            page.classList.toggle(
-                "is-active",
-                active
-            );
-
-            page.classList.toggle(
-                "page-active",
-                active
-            );
+            page.classList.toggle("active", active);
+            page.classList.toggle("is-active", active);
+            page.classList.toggle("page-active", active);
 
             page.hidden = !active;
 
@@ -497,28 +484,20 @@
         if (pageChanged) {
             emitEvent("page-changed", {
                 page: targetPage,
-                previousPage: previousPage
+                previousPage
             });
         }
 
         return true;
     }
 
-
     function updateNavigationState(pageName) {
         $$(SELECTORS.navigation).forEach(function (item) {
             const active =
                 normalizePageName(item.dataset.page) === pageName;
 
-            item.classList.toggle(
-                "active",
-                active
-            );
-
-            item.classList.toggle(
-                "is-active",
-                active
-            );
+            item.classList.toggle("active", active);
+            item.classList.toggle("is-active", active);
 
             if (active) {
                 item.setAttribute(
@@ -534,10 +513,7 @@
             const active =
                 normalizePageName(item.dataset.page) === pageName;
 
-            item.classList.toggle(
-                "active",
-                active
-            );
+            item.classList.toggle("active", active);
 
             if (active) {
                 item.setAttribute(
@@ -550,18 +526,15 @@
         });
     }
 
-
     function initializeNavigation() {
         document.addEventListener(
             "click",
             function (event) {
-                const target = event.target;
-
-                if (!isElement(target)) {
+                if (!isElement(event.target)) {
                     return;
                 }
 
-                const item = target.closest(
+                const item = event.target.closest(
                     SELECTORS.navigation
                 );
 
@@ -599,7 +572,6 @@
         );
     }
 
-
     function queueHistoryNavigation() {
         if (historyNavigationQueued) {
             return;
@@ -613,7 +585,6 @@
             handleHistoryNavigation();
         }, 0);
     }
-
 
     function handleHistoryNavigation() {
         const page = normalizePageName(
@@ -629,7 +600,6 @@
             }
         );
     }
-
 
     function initializeCurrentPage() {
         const requested = normalizePageName(
@@ -647,7 +617,6 @@
             replaceHistory: true
         });
     }
-
 
     function hideApplicationLoader() {
         const loader = document.getElementById(
@@ -681,11 +650,9 @@
         return $(SELECTORS.sidebar);
     }
 
-
     function getSidebarOverlay() {
         return $(".sidebar-overlay");
     }
-
 
     function updateSidebarControls(isOpen) {
         $$(SELECTORS.sidebarToggle).forEach(function (button) {
@@ -702,7 +669,6 @@
             );
         });
     }
-
 
     function initializeSidebar() {
         const sidebar = getSidebar();
@@ -752,6 +718,7 @@
                     "click",
                     function (event) {
                         event.preventDefault();
+
                         closeSidebar();
                     }
                 );
@@ -760,7 +727,6 @@
 
         updateSidebarControls(false);
     }
-
 
     function openSidebar() {
         const sidebar = getSidebar();
@@ -799,7 +765,6 @@
         emitEvent("sidebar-opened");
     }
 
-
     function closeSidebar() {
         const sidebar = getSidebar();
         const overlay = getSidebarOverlay();
@@ -837,7 +802,6 @@
         }
     }
 
-
     function toggleSidebar() {
         if (state.sidebarOpen) {
             closeSidebar();
@@ -857,13 +821,6 @@
         if (menu) {
             return menu;
         }
-
-        /*
-         * Compatibility fallback:
-         * The current index.html already provides
-         * #mobile-more-menu, so this is only used
-         * when the menu wrapper is missing.
-         */
 
         menu = createElement(
             "div",
@@ -894,16 +851,8 @@
             "mobile-more-sheet"
         );
 
-        sheet.setAttribute(
-            "role",
-            "dialog"
-        );
-
-        sheet.setAttribute(
-            "aria-modal",
-            "true"
-        );
-
+        sheet.setAttribute("role", "dialog");
+        sheet.setAttribute("aria-modal", "true");
         sheet.setAttribute(
             "aria-label",
             "More navigation"
@@ -984,7 +933,6 @@
         return menu;
     }
 
-
     function initializeMobileNavigation() {
         const button = $(SELECTORS.mobileMoreButton);
 
@@ -1028,12 +976,6 @@
             );
         }
 
-        /*
-         * Backdrop is inside the menu wrapper.
-         * A direct listener is necessary because the
-         * outside-click handler cannot detect it as outside.
-         */
-
         if (backdrop) {
             backdrop.addEventListener(
                 "click",
@@ -1044,13 +986,6 @@
                 }
             );
         }
-
-        /*
-         * Navigation clicks are handled only once by
-         * initializeNavigation().
-         * No second menu-level navigation listener
-         * is attached here.
-         */
 
         document.addEventListener(
             "click",
@@ -1082,7 +1017,6 @@
             }
         );
     }
-
 
     function openMobileMenu() {
         const menu = createMobileMoreMenu();
@@ -1131,7 +1065,6 @@
         emitEvent("mobile-menu-opened");
     }
 
-
     function closeMobileMenu() {
         const menu = $(SELECTORS.mobileMoreMenu);
 
@@ -1178,7 +1111,6 @@
         }
     }
 
-
     function toggleMobileMenu() {
         if (state.mobileMenuOpen) {
             closeMobileMenu();
@@ -1201,7 +1133,6 @@
             "[data-theme-option]"
         );
     }
-
 
     function updateThemeControls(theme) {
         const isDark = theme === "dark";
@@ -1252,7 +1183,6 @@
             control.dataset.currentTheme = theme;
         });
     }
-
 
     function initializeTheme() {
         const settings = getSavedSettings();
@@ -1307,7 +1237,6 @@
         });
     }
 
-
     function applyTheme(theme, shouldSave = true) {
         const selectedTheme =
             ["light", "dark"].includes(theme)
@@ -1357,11 +1286,9 @@
         });
     }
 
-
     function setTheme(theme) {
         applyTheme(theme, true);
     }
-
 
     function toggleTheme() {
         setTheme(
@@ -1377,42 +1304,21 @@
        ===================================================== */
 
     function initializeModal() {
-        $$("[data-modal-open]").forEach(
-            function (button) {
-                button.addEventListener(
-                    "click",
-                    function () {
-                        openModal(
-                            button.dataset.modalOpen
-                        );
-                    }
-                );
-            }
-        );
+        /*
+         * Modal click events are handled through
+         * initializeGlobalEvents() only.
+         * This avoids duplicate event listeners.
+         */
 
-        $$("[data-modal-close]").forEach(
-            function (button) {
-                button.addEventListener(
-                    "click",
-                    closeModal
+        $$(SELECTORS.modal).forEach(function (modal) {
+            if (!modal.hasAttribute("aria-hidden")) {
+                modal.setAttribute(
+                    "aria-hidden",
+                    "true"
                 );
             }
-        );
-
-        $$(SELECTORS.modal).forEach(
-            function (modal) {
-                modal.addEventListener(
-                    "click",
-                    function (event) {
-                        if (event.target === modal) {
-                            closeModal();
-                        }
-                    }
-                );
-            }
-        );
+        });
     }
-
 
     function openModal(modalId) {
         const safeId = modalId
@@ -1430,7 +1336,14 @@
             return false;
         }
 
-        lastFocusedElement =
+        if (
+            state.modalOpen &&
+            modal.classList.contains("active")
+        ) {
+            return true;
+        }
+
+        modalPreviousFocus =
             document.activeElement;
 
         modal.classList.remove("hidden");
@@ -1454,11 +1367,16 @@
         updateBodyScrollLock();
 
         const focusable = $(
-            'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+            'button:not([disabled]), ' +
+            '[href], ' +
+            'input:not([disabled]), ' +
+            'select:not([disabled]), ' +
+            'textarea:not([disabled]), ' +
+            '[tabindex]:not([tabindex="-1"])',
             modal
         );
 
-        safeFocus(focusable);
+        safeFocus(focusable || modal);
 
         emitEvent("modal-opened", {
             modalId: modal.id || null
@@ -1466,7 +1384,6 @@
 
         return true;
     }
-
 
     function closeModal() {
         const activeModals = $$(
@@ -1505,13 +1422,13 @@
         updateBodyScrollLock();
 
         if (
-            lastFocusedElement &&
-            lastFocusedElement.isConnected
+            modalPreviousFocus &&
+            modalPreviousFocus.isConnected
         ) {
-            safeFocus(lastFocusedElement);
+            safeFocus(modalPreviousFocus);
         }
 
-        lastFocusedElement = null;
+        modalPreviousFocus = null;
 
         emitEvent("modal-closed");
     }
@@ -1548,11 +1465,10 @@
         return container;
     }
 
-
     function showToast(
         message,
         type = "success",
-        duration = 3000
+        duration = APP_CONFIG.toastDuration
     ) {
         const allowed = [
             "success",
@@ -1626,7 +1542,7 @@
             },
             Math.max(
                 1000,
-                Number(duration) || 3000
+                Number(duration) || APP_CONFIG.toastDuration
             )
         );
 
@@ -1634,7 +1550,6 @@
 
         return toast;
     }
-
 
     function removeToast(toast) {
         if (!(toast instanceof HTMLElement)) {
@@ -1671,6 +1586,10 @@
 
     function confirmAction(options = {}) {
         return new Promise(function (resolve) {
+            if (confirmationDialog) {
+                confirmationDialog.finish(false);
+            }
+
             const previousFocus =
                 document.activeElement;
 
@@ -1767,6 +1686,12 @@
                     onKeyDown
                 );
 
+                state.confirmationOpen = false;
+
+                confirmationDialog = null;
+
+                updateBodyScrollLock();
+
                 if (
                     previousFocus &&
                     previousFocus.isConnected
@@ -1777,11 +1702,13 @@
                 resolve(result);
             }
 
-
             function onKeyDown(event) {
                 if (event.key === "Escape") {
                     event.preventDefault();
+
                     finish(false);
+
+                    return;
                 }
 
                 if (event.key === "Tab") {
@@ -1795,7 +1722,6 @@
                 }
             }
 
-
             cancel.addEventListener(
                 "click",
                 function () {
@@ -1803,14 +1729,12 @@
                 }
             );
 
-
             confirm.addEventListener(
                 "click",
                 function () {
                     finish(true);
                 }
             );
-
 
             overlay.addEventListener(
                 "click",
@@ -1821,11 +1745,18 @@
                 }
             );
 
-
             document.addEventListener(
                 "keydown",
                 onKeyDown
             );
+
+            confirmationDialog = {
+                finish
+            };
+
+            state.confirmationOpen = true;
+
+            updateBodyScrollLock();
 
             safeFocus(confirm);
         });
@@ -1849,6 +1780,10 @@
                     target?.isContentEditable;
 
                 if (event.key === "Escape") {
+                    if (state.confirmationOpen) {
+                        return;
+                    }
+
                     if (state.modalOpen) {
                         closeModal();
                     }
@@ -1919,7 +1854,6 @@
             }
         );
 
-
         window.addEventListener(
             "offline",
             function () {
@@ -1929,7 +1863,6 @@
                 );
             }
         );
-
 
         window.addEventListener(
             "storage",
@@ -1959,7 +1892,6 @@
             }
         );
 
-
         document.addEventListener(
             "click",
             function (event) {
@@ -1982,7 +1914,6 @@
             }
         );
 
-
         window.addEventListener(
             "focusly:storage-updated",
             function (event) {
@@ -1992,9 +1923,9 @@
             }
         );
 
-
         /*
-         * Support dynamically created modal controls.
+         * Centralized modal event delegation.
+         * Prevents duplicate modal click handlers.
          */
 
         document.addEventListener(
@@ -2026,11 +1957,23 @@
                     event.preventDefault();
 
                     closeModal();
+
+                    return;
+                }
+
+                const activeModal = event.target.closest(
+                    SELECTORS.modal
+                );
+
+                if (
+                    activeModal &&
+                    event.target === activeModal
+                ) {
+                    closeModal();
                 }
             }
         );
     }
-
 
     function handleGlobalAction(action, element) {
         switch (action) {
@@ -2078,8 +2021,8 @@
 
             default:
                 emitEvent("action-requested", {
-                    action: action,
-                    element: element
+                    action,
+                    element
                 });
         }
     }
@@ -2128,7 +2071,6 @@
         );
     }
 
-
     function setPageTitle(title) {
         if (!title) {
             return;
@@ -2176,7 +2118,7 @@
 
         initialize: initializeApplication,
 
-        navigateTo: navigateTo,
+        navigateTo,
 
         getCurrentPage: function () {
             return state.currentPage;
@@ -2186,25 +2128,25 @@
             return state.previousPage;
         },
 
-        openSidebar: openSidebar,
-        closeSidebar: closeSidebar,
-        toggleSidebar: toggleSidebar,
+        openSidebar,
+        closeSidebar,
+        toggleSidebar,
 
-        openMobileMenu: openMobileMenu,
-        closeMobileMenu: closeMobileMenu,
+        openMobileMenu,
+        closeMobileMenu,
 
-        setTheme: setTheme,
-        toggleTheme: toggleTheme,
+        setTheme,
+        toggleTheme,
 
-        openModal: openModal,
-        closeModal: closeModal,
+        openModal,
+        closeModal,
 
-        showToast: showToast,
-        removeToast: removeToast,
+        showToast,
+        removeToast,
 
-        confirmAction: confirmAction,
+        confirmAction,
 
-        setPageTitle: setPageTitle,
+        setPageTitle,
 
         getState: function () {
             return {
@@ -2212,9 +2154,8 @@
             };
         },
 
-        emitEvent: emitEvent
+        emitEvent
     };
-
 
     window.FocuslyApp = FocuslyApp;
 
@@ -2227,7 +2168,6 @@
         hideApplicationLoader,
         7000
     );
-
 
     window.addEventListener(
         "load",
@@ -2246,7 +2186,6 @@
         }
     );
 
-
     if (document.readyState === "loading") {
         document.addEventListener(
             "DOMContentLoaded",
@@ -2258,6 +2197,5 @@
     } else {
         initializeApplication();
     }
-
 
 })(window, document);
