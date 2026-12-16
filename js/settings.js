@@ -1,67 +1,107 @@
 /* =========================================================
-   FOCUSLY — PREMIUM SETTINGS CENTER
+   FOCUSLY — COMPLETE SETTINGS MODULE
    File: js/settings.js
-   Version: 4.0.0
 
    Features:
-   - Profile management and profile photo
+   - Profile management
+   - Profile photo upload and removal
    - Light / Dark theme
-   - Settings search
    - Daily study goal
    - Focus timer preferences
    - Application preferences
-   - Local backup export
-   - Backup restore
-   - Storage monitoring
+   - Local storage monitor
+   - Backup export and restore
    - Database reset
-   - Responsive settings interface
-========================================================= */
+   - Responsive interface
+   - Existing FocuslyStorage integration
+   ========================================================= */
 
 (function (window, document) {
     "use strict";
 
-    const DEFAULT_SETTINGS = {
-        theme: "light",
-        dailyStudyGoal: 240,
-        focusDuration: 25,
-        shortBreakDuration: 5,
-        longBreakDuration: 15,
-        sessionsBeforeLongBreak: 4,
-        soundEnabled: true,
-        animationsEnabled: true,
-        autoSaveEnabled: true,
-        showMotivation: true,
-        weekStartsOn: "monday",
-        timeFormat: "12h"
+    /* =====================================================
+       1. CONFIGURATION
+       ===================================================== */
+
+    const APP = {
+        version: "5.0.0",
+
+        defaults: {
+            theme: "light",
+            dailyStudyGoal: 240,
+            focusDuration: 25,
+            shortBreakDuration: 5,
+            longBreakDuration: 15,
+            sessionsBeforeLongBreak: 4,
+            soundEnabled: true,
+            notificationsEnabled: true,
+            animationsEnabled: true,
+            autoSaveEnabled: true,
+            showMotivation: true,
+            weekStartsOn: "monday",
+            timeFormat: "12h"
+        },
+
+        profileDefaults: {
+            name: "",
+            email: "",
+            avatar: "",
+            institution: "",
+            studyLevel: "",
+            bio: ""
+        }
     };
 
-    const DEFAULT_PROFILE = {
-        name: "Student",
-        email: "",
-        institution: "",
-        studyLevel: "",
-        bio: "",
-        avatar: ""
+    const state = {
+        initialized: false,
+        activeTab: "profile",
+        settings: {},
+        profile: {},
+        storage: null,
+        searchQuery: ""
     };
 
     const TABS = [
-        { id: "profile", label: "Profile", icon: "user-round" },
-        { id: "appearance", label: "Appearance", icon: "palette" },
-        { id: "study", label: "Study Goals", icon: "target" },
-        { id: "timer", label: "Focus Timer", icon: "timer" },
-        { id: "preferences", label: "Preferences", icon: "sliders-horizontal" },
-        { id: "data", label: "Data & Backup", icon: "database" },
-        { id: "about", label: "About Focusly", icon: "info" }
+        {
+            id: "profile",
+            label: "My Profile",
+            icon: "user-round"
+        },
+        {
+            id: "appearance",
+            label: "Appearance",
+            icon: "palette"
+        },
+        {
+            id: "study",
+            label: "Study Goals",
+            icon: "target"
+        },
+        {
+            id: "timer",
+            label: "Focus Timer",
+            icon: "timer"
+        },
+        {
+            id: "preferences",
+            label: "Preferences",
+            icon: "sliders-horizontal"
+        },
+        {
+            id: "data",
+            label: "Data & Backup",
+            icon: "database"
+        },
+        {
+            id: "about",
+            label: "About Focusly",
+            icon: "info"
+        }
     ];
 
-    const state = {
-        settings: { ...DEFAULT_SETTINGS },
-        profile: { ...DEFAULT_PROFILE },
-        activeTab: "profile",
-        initialized: false,
-        eventsBound: false,
-        searchQuery: ""
-    };
+    /* =====================================================
+       2. DOM HELPERS
+       ===================================================== */
 
     const $ = (selector, root = document) =>
         root.querySelector(selector);
@@ -69,1378 +109,1701 @@
     const $$ = (selector, root = document) =>
         Array.from(root.querySelectorAll(selector));
 
-    const getPage = () =>
-        document.getElementById("page-settings");
+    function getContainer() {
+        return $("#settings-container");
+    }
 
-    const getContainer = () =>
-        document.getElementById("settings-container");
+    function getStorage() {
+        if (!window.FocuslyStorage) {
+            throw new Error(
+                "Focusly storage is not available."
+            );
+        }
 
-    const query = selector => {
-        const container = getContainer();
-        return container ? $(selector, container) : null;
-    };
+        return window.FocuslyStorage;
+    }
 
-    const queryAll = selector => {
-        const container = getContainer();
-        return container ? $$(selector, container) : [];
-    };
+    function escapeHTML(value) {
+        return String(value ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#039;");
+    }
 
-    /* =====================================================
-       UTILITIES
-    ===================================================== */
+    function clamp(value, min, max, fallback) {
+        const number = Number(value);
+
+        if (!Number.isFinite(number)) {
+            return fallback;
+        }
+
+        return Math.min(
+            max,
+            Math.max(min, Math.round(number))
+        );
+    }
+
+    function formatMinutes(minutes) {
+        const value = Math.max(
+            0,
+            Number(minutes) || 0
+        );
+
+        const hours = Math.floor(value / 60);
+        const remaining = value % 60;
+
+        if (hours && remaining) {
+            return hours + " hr " + remaining + " min";
+        }
+
+        if (hours) {
+            return hours + " hr";
+        }
+
+        return remaining + " min";
+    }
+
+    function formatBytes(bytes) {
+        const value = Number(bytes) || 0;
+
+        if (value < 1024) {
+            return value + " B";
+        }
+
+        if (value < 1024 * 1024) {
+            return (value / 1024).toFixed(1) + " KB";
+        }
+
+        return (value / (1024 * 1024)).toFixed(2) + " MB";
+    }
+
+    function initials(name) {
+        const parts = String(name || "Student")
+            .trim()
+            .split(/\s+/)
+            .filter(Boolean);
+
+        return parts
+            .slice(0, 2)
+            .map(part => part.charAt(0).toUpperCase())
+            .join("") || "S";
+    }
 
     function notify(message, type = "success") {
         if (
             window.FocuslyApp &&
             typeof window.FocuslyApp.showToast === "function"
         ) {
-            window.FocuslyApp.showToast(message, type);
-        } else {
-            console.log("[Focusly Settings]", message);
+            window.FocuslyApp.showToast(
+                message,
+                type
+            );
+
+            return;
         }
+
+        let toast = $("#st-fallback-toast");
+
+        if (!toast) {
+            toast = document.createElement("div");
+            toast.id = "st-fallback-toast";
+
+            document.body.appendChild(toast);
+        }
+
+        toast.className = "st-fallback-toast " + type;
+        toast.textContent = message;
+        toast.classList.add("visible");
+
+        window.clearTimeout(toast._timer);
+
+        toast._timer = window.setTimeout(() => {
+            toast.classList.remove("visible");
+        }, 3000);
     }
 
     async function confirmAction(options = {}) {
-        const config = typeof options === "string"
-            ? { message: options }
-            : options;
-
         if (
             window.FocuslyApp &&
             typeof window.FocuslyApp.confirmAction === "function"
         ) {
-            return Boolean(
-                await window.FocuslyApp.confirmAction({
-                    title: config.title || "Please confirm",
-                    message: config.message || "Continue?",
-                    confirmText: config.confirmText || "Continue",
-                    cancelText: config.cancelText || "Cancel"
-                })
-            );
+            return window.FocuslyApp.confirmAction(options);
         }
 
-        return window.confirm(config.message || "Continue?");
+        return window.confirm(
+            (options.title || "Confirm action") +
+            "\n\n" +
+            (options.message || "Are you sure?")
+        );
     }
 
-    function getStorage() {
-        if (!window.FocuslyStorage) {
-            throw new Error("Focusly storage is not available.");
-        }
-
-        return window.FocuslyStorage;
-    }
-
-    function dispatch(name, detail = {}) {
+    function emit(name, detail = {}) {
         window.dispatchEvent(
-            new CustomEvent(name, { detail })
+            new CustomEvent("focusly:" + name, {
+                detail
+            })
         );
-    }
-
-    function validNumber(value, min, max) {
-        const number = Number(value);
-
-        return (
-            Number.isInteger(number) &&
-            number >= min &&
-            number <= max
-        );
-    }
-
-    function formatBytes(bytes) {
-        const value = Math.max(0, Number(bytes) || 0);
-
-        if (value < 1024) return `${value} Bytes`;
-        if (value < 1024 * 1024) {
-            return `${(value / 1024).toFixed(1)} KB`;
-        }
-
-        return `${(value / (1024 * 1024)).toFixed(2)} MB`;
-    }
-
-    function formatMinutes(minutes) {
-        const value = Math.max(0, Number(minutes) || 0);
-        const hours = Math.floor(value / 60);
-        const remaining = value % 60;
-
-        if (hours && remaining) return `${hours}h ${remaining}m`;
-        if (hours) return `${hours} hour${hours === 1 ? "" : "s"}`;
-
-        return `${remaining} minutes`;
-    }
-
-    function safeValue(value) {
-        return value === null || value === undefined ? "" : value;
-    }
-
-    function initials(name) {
-        const words = String(name || "Student")
-            .trim()
-            .split(/\s+/)
-            .filter(Boolean);
-
-        return words.slice(0, 2)
-            .map(word => word.charAt(0).toUpperCase())
-            .join("") || "S";
     }
 
     /* =====================================================
-       STORAGE
-    ===================================================== */
+       3. STORAGE INTEGRATION
+       ===================================================== */
 
     function readSettings() {
-        try {
-            const storage = getStorage();
-            const saved = storage.getSettings();
+        const storage = getStorage();
 
-            state.settings = {
-                ...DEFAULT_SETTINGS,
-                ...(saved && typeof saved === "object" ? saved : {})
-            };
+        const saved = storage.getSettings() || {};
 
-            state.settings.theme =
-                state.settings.theme === "dark" ? "dark" : "light";
+        state.settings = {
+            ...APP.defaults,
+            ...saved
+        };
 
-            state.settings.weekStartsOn =
-                state.settings.weekStartsOn === "sunday"
-                    ? "sunday"
-                    : "monday";
-
-            state.settings.timeFormat =
-                state.settings.timeFormat === "24h"
-                    ? "24h"
-                    : "12h";
-
-        } catch (error) {
-            console.error("[Focusly Settings] Settings read error:", error);
-            state.settings = { ...DEFAULT_SETTINGS };
-        }
-    }
-
-    function writeSettings() {
-        try {
-            getStorage().updateSettings({ ...state.settings });
-
-            dispatch("focusly:settings-updated", {
-                ...state.settings
-            });
-
-            return true;
-
-        } catch (error) {
-            console.error("[Focusly Settings] Settings save error:", error);
-            notify("Unable to save settings.", "error");
-            return false;
-        }
+        return state.settings;
     }
 
     function readProfile() {
-        try {
-            const saved = getStorage().getProfile();
+        const storage = getStorage();
 
-            state.profile = {
-                ...DEFAULT_PROFILE,
-                ...(saved && typeof saved === "object" ? saved : {})
-            };
+        const saved = storage.getProfile() || {};
 
-        } catch (error) {
-            console.error("[Focusly Settings] Profile read error:", error);
-            state.profile = { ...DEFAULT_PROFILE };
-        }
+        state.profile = {
+            ...APP.profileDefaults,
+            ...saved
+        };
+
+        return state.profile;
     }
 
-    function writeProfile() {
-        try {
-            getStorage().updateProfile({ ...state.profile });
+    function saveSettings(changes) {
+        const storage = getStorage();
 
-            dispatch("focusly:profile-updated", {
-                ...state.profile
-            });
+        state.settings = storage.updateSettings({
+            ...changes
+        });
 
-            return true;
+        emit("settings-updated", changes);
 
-        } catch (error) {
-            console.error("[Focusly Settings] Profile save error:", error);
-            notify("Unable to save profile.", "error");
-            return false;
-        }
+        return state.settings;
+    }
+
+    function saveProfile(changes) {
+        const storage = getStorage();
+
+        state.profile = storage.updateProfile({
+            ...changes
+        });
+
+        emit("profile-updated", changes);
+
+        return state.profile;
     }
 
     /* =====================================================
-       THEME
-    ===================================================== */
+       4. THEME MANAGEMENT
+       ===================================================== */
 
-    function applyTheme(theme, save = true) {
-        const selected = theme === "dark" ? "dark" : "light";
-
-        state.settings.theme = selected;
+    function applyTheme(theme, save = false) {
+        const selected = theme === "dark"
+            ? "dark"
+            : "light";
 
         document.documentElement.dataset.theme = selected;
+        document.body.dataset.theme = selected;
+
         document.documentElement.classList.toggle(
             "dark-theme",
             selected === "dark"
         );
 
-        if (document.body) {
-            document.body.dataset.theme = selected;
-            document.body.classList.toggle(
-                "dark-theme",
-                selected === "dark"
-            );
+        document.body.classList.toggle(
+            "dark-theme",
+            selected === "dark"
+        );
+
+        const meta = $('meta[name="theme-color"]');
+
+        if (meta) {
+            meta.content = selected === "dark"
+                ? "#111827"
+                : "#ffffff";
         }
-
-        const themeColor = $('meta[name="theme-color"]');
-
-        if (themeColor) {
-            themeColor.content =
-                selected === "dark" ? "#111827" : "#ffffff";
-        }
-
-        renderThemeControls();
 
         if (save) {
-            if (
-                window.FocuslyApp &&
-                typeof window.FocuslyApp.setTheme === "function"
-            ) {
-                window.FocuslyApp.setTheme(selected);
-            } else {
-                writeSettings();
-            }
+            saveSettings({
+                theme: selected
+            });
         }
 
-        dispatch("focusly:theme-changed", {
-            theme: selected
-        });
+        renderThemeButtons(selected);
+
+        window.dispatchEvent(
+            new CustomEvent("focusly:theme-changed", {
+                detail: {
+                    theme: selected
+                }
+            })
+        );
 
         return selected;
     }
 
-    function renderThemeControls() {
-        ["light", "dark"].forEach(theme => {
-            const button = query(`#st-theme-${theme}`);
-
-            if (!button) return;
-
-            const active = state.settings.theme === theme;
+    function renderThemeButtons(theme) {
+        $$("[data-st-theme]").forEach(button => {
+            const active =
+                button.dataset.stTheme === theme;
 
             button.classList.toggle("active", active);
-            button.setAttribute("aria-pressed", String(active));
+
+            button.setAttribute(
+                "aria-pressed",
+                String(active)
+            );
         });
     }
 
-    function handleExternalTheme(event) {
-        const theme = event.detail?.theme;
+    function selectTheme(theme) {
+        if (!["light", "dark"].includes(theme)) {
+            return;
+        }
 
-        if (theme !== "light" && theme !== "dark") return;
+        if (
+            window.FocuslyApp &&
+            typeof window.FocuslyApp.setTheme === "function"
+        ) {
+            window.FocuslyApp.setTheme(theme);
 
-        state.settings.theme = theme;
+            saveSettings({
+                theme
+            });
 
-        document.documentElement.dataset.theme = theme;
-        document.documentElement.classList.toggle(
-            "dark-theme",
-            theme === "dark"
+            renderThemeButtons(theme);
+
+            return;
+        }
+
+        applyTheme(theme, true);
+
+        notify(
+            "Appearance updated.",
+            "success"
         );
-
-        document.body?.classList.toggle(
-            "dark-theme",
-            theme === "dark"
-        );
-
-        renderThemeControls();
     }
 
     /* =====================================================
-       INTERFACE
-    ===================================================== */
+       5. SETTINGS INTERFACE STYLES
+       ===================================================== */
 
-    function createInterface() {
-        const page = getPage();
-
-        if (!page) return false;
-
-        let container = $("#settings-container", page);
-
-        if (!container) {
-            container = document.createElement("div");
-            container.id = "settings-container";
-            page.appendChild(container);
+    function injectStyles() {
+        if ($("#focusly-settings-styles")) {
+            return;
         }
 
+        const style = document.createElement("style");
+
+        style.id = "focusly-settings-styles";
+
+        style.textContent = `
+
+        #settings-container {
+            width: 100%;
+            color: var(--text-primary, #172033);
+        }
+
+        #settings-container * {
+            box-sizing: border-box;
+        }
+
+        .st-app {
+            width: 100%;
+            animation: stFadeIn .35s ease both;
+        }
+
+        @keyframes stFadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(8px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .st-layout {
+            display: grid;
+            grid-template-columns: 245px minmax(0, 1fr);
+            gap: 22px;
+            align-items: start;
+        }
+
+        .st-sidebar {
+            position: sticky;
+            top: 90px;
+            padding: 14px;
+            border: 1px solid var(--border, #e5e7eb);
+            border-radius: 18px;
+            background: var(--surface, #ffffff);
+            box-shadow: 0 5px 22px rgba(20,30,60,.045);
+        }
+
+        .st-sidebar-title {
+            padding: 8px 10px 14px;
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: 1.4px;
+            color: var(--text-muted, #7b8495);
+            text-transform: uppercase;
+        }
+
+        .st-nav {
+            display: flex;
+            width: 100%;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 13px;
+            margin-bottom: 5px;
+            border: 0;
+            border-radius: 11px;
+            background: transparent;
+            color: var(--text-secondary, #657084);
+            font: inherit;
+            font-size: 13px;
+            font-weight: 650;
+            text-align: left;
+            cursor: pointer;
+            transition:
+                background .2s ease,
+                color .2s ease,
+                transform .2s ease;
+        }
+
+        .st-nav:hover {
+            background: var(--surface-soft, #f3f5fa);
+            color: var(--text-primary, #172033);
+            transform: translateX(3px);
+        }
+
+        .st-nav.active {
+            background: var(--primary-light, #eeeeff);
+            color: var(--primary, #5b5ce2);
+        }
+
+        .st-nav svg {
+            width: 18px;
+            height: 18px;
+            flex-shrink: 0;
+        }
+
+        .st-content {
+            min-width: 0;
+            padding: 25px;
+            border: 1px solid var(--border, #e5e7eb);
+            border-radius: 20px;
+            background: var(--surface, #ffffff);
+            box-shadow: 0 5px 22px rgba(20,30,60,.045);
+        }
+
+        .st-section {
+            display: none;
+            animation: stFadeIn .25s ease both;
+        }
+
+        .st-section.active {
+            display: block;
+        }
+
+        .st-heading {
+            margin-bottom: 24px;
+        }
+
+        .st-heading h2 {
+            margin: 0 0 7px;
+            color: var(--text-primary, #172033);
+            font-size: 23px;
+            font-weight: 800;
+        }
+
+        .st-heading p {
+            margin: 0;
+            color: var(--text-secondary, #657084);
+            font-size: 13px;
+            line-height: 1.65;
+        }
+
+        .st-profile-header {
+            display: flex;
+            align-items: center;
+            gap: 17px;
+            padding: 19px;
+            margin-bottom: 25px;
+            border: 1px solid var(--border, #e5e7eb);
+            border-radius: 16px;
+            background: var(--surface-soft, #f7f8fc);
+        }
+
+        .st-avatar {
+            display: flex;
+            width: 76px;
+            height: 76px;
+            flex-shrink: 0;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            border-radius: 50%;
+            background: linear-gradient(135deg,#6667ed,#22b8a7);
+            color: white;
+            font-size: 23px;
+            font-weight: 800;
+        }
+
+        .st-avatar img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .st-profile-info h3 {
+            margin: 0 0 5px;
+            font-size: 17px;
+        }
+
+        .st-profile-info p {
+            margin: 0 0 11px;
+            color: var(--text-secondary, #657084);
+            font-size: 12px;
+        }
+
+        .st-grid {
+            display: grid;
+            grid-template-columns: repeat(2,minmax(0,1fr));
+            gap: 17px;
+        }
+
+        .st-field {
+            min-width: 0;
+            margin-bottom: 19px;
+        }
+
+        .st-field label {
+            display: block;
+            margin-bottom: 8px;
+            color: var(--text-primary, #172033);
+            font-size: 12px;
+            font-weight: 750;
+        }
+
+        .st-input,
+        .st-select,
+        .st-textarea {
+            display: block;
+            width: 100%;
+            min-height: 44px;
+            padding: 11px 13px;
+            border: 1px solid var(--border, #dfe3eb);
+            border-radius: 10px;
+            outline: none;
+            background: var(--surface, #ffffff);
+            color: var(--text-primary, #172033);
+            font: inherit;
+            font-size: 13px;
+            transition:
+                border-color .2s ease,
+                box-shadow .2s ease;
+        }
+
+        .st-textarea {
+            min-height: 95px;
+            resize: vertical;
+        }
+
+        .st-input:focus,
+        .st-select:focus,
+        .st-textarea:focus {
+            border-color: var(--primary, #5b5ce2);
+            box-shadow: 0 0 0 3px rgba(91,92,226,.12);
+        }
+
+        .st-description {
+            margin: 7px 0 0;
+            color: var(--text-muted, #8992a3);
+            font-size: 11px;
+            line-height: 1.6;
+        }
+
+        .st-card {
+            padding: 19px;
+            margin-bottom: 17px;
+            border: 1px solid var(--border, #e5e7eb);
+            border-radius: 15px;
+            background: var(--surface-soft, #f8f9fc);
+        }
+
+        .st-card h3 {
+            margin: 0 0 7px;
+            font-size: 14px;
+        }
+
+        .st-card p {
+            margin: 0;
+            color: var(--text-secondary, #657084);
+            font-size: 12px;
+            line-height: 1.7;
+        }
+
+        .st-theme-grid {
+            display: grid;
+            grid-template-columns: repeat(2,minmax(0,1fr));
+            gap: 15px;
+        }
+
+        .st-theme-option {
+            display: flex;
+            min-height: 115px;
+            flex-direction: column;
+            align-items: flex-start;
+            justify-content: space-between;
+            padding: 17px;
+            border: 2px solid var(--border, #e5e7eb);
+            border-radius: 15px;
+            background: var(--surface, #ffffff);
+            color: var(--text-primary, #172033);
+            cursor: pointer;
+            transition: .2s ease;
+        }
+
+        .st-theme-option:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 22px rgba(20,30,60,.08);
+        }
+
+        .st-theme-option.active {
+            border-color: var(--primary, #5b5ce2);
+            background: var(--primary-light, #eeeeff);
+        }
+
+        .st-theme-option svg {
+            width: 25px;
+            height: 25px;
+        }
+
+        .st-theme-option strong {
+            font-size: 13px;
+        }
+
+        .st-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 19px;
+        }
+
+        .st-btn {
+            display: inline-flex;
+            min-height: 42px;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 10px 16px;
+            border: 1px solid transparent;
+            border-radius: 10px;
+            font: inherit;
+            font-size: 12px;
+            font-weight: 750;
+            cursor: pointer;
+            transition:
+                transform .2s ease,
+                box-shadow .2s ease,
+                background .2s ease;
+        }
+
+        .st-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 14px rgba(20,30,60,.12);
+        }
+
+        .st-btn:active {
+            transform: scale(.97);
+        }
+
+        .st-btn svg {
+            width: 16px;
+            height: 16px;
+        }
+
+        .st-primary {
+            background: var(--primary, #5b5ce2);
+            color: white;
+        }
+
+        .st-secondary {
+            border-color: var(--border, #dfe3eb);
+            background: var(--surface, #ffffff);
+            color: var(--text-primary, #172033);
+        }
+
+        .st-danger {
+            background: #fff0f0;
+            color: #b42318;
+            border-color: #ffd4d4;
+        }
+
+        .st-ghost {
+            min-height: 34px;
+            padding: 7px 11px;
+            border: 1px solid var(--border, #e5e7eb);
+            border-radius: 8px;
+            background: var(--surface, #ffffff);
+            color: var(--text-primary, #172033);
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .st-switch-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 15px;
+            padding: 14px 0;
+            border-bottom: 1px solid var(--border, #e5e7eb);
+        }
+
+        .st-switch-row:last-child {
+            border-bottom: 0;
+        }
+
+        .st-switch-copy strong {
+            display: block;
+            margin-bottom: 4px;
+            font-size: 13px;
+        }
+
+        .st-switch-copy small {
+            color: var(--text-secondary, #657084);
+            font-size: 11px;
+        }
+
+        .st-switch {
+            position: relative;
+            width: 43px;
+            height: 24px;
+            flex-shrink: 0;
+        }
+
+        .st-switch input {
+            width: 0;
+            height: 0;
+            opacity: 0;
+        }
+
+        .st-switch span {
+            position: absolute;
+            inset: 0;
+            border-radius: 30px;
+            background: #cbd0da;
+            cursor: pointer;
+            transition: .2s ease;
+        }
+
+        .st-switch span::before {
+            position: absolute;
+            content: "";
+            width: 18px;
+            height: 18px;
+            top: 3px;
+            left: 3px;
+            border-radius: 50%;
+            background: white;
+            transition: .2s ease;
+        }
+
+        .st-switch input:checked + span {
+            background: var(--primary, #5b5ce2);
+        }
+
+        .st-switch input:checked + span::before {
+            transform: translateX(19px);
+        }
+
+        .st-progress {
+            width: 100%;
+            height: 9px;
+            margin-top: 12px;
+            overflow: hidden;
+            border-radius: 20px;
+            background: var(--border, #e5e7eb);
+        }
+
+        .st-progress-fill {
+            width: 0;
+            height: 100%;
+            border-radius: inherit;
+            background: linear-gradient(90deg,#5b5ce2,#20b9a7);
+            transition: width .4s ease;
+        }
+
+        .st-storage-number {
+            margin: 8px 0;
+            font-size: 25px;
+            font-weight: 850;
+        }
+
+        .st-hidden {
+            display: none !important;
+        }
+
+        .st-danger-heading {
+            color: #b42318;
+        }
+
+        .st-fallback-toast {
+            position: fixed;
+            z-index: 99999;
+            right: 18px;
+            bottom: 22px;
+            max-width: calc(100vw - 36px);
+            padding: 13px 18px;
+            border-radius: 11px;
+            background: #172033;
+            color: white;
+            font-size: 13px;
+            opacity: 0;
+            pointer-events: none;
+            transform: translateY(12px);
+            transition: .25s ease;
+        }
+
+        .st-fallback-toast.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .st-fallback-toast.error {
+            background: #b42318;
+        }
+
+        @media (max-width: 850px) {
+            .st-layout {
+                grid-template-columns: 1fr;
+            }
+
+            .st-sidebar {
+                position: static;
+                display: flex;
+                gap: 6px;
+                overflow-x: auto;
+                padding: 9px;
+            }
+
+            .st-sidebar-title {
+                display: none;
+            }
+
+            .st-nav {
+                width: auto;
+                min-width: max-content;
+                margin: 0;
+                padding: 10px 12px;
+            }
+
+            .st-nav:hover {
+                transform: none;
+            }
+
+            .st-content {
+                padding: 19px;
+            }
+        }
+
+        @media (max-width: 560px) {
+            .st-grid,
+            .st-theme-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .st-content {
+                padding: 15px;
+                border-radius: 15px;
+            }
+
+            .st-heading h2 {
+                font-size: 20px;
+            }
+
+            .st-profile-header {
+                align-items: flex-start;
+                padding: 14px;
+            }
+
+            .st-avatar {
+                width: 61px;
+                height: 61px;
+            }
+
+            .st-actions .st-btn {
+                flex: 1 1 100%;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .st-app *,
+            .st-app *::before,
+            .st-app *::after {
+                animation-duration: .01ms !important;
+                transition-duration: .01ms !important;
+            }
+        }
+
+        `;
+
+        document.head.appendChild(style);
+    }
+
+    /* =====================================================
+       6. BUILD INTERFACE
+       ===================================================== */
+
+    function createInterface() {
+        const container = getContainer();
+
+        if (!container) {
+            return false;
+        }
+
+        injectStyles();
+
+        const navigation = TABS.map(tab => `
+            <button
+                type="button"
+                class="st-nav"
+                data-tab="${tab.id}"
+                aria-current="false">
+
+                <i data-lucide="${tab.icon}"></i>
+                <span>${tab.label}</span>
+
+            </button>
+        `).join("");
+
         container.innerHTML = `
-            <div class="st-app">
 
-                <style>
-                    .st-app {
-                        --st-primary: #625CF4;
-                        --st-primary-dark: #5148D9;
-                        --st-accent: #26B7A5;
-                        --st-bg: var(--bg-primary, #F5F6FC);
-                        --st-card: var(--bg-card, #FFFFFF);
-                        --st-text: var(--text-primary, #20243A);
-                        --st-muted: var(--text-muted, #778096);
-                        --st-border: var(--border-color, #E7E9F1);
-                        color: var(--st-text);
-                        width: 100%;
-                        padding: 4px 0 36px;
-                    }
+        <div class="st-app">
 
-                    .st-app * {
-                        box-sizing: border-box;
-                    }
+            <div class="st-layout">
 
-                    .st-top {
-                        display: flex;
-                        align-items: center;
-                        justify-content: space-between;
-                        gap: 18px;
-                        margin: 0 0 22px;
-                    }
+                <aside class="st-sidebar">
 
-                    .st-top-copy {
-                        min-width: 0;
-                    }
-
-                    .st-top-copy h2 {
-                        margin: 0 0 5px;
-                        font-size: 20px;
-                        font-weight: 800;
-                        letter-spacing: -.4px;
-                    }
-
-                    .st-top-copy p {
-                        margin: 0;
-                        color: var(--st-muted);
-                        font-size: 12px;
-                        line-height: 1.6;
-                    }
-
-                    .st-search-wrap {
-                        position: relative;
-                        width: min(310px, 42%);
-                        flex-shrink: 0;
-                    }
-
-                    .st-search-wrap i {
-                        position: absolute;
-                        left: 13px;
-                        top: 50%;
-                        transform: translateY(-50%);
-                        color: var(--st-muted);
-                        pointer-events: none;
-                    }
-
-                    .st-search {
-                        width: 100%;
-                        height: 43px;
-                        padding: 0 38px 0 39px;
-                        border: 1px solid var(--st-border);
-                        border-radius: 12px;
-                        background: var(--st-card);
-                        color: var(--st-text);
-                        outline: none;
-                        font: inherit;
-                        font-size: 12px;
-                        transition: .2s;
-                    }
-
-                    .st-search:focus {
-                        border-color: var(--st-primary);
-                        box-shadow: 0 0 0 3px rgba(98,92,244,.11);
-                    }
-
-                    .st-search-clear {
-                        position: absolute;
-                        right: 8px;
-                        top: 50%;
-                        transform: translateY(-50%);
-                        border: 0;
-                        background: transparent;
-                        color: var(--st-muted);
-                        cursor: pointer;
-                        width: 27px;
-                        height: 27px;
-                        border-radius: 7px;
-                    }
-
-                    .st-search-clear:hover {
-                        background: var(--st-bg);
-                    }
-
-                    .st-layout {
-                        display: grid;
-                        grid-template-columns: 220px minmax(0, 1fr);
-                        gap: 18px;
-                        align-items: start;
-                    }
-
-                    .st-sidebar {
-                        background: var(--st-card);
-                        border: 1px solid var(--st-border);
-                        border-radius: 16px;
-                        padding: 9px;
-                        position: sticky;
-                        top: 16px;
-                    }
-
-                    .st-sidebar-label {
-                        padding: 10px 11px 8px;
-                        color: var(--st-muted);
-                        font-size: 9px;
-                        font-weight: 800;
-                        letter-spacing: 1.1px;
-                        text-transform: uppercase;
-                    }
-
-                    .st-nav {
-                        width: 100%;
-                        display: flex;
-                        align-items: center;
-                        gap: 11px;
-                        border: 0;
-                        background: transparent;
-                        color: var(--st-muted);
-                        padding: 12px 11px;
-                        border-radius: 10px;
-                        text-align: left;
-                        cursor: pointer;
-                        font: inherit;
-                        font-size: 12px;
-                        font-weight: 700;
-                        margin-bottom: 3px;
-                        transition: background .18s, color .18s;
-                    }
-
-                    .st-nav i {
-                        width: 17px;
-                        height: 17px;
-                        flex-shrink: 0;
-                    }
-
-                    .st-nav:hover {
-                        background: var(--st-bg);
-                        color: var(--st-text);
-                    }
-
-                    .st-nav.active {
-                        color: var(--st-primary);
-                        background: rgba(98,92,244,.10);
-                    }
-
-                    .st-nav[hidden] {
-                        display: none !important;
-                    }
-
-                    .st-content {
-                        min-width: 0;
-                    }
-
-                    .st-section {
-                        display: none;
-                        background: var(--st-card);
-                        border: 1px solid var(--st-border);
-                        border-radius: 17px;
-                        padding: 23px;
-                        margin-bottom: 15px;
-                        min-width: 0;
-                    }
-
-                    .st-section.active {
-                        display: block;
-                        animation: stEnter .2s ease;
-                    }
-
-                    .st-section.st-search-match {
-                        display: block;
-                    }
-
-                    @keyframes stEnter {
-                        from {
-                            opacity: 0;
-                            transform: translateY(5px);
-                        }
-                        to {
-                            opacity: 1;
-                            transform: translateY(0);
-                        }
-                    }
-
-                    .st-section-heading {
-                        margin-bottom: 22px;
-                    }
-
-                    .st-section-heading h3 {
-                        margin: 0 0 6px;
-                        font-size: 17px;
-                        font-weight: 800;
-                    }
-
-                    .st-description {
-                        color: var(--st-muted);
-                        font-size: 11px;
-                        line-height: 1.7;
-                        margin: 0;
-                    }
-
-                    .st-field {
-                        min-width: 0;
-                        margin-bottom: 17px;
-                    }
-
-                    .st-field label {
-                        display: block;
-                        margin-bottom: 7px;
-                        font-size: 11px;
-                        font-weight: 750;
-                    }
-
-                    .st-input,
-                    .st-select,
-                    .st-textarea {
-                        display: block;
-                        width: 100%;
-                        min-width: 0;
-                        border: 1px solid var(--st-border);
-                        border-radius: 10px;
-                        background: var(--st-card);
-                        color: var(--st-text);
-                        padding: 12px 13px;
-                        font: inherit;
-                        font-size: 12px;
-                        outline: none;
-                        transition: border-color .18s, box-shadow .18s;
-                    }
-
-                    .st-input:focus,
-                    .st-select:focus,
-                    .st-textarea:focus {
-                        border-color: var(--st-primary);
-                        box-shadow: 0 0 0 3px rgba(98,92,244,.10);
-                    }
-
-                    .st-textarea {
-                        min-height: 92px;
-                        resize: vertical;
-                    }
-
-                    .st-grid {
-                        display: grid;
-                        grid-template-columns: repeat(2, minmax(0, 1fr));
-                        gap: 0 14px;
-                    }
-
-                    .st-btn {
-                        display: inline-flex;
-                        align-items: center;
-                        justify-content: center;
-                        gap: 8px;
-                        min-height: 40px;
-                        border: 0;
-                        border-radius: 10px;
-                        padding: 10px 15px;
-                        font: inherit;
-                        font-size: 11px;
-                        font-weight: 750;
-                        cursor: pointer;
-                        transition: transform .18s, opacity .18s, background .18s;
-                    }
-
-                    .st-btn:hover {
-                        transform: translateY(-1px);
-                    }
-
-                    .st-btn:disabled {
-                        opacity: .55;
-                        cursor: not-allowed;
-                        transform: none;
-                    }
-
-                    .st-primary {
-                        background: var(--st-primary);
-                        color: #fff;
-                    }
-
-                    .st-primary:hover {
-                        background: var(--st-primary-dark);
-                    }
-
-                    .st-secondary {
-                        background: var(--st-bg);
-                        color: var(--st-text);
-                        border: 1px solid var(--st-border);
-                    }
-
-                    .st-danger {
-                        background: #FCE9E9;
-                        color: #B42318;
-                    }
-
-                    .st-actions {
-                        display: flex;
-                        flex-wrap: wrap;
-                        gap: 9px;
-                        margin-top: 17px;
-                    }
-
-                    .st-profile-hero {
-                        display: flex;
-                        align-items: center;
-                        gap: 17px;
-                        padding: 17px;
-                        margin-bottom: 22px;
-                        border: 1px solid var(--st-border);
-                        border-radius: 14px;
-                        background: var(--st-bg);
-                    }
-
-                    .st-avatar {
-                        width: 76px;
-                        height: 76px;
-                        flex: 0 0 76px;
-                        display: grid;
-                        place-items: center;
-                        overflow: hidden;
-                        border-radius: 22px;
-                        background: linear-gradient(135deg, #625CF4, #26B7A5);
-                        color: white;
-                        font-size: 24px;
-                        font-weight: 800;
-                    }
-
-                    .st-avatar img {
-                        width: 100%;
-                        height: 100%;
-                        object-fit: cover;
-                    }
-
-                    .st-profile-info {
-                        min-width: 0;
-                    }
-
-                    .st-profile-info strong {
-                        display: block;
-                        font-size: 13px;
-                        margin-bottom: 5px;
-                    }
-
-                    .st-profile-info small {
-                        display: block;
-                        color: var(--st-muted);
-                        font-size: 10px;
-                        line-height: 1.6;
-                    }
-
-                    .st-photo-actions {
-                        display: flex;
-                        flex-wrap: wrap;
-                        gap: 7px;
-                        margin-top: 9px;
-                    }
-
-                    .st-photo-actions .st-btn {
-                        min-height: 32px;
-                        padding: 7px 10px;
-                        font-size: 10px;
-                    }
-
-                    .st-hidden-file {
-                        display: none !important;
-                    }
-
-                    .st-theme-grid {
-                        display: grid;
-                        grid-template-columns: repeat(2, minmax(0, 1fr));
-                        gap: 13px;
-                        margin: 17px 0 20px;
-                    }
-
-                    .st-theme-card {
-                        min-width: 0;
-                        padding: 13px;
-                        border: 2px solid var(--st-border);
-                        border-radius: 13px;
-                        background: var(--st-card);
-                        color: var(--st-text);
-                        text-align: left;
-                        cursor: pointer;
-                        transition: border-color .18s, background .18s;
-                    }
-
-                    .st-theme-card.active {
-                        border-color: var(--st-primary);
-                        background: rgba(98,92,244,.055);
-                    }
-
-                    .st-theme-preview {
-                        height: 75px;
-                        padding: 10px;
-                        border-radius: 8px;
-                        margin-bottom: 10px;
-                    }
-
-                    .st-theme-preview.light {
-                        background: #F0F2FA;
-                    }
-
-                    .st-theme-preview.dark {
-                        background: #171C2B;
-                    }
-
-                    .st-theme-preview span {
-                        display: block;
-                        height: 7px;
-                        width: 55%;
-                        border-radius: 5px;
-                        background: #625CF4;
-                        margin-bottom: 8px;
-                    }
-
-                    .st-theme-preview i {
-                        display: block;
-                        width: 85%;
-                        height: 29px;
-                        border-radius: 5px;
-                        background: white;
-                    }
-
-                    .st-theme-preview.dark i {
-                        background: #30384B;
-                    }
-
-                    .st-theme-card strong {
-                        font-size: 11px;
-                    }
-
-                    .st-setting-row {
-                        display: flex;
-                        align-items: center;
-                        justify-content: space-between;
-                        gap: 15px;
-                        padding: 15px 0;
-                        border-bottom: 1px solid var(--st-border);
-                    }
-
-                    .st-setting-row:last-child {
-                        border-bottom: 0;
-                    }
-
-                    .st-setting-row strong {
-                        display: block;
-                        font-size: 11px;
-                    }
-
-                    .st-setting-row small {
-                        display: block;
-                        color: var(--st-muted);
-                        font-size: 10px;
-                        line-height: 1.6;
-                        margin-top: 4px;
-                    }
-
-                    .st-switch {
-                        appearance: none;
-                        width: 42px;
-                        height: 23px;
-                        flex: 0 0 42px;
-                        position: relative;
-                        border: 0;
-                        border-radius: 20px;
-                        background: #C9CED9;
-                        cursor: pointer;
-                        transition: background .2s;
-                    }
-
-                    .st-switch::before {
-                        content: "";
-                        position: absolute;
-                        top: 3px;
-                        left: 3px;
-                        width: 17px;
-                        height: 17px;
-                        border-radius: 50%;
-                        background: #fff;
-                        transition: transform .2s;
-                    }
-
-                    .st-switch:checked {
-                        background: var(--st-primary);
-                    }
-
-                    .st-switch:checked::before {
-                        transform: translateX(19px);
-                    }
-
-                    .st-info-card {
-                        padding: 16px;
-                        margin-top: 14px;
-                        border: 1px solid var(--st-border);
-                        border-radius: 13px;
-                        background: var(--st-bg);
-                    }
-
-                    .st-info-card strong {
-                        font-size: 12px;
-                    }
-
-                    .st-info-card p {
-                        color: var(--st-muted);
-                        font-size: 10px;
-                        line-height: 1.7;
-                        margin: 7px 0 0;
-                    }
-
-                    .st-progress {
-                        width: 100%;
-                        height: 9px;
-                        overflow: hidden;
-                        margin: 12px 0;
-                        border-radius: 20px;
-                        background: var(--st-border);
-                    }
-
-                    .st-progress-fill {
-                        width: 0;
-                        height: 100%;
-                        border-radius: inherit;
-                        background: linear-gradient(90deg, #625CF4, #26B7A5);
-                        transition: width .3s;
-                    }
-
-                    .st-danger-zone {
-                        padding: 17px;
-                        margin-top: 23px;
-                        border: 1px solid #F0B8B8;
-                        border-radius: 13px;
-                        background: rgba(220,53,69,.045);
-                    }
-
-                    .st-danger-zone h4 {
-                        margin: 0 0 7px;
-                        color: #B42318;
-                        font-size: 13px;
-                    }
-
-                    .st-danger-zone p {
-                        color: var(--st-muted);
-                        font-size: 10px;
-                        line-height: 1.7;
-                        margin: 0 0 13px;
-                    }
-
-                    .st-goal-preview {
-                        color: var(--st-primary);
-                        font-size: 11px;
-                        font-weight: 750;
-                        margin-top: 8px;
-                    }
-
-                    .st-version {
-                        color: var(--st-muted);
-                        font-size: 11px;
-                    }
-
-                    .st-empty-search {
-                        padding: 28px 16px;
-                        text-align: center;
-                        color: var(--st-muted);
-                        font-size: 12px;
-                        border: 1px dashed var(--st-border);
-                        border-radius: 13px;
-                    }
-
-                    .st-empty-search i {
-                        display: block;
-                        margin: 0 auto 10px;
-                    }
-
-                    .st-search-count {
-                        color: var(--st-muted);
-                        font-size: 10px;
-                        margin: 0 0 12px;
-                    }
-
-                    @media(max-width: 800px) {
-                        .st-layout {
-                            grid-template-columns: 1fr;
-                        }
-
-                        .st-sidebar {
-                            position: static;
-                            display: flex;
-                            overflow-x: auto;
-                            gap: 5px;
-                            scrollbar-width: thin;
-                        }
-
-                        .st-sidebar-label {
-                            display: none;
-                        }
-
-                        .st-nav {
-                            flex: 0 0 auto;
-                            width: auto;
-                            white-space: nowrap;
-                            margin: 0;
-                        }
-                    }
-
-                    @media(max-width: 600px) {
-                        .st-top {
-                            align-items: stretch;
-                            flex-direction: column;
-                            gap: 13px;
-                        }
-
-                        .st-search-wrap {
-                            width: 100%;
-                        }
-
-                        .st-section {
-                            padding: 16px;
-                            border-radius: 14px;
-                        }
-
-                        .st-profile-hero {
-                            padding: 12px;
-                            gap: 12px;
-                        }
-
-                        .st-avatar {
-                            width: 62px;
-                            height: 62px;
-                            flex-basis: 62px;
-                            border-radius: 17px;
-                            font-size: 20px;
-                        }
-                    }
-
-                    @media(max-width: 420px) {
-                        .st-grid {
-                            grid-template-columns: 1fr;
-                        }
-
-                        .st-theme-grid {
-                            gap: 8px;
-                        }
-
-                        .st-theme-card {
-                            padding: 9px;
-                        }
-
-                        .st-profile-hero {
-                            align-items: flex-start;
-                        }
-
-                        .st-actions .st-btn {
-                            flex: 1 1 auto;
-                        }
-                    }
-
-                    @media(prefers-reduced-motion: reduce) {
-                        .st-app *,
-                        .st-app *::before,
-                        .st-app *::after {
-                            animation-duration: .01ms !important;
-                            transition-duration: .01ms !important;
-                        }
-                    }
-
-                    html.reduce-animations .st-app *,
-                    html.reduce-animations .st-app *::before,
-                    html.reduce-animations .st-app *::after {
-                        animation: none !important;
-                        transition: none !important;
-                    }
-                </style>
-
-                <div class="st-top">
-                    <div class="st-top-copy">
-                        <h2>Personalize your workspace</h2>
-                        <p>Manage your profile, study preferences and app data.</p>
+                    <div class="st-sidebar-title">
+                        Settings Menu
                     </div>
 
-                    <div class="st-search-wrap">
-                        <i data-lucide="search"></i>
-                        <input
-                            type="search"
-                            class="st-search"
-                            id="st-search"
-                            placeholder="Search settings..."
-                            autocomplete="off"
-                            aria-label="Search settings">
-                        <button
-                            type="button"
-                            class="st-search-clear"
-                            id="st-search-clear"
-                            aria-label="Clear search"
-                            hidden>
-                            ×
-                        </button>
-                    </div>
-                </div>
+                    ${navigation}
 
-                <div id="st-search-count" class="st-search-count" hidden></div>
+                </aside>
 
-                <div class="st-layout">
+                <main class="st-content">
 
-                    <aside class="st-sidebar" aria-label="Settings sections">
-                        <div class="st-sidebar-label">Preferences</div>
+                    <!-- PROFILE -->
 
-                        ${TABS.map(tab => `
-                            <button
-                                type="button"
-                                class="st-nav ${tab.id === "profile" ? "active" : ""}"
-                                data-tab="${tab.id}">
-                                <i data-lucide="${tab.icon}"></i>
-                                <span>${tab.label}</span>
-                            </button>
-                        `).join("")}
-                    </aside>
+                    <section
+                        class="st-section"
+                        data-section="profile">
 
-                    <div class="st-content">
+                        <div class="st-heading">
+                            <h2>My Profile</h2>
+                            <p>
+                                Manage your personal information
+                                and student profile.
+                            </p>
+                        </div>
 
-                        <section class="st-section active" data-section="profile">
-                            <div class="st-section-heading">
-                                <h3>Personal Profile</h3>
-                                <p class="st-description">Manage your profile information. Your details are saved on this device.</p>
+                        <div class="st-profile-header">
+
+                            <div
+                                class="st-avatar"
+                                id="st-avatar">
+                                S
                             </div>
 
-                            <div class="st-profile-hero">
-                                <div class="st-avatar" id="st-avatar">
-                                    <span id="st-avatar-initials">S</span>
+                            <div class="st-profile-info">
+
+                                <h3 id="st-profile-name">
+                                    Student
+                                </h3>
+
+                                <p id="st-profile-email">
+                                    Your personal study profile
+                                </p>
+
+                                <div class="st-actions">
+
+                                    <button
+                                        class="st-ghost"
+                                        type="button"
+                                        id="st-upload-photo">
+                                        Upload Photo
+                                    </button>
+
+                                    <button
+                                        class="st-ghost"
+                                        type="button"
+                                        id="st-remove-photo">
+                                        Remove Photo
+                                    </button>
+
                                 </div>
 
-                                <div class="st-profile-info">
-                                    <strong id="st-profile-display-name">Student</strong>
-                                    <small>Profile photo and personal information</small>
+                            </div>
 
-                                    <div class="st-photo-actions">
-                                        <button type="button" class="st-btn st-secondary" id="st-photo-upload">
-                                            <i data-lucide="camera"></i>
-                                            Change Photo
-                                        </button>
+                        </div>
 
-                                        <button type="button" class="st-btn st-secondary" id="st-photo-remove">
-                                            Remove
-                                        </button>
-                                    </div>
-                                </div>
+                        <input
+                            type="file"
+                            id="st-photo-input"
+                            class="st-hidden"
+                            accept="image/png,image/jpeg,image/webp">
+
+                        <div class="st-grid">
+
+                            <div class="st-field">
+
+                                <label for="st-name">
+                                    Full Name
+                                </label>
 
                                 <input
-                                    type="file"
-                                    id="st-photo-file"
-                                    class="st-hidden-file"
-                                    accept="image/jpeg,image/png,image/webp">
-                            </div>
+                                    class="st-input"
+                                    id="st-name"
+                                    type="text"
+                                    maxlength="70"
+                                    placeholder="Enter your name">
 
-                            <form id="st-profile-form">
-                                <div class="st-field">
-                                    <label for="st-name">Full Name</label>
-                                    <input class="st-input" id="st-name" maxlength="80" required>
-                                </div>
-
-                                <div class="st-grid">
-                                    <div class="st-field">
-                                        <label for="st-email">Email Address</label>
-                                        <input class="st-input" id="st-email" type="email" maxlength="150">
-                                    </div>
-
-                                    <div class="st-field">
-                                        <label for="st-institution">School / Institution</label>
-                                        <input class="st-input" id="st-institution" maxlength="150">
-                                    </div>
-                                </div>
-
-                                <div class="st-field">
-                                    <label for="st-level">Study Level</label>
-                                    <select class="st-select" id="st-level">
-                                        <option value="">Select your level</option>
-                                        <option value="Middle School">Middle School</option>
-                                        <option value="High School">High School</option>
-                                        <option value="Higher Secondary">Higher Secondary</option>
-                                        <option value="College">College</option>
-                                        <option value="University">University</option>
-                                        <option value="Other">Other</option>
-                                    </select>
-                                </div>
-
-                                <div class="st-field">
-                                    <label for="st-bio">About Me</label>
-                                    <textarea class="st-textarea" id="st-bio" maxlength="500" placeholder="Write a short introduction..."></textarea>
-                                </div>
-
-                                <div class="st-actions">
-                                    <button class="st-btn st-primary" type="submit">
-                                        <i data-lucide="save"></i>
-                                        Save Profile
-                                    </button>
-                                </div>
-                            </form>
-                        </section>
-
-                        <section class="st-section" data-section="appearance">
-                            <div class="st-section-heading">
-                                <h3>Appearance</h3>
-                                <p class="st-description">Choose a comfortable visual theme for your workspace.</p>
-                            </div>
-
-                            <div class="st-theme-grid">
-                                <button type="button" class="st-theme-card" id="st-theme-light" data-theme-choice="light">
-                                    <div class="st-theme-preview light"><span></span><i></i></div>
-                                    <strong>Light Mode</strong>
-                                </button>
-
-                                <button type="button" class="st-theme-card" id="st-theme-dark" data-theme-choice="dark">
-                                    <div class="st-theme-preview dark"><span></span><i></i></div>
-                                    <strong>Dark Mode</strong>
-                                </button>
-                            </div>
-
-                            <div class="st-info-card">
-                                <strong>Theme Preference</strong>
-                                <p>Your selected theme is saved locally and applied when Focusly opens again.</p>
-                            </div>
-                        </section>
-
-                        <section class="st-section" data-section="study">
-                            <div class="st-section-heading">
-                                <h3>Daily Study Goal</h3>
-                                <p class="st-description">Set a manageable daily target that fits your routine.</p>
-                            </div>
-
-                            <form id="st-goal-form">
-                                <div class="st-field">
-                                    <label for="st-daily-goal">Daily Goal (Minutes)</label>
-                                    <input class="st-input" id="st-daily-goal" type="number" min="1" max="1440" required>
-                                    <div class="st-goal-preview" id="st-goal-preview"></div>
-                                </div>
-
-                                <div class="st-info-card">
-                                    <strong>Study Goal Tip</strong>
-                                    <p>You can adjust your target whenever your schedule changes. Consistency matters more than choosing an unrealistic target.</p>
-                                </div>
-
-                                <div class="st-actions">
-                                    <button class="st-btn st-primary" type="submit">
-                                        <i data-lucide="save"></i>
-                                        Save Study Goal
-                                    </button>
-                                </div>
-                            </form>
-                        </section>
-
-                        <section class="st-section" data-section="timer">
-                            <div class="st-section-heading">
-                                <h3>Focus Timer</h3>
-                                <p class="st-description">Customize focus sessions and break durations.</p>
-                            </div>
-
-                            <form id="st-timer-form">
-                                <div class="st-grid">
-                                    <div class="st-field">
-                                        <label for="st-focus">Focus Duration (Minutes)</label>
-                                        <input class="st-input" id="st-focus" type="number" min="1" max="180" required>
-                                    </div>
-
-                                    <div class="st-field">
-                                        <label for="st-short-break">Short Break (Minutes)</label>
-                                        <input class="st-input" id="st-short-break" type="number" min="1" max="60" required>
-                                    </div>
-
-                                    <div class="st-field">
-                                        <label for="st-long-break">Long Break (Minutes)</label>
-                                        <input class="st-input" id="st-long-break" type="number" min="1" max="90" required>
-                                    </div>
-
-                                    <div class="st-field">
-                                        <label for="st-long-after">Sessions Before Long Break</label>
-                                        <input class="st-input" id="st-long-after" type="number" min="1" max="12" required>
-                                    </div>
-                                </div>
-
-                                <div class="st-info-card">
-                                    <strong>Current Timer Plan</strong>
-                                    <p id="st-timer-summary"></p>
-                                </div>
-
-                                <div class="st-actions">
-                                    <button class="st-btn st-primary" type="submit">
-                                        <i data-lucide="save"></i>
-                                        Save Timer Settings
-                                    </button>
-                                </div>
-                            </form>
-                        </section>
-
-                        <section class="st-section" data-section="preferences">
-                            <div class="st-section-heading">
-                                <h3>Application Preferences</h3>
-                                <p class="st-description">Control supported Focusly interface preferences.</p>
-                            </div>
-
-                            <div class="st-setting-row">
-                                <div>
-                                    <strong>Sound Effects</strong>
-                                    <small>Enable supported interface sounds.</small>
-                                </div>
-                                <input class="st-switch" type="checkbox" id="st-sound" aria-label="Sound effects">
-                            </div>
-
-                            <div class="st-setting-row">
-                                <div>
-                                    <strong>Animations</strong>
-                                    <small>Enable interface animations.</small>
-                                </div>
-                                <input class="st-switch" type="checkbox" id="st-animations" aria-label="Animations">
-                            </div>
-
-                            <div class="st-setting-row">
-                                <div>
-                                    <strong>Auto Save</strong>
-                                    <small>Enable automatic saving where supported.</small>
-                                </div>
-                                <input class="st-switch" type="checkbox" id="st-autosave" aria-label="Auto save">
-                            </div>
-
-                            <div class="st-setting-row">
-                                <div>
-                                    <strong>Motivational Messages</strong>
-                                    <small>Show motivational messages in supported sections.</small>
-                                </div>
-                                <input class="st-switch" type="checkbox" id="st-motivation" aria-label="Motivational messages">
-                            </div>
-
-                            <div class="st-field" style="margin-top:22px">
-                                <label for="st-week-start">First Day of the Week</label>
-                                <select class="st-select" id="st-week-start">
-                                    <option value="monday">Monday</option>
-                                    <option value="sunday">Sunday</option>
-                                </select>
                             </div>
 
                             <div class="st-field">
-                                <label for="st-time-format">Time Format</label>
-                                <select class="st-select" id="st-time-format">
-                                    <option value="12h">12-hour format</option>
-                                    <option value="24h">24-hour format</option>
-                                </select>
+
+                                <label for="st-email">
+                                    Email Address
+                                </label>
+
+                                <input
+                                    class="st-input"
+                                    id="st-email"
+                                    type="email"
+                                    maxlength="120"
+                                    placeholder="Enter email address">
+
                             </div>
 
-                            <div class="st-actions">
-                                <button type="button" class="st-btn st-primary" id="st-save-preferences">
-                                    <i data-lucide="save"></i>
-                                    Save Preferences
-                                </button>
-                            </div>
-                        </section>
+                            <div class="st-field">
 
-                        <section class="st-section" data-section="data">
-                            <div class="st-section-heading">
-                                <h3>Data & Backup</h3>
-                                <p class="st-description">Your Focusly information is stored locally in this browser.</p>
-                            </div>
+                                <label for="st-institution">
+                                    School / Institution
+                                </label>
 
-                            <div class="st-info-card">
-                                <strong>Browser Storage Usage</strong>
-                                <p id="st-storage-text">Checking storage...</p>
+                                <input
+                                    class="st-input"
+                                    id="st-institution"
+                                    type="text"
+                                    maxlength="120"
+                                    placeholder="Your institution">
 
-                                <div class="st-progress">
-                                    <div class="st-progress-fill" id="st-storage-fill"></div>
-                                </div>
-
-                                <p id="st-storage-detail">Storage information is approximate.</p>
-
-                                <div class="st-actions">
-                                    <button type="button" class="st-btn st-secondary" id="st-refresh-storage">
-                                        <i data-lucide="refresh-cw"></i>
-                                        Refresh Information
-                                    </button>
-                                </div>
                             </div>
 
-                            <div class="st-info-card">
-                                <strong>Export Backup</strong>
-                                <p>Download a JSON backup of your Focusly database and keep it somewhere safe.</p>
+                            <div class="st-field">
 
-                                <div class="st-actions">
-                                    <button type="button" class="st-btn st-primary" id="st-export">
-                                        <i data-lucide="download"></i>
-                                        Download Backup
-                                    </button>
-                                </div>
+                                <label for="st-study-level">
+                                    Study Level
+                                </label>
+
+                                <input
+                                    class="st-input"
+                                    id="st-study-level"
+                                    type="text"
+                                    maxlength="80"
+                                    placeholder="e.g. Secondary, College">
+
                             </div>
 
-                            <div class="st-info-card">
-                                <strong>Restore Backup</strong>
-                                <p>Restore a previously downloaded Focusly JSON backup. This replaces the current database.</p>
-
-                                <div class="st-field" style="margin-top:15px">
-                                    <label for="st-import-file">Select Backup File</label>
-                                    <input type="file" id="st-import-file" accept=".json,application/json" class="st-input">
-                                </div>
-
-                                <div class="st-actions">
-                                    <button type="button" class="st-btn st-secondary" id="st-import">
-                                        <i data-lucide="upload"></i>
-                                        Restore Backup
-                                    </button>
-                                </div>
-                            </div>
-
-                            <div class="st-danger-zone">
-                                <h4>Reset Focusly Data</h4>
-                                <p>This resets the locally stored Focusly database. Export a backup first. This action cannot be undone.</p>
-
-                                <button type="button" class="st-btn st-danger" id="st-reset">
-                                    <i data-lucide="trash-2"></i>
-                                    Reset App Data
-                                </button>
-                            </div>
-                        </section>
-
-                        <section class="st-section" data-section="about">
-                            <div class="st-section-heading">
-                                <h3>About Focusly</h3>
-                                <p class="st-description">A personal study and productivity workspace.</p>
-                            </div>
-
-                            <div class="st-info-card">
-                                <div style="font-size:30px;font-weight:900;color:var(--st-primary)">F</div>
-                                <h2 style="margin:8px 0">Focusly</h2>
-                                <p>Your personal study and productivity workspace.</p>
-                            </div>
-
-                            <div class="st-setting-row">
-                                <strong>Application</strong>
-                                <span>Focusly</span>
-                            </div>
-
-                            <div class="st-setting-row">
-                                <strong>Version</strong>
-                                <span class="st-version">4.0.0</span>
-                            </div>
-
-                            <div class="st-setting-row">
-                                <strong>Data Storage</strong>
-                                <span>Browser LocalStorage</span>
-                            </div>
-
-                            <div class="st-info-card">
-                                <strong>Privacy Information</strong>
-                                <p>Focusly stores application data locally in your browser. Data is not automatically synchronized between devices. Clearing browser data may remove locally saved information. Export regular backups to protect your work.</p>
-                            </div>
-                        </section>
-
-                        <div class="st-empty-search" id="st-search-empty" hidden>
-                            <i data-lucide="search-x"></i>
-                            No matching settings found.
                         </div>
 
-                    </div>
-                </div>
+                        <div class="st-field">
+
+                            <label for="st-bio">
+                                About Me
+                            </label>
+
+                            <textarea
+                                class="st-textarea"
+                                id="st-bio"
+                                maxlength="500"
+                                placeholder="Write something about your learning goals..."></textarea>
+
+                        </div>
+
+                        <div class="st-actions">
+
+                            <button
+                                type="button"
+                                class="st-btn st-primary"
+                                id="st-save-profile">
+
+                                <i data-lucide="save"></i>
+                                Save Profile
+
+                            </button>
+
+                        </div>
+
+                    </section>
+
+
+                    <!-- APPEARANCE -->
+
+                    <section
+                        class="st-section"
+                        data-section="appearance">
+
+                        <div class="st-heading">
+
+                            <h2>Appearance</h2>
+
+                            <p>
+                                Choose the visual theme
+                                for your Focusly workspace.
+                            </p>
+
+                        </div>
+
+                        <div class="st-theme-grid">
+
+                            <button
+                                type="button"
+                                class="st-theme-option"
+                                data-st-theme="light">
+
+                                <i data-lucide="sun"></i>
+                                <strong>Light Mode</strong>
+
+                            </button>
+
+                            <button
+                                type="button"
+                                class="st-theme-option"
+                                data-st-theme="dark">
+
+                                <i data-lucide="moon"></i>
+                                <strong>Dark Mode</strong>
+
+                            </button>
+
+                        </div>
+
+                        <div class="st-card" style="margin-top:20px;">
+
+                            <h3>Consistent Appearance</h3>
+
+                            <p>
+                                The selected theme is applied to
+                                the complete application, including
+                                the Settings page.
+                            </p>
+
+                        </div>
+
+                    </section>
+
+
+                    <!-- STUDY GOALS -->
+
+                    <section
+                        class="st-section"
+                        data-section="study">
+
+                        <div class="st-heading">
+
+                            <h2>Study Goals</h2>
+
+                            <p>
+                                Set a daily study target and
+                                track your progress.
+                            </p>
+
+                        </div>
+
+                        <div class="st-field">
+
+                            <label for="st-daily-goal">
+                                Daily Study Goal (Minutes)
+                            </label>
+
+                            <input
+                                class="st-input"
+                                id="st-daily-goal"
+                                type="number"
+                                min="15"
+                                max="1440"
+                                step="15">
+
+                            <p class="st-description">
+                                Minimum 15 minutes and maximum
+                                1440 minutes.
+                            </p>
+
+                        </div>
+
+                        <div class="st-card">
+
+                            <h3>Your Daily Target</h3>
+
+                            <div
+                                class="st-storage-number"
+                                id="st-goal-preview">
+                                4 hr
+                            </div>
+
+                            <p>
+                                This target can be used by
+                                Dashboard and Analytics.
+                            </p>
+
+                        </div>
+
+                        <div class="st-actions">
+
+                            <button
+                                type="button"
+                                class="st-btn st-primary"
+                                id="st-save-goal">
+
+                                <i data-lucide="save"></i>
+                                Save Study Goal
+
+                            </button>
+
+                        </div>
+
+                    </section>
+
+
+                    <!-- TIMER -->
+
+                    <section
+                        class="st-section"
+                        data-section="timer">
+
+                        <div class="st-heading">
+
+                            <h2>Focus Timer</h2>
+
+                            <p>
+                                Customize your focus sessions
+                                and break durations.
+                            </p>
+
+                        </div>
+
+                        <div class="st-grid">
+
+                            <div class="st-field">
+
+                                <label for="st-focus">
+                                    Focus Duration (Minutes)
+                                </label>
+
+                                <input
+                                    class="st-input"
+                                    id="st-focus"
+                                    type="number"
+                                    min="1"
+                                    max="180">
+
+                            </div>
+
+                            <div class="st-field">
+
+                                <label for="st-short">
+                                    Short Break (Minutes)
+                                </label>
+
+                                <input
+                                    class="st-input"
+                                    id="st-short"
+                                    type="number"
+                                    min="1"
+                                    max="60">
+
+                            </div>
+
+                            <div class="st-field">
+
+                                <label for="st-long">
+                                    Long Break (Minutes)
+                                </label>
+
+                                <input
+                                    class="st-input"
+                                    id="st-long"
+                                    type="number"
+                                    min="1"
+                                    max="90">
+
+                            </div>
+
+                            <div class="st-field">
+
+                                <label for="st-sessions">
+                                    Sessions Before Long Break
+                                </label>
+
+                                <input
+                                    class="st-input"
+                                    id="st-sessions"
+                                    type="number"
+                                    min="2"
+                                    max="12">
+
+                            </div>
+
+                        </div>
+
+                        <div class="st-card">
+
+                            <h3>Focus Routine</h3>
+
+                            <p>
+                                Complete your focus session,
+                                take a short break, and use a
+                                longer break after several sessions.
+                            </p>
+
+                        </div>
+
+                        <div class="st-actions">
+
+                            <button
+                                type="button"
+                                class="st-btn st-primary"
+                                id="st-save-timer">
+
+                                <i data-lucide="save"></i>
+                                Save Timer Settings
+
+                            </button>
+
+                        </div>
+
+                    </section>
+
+
+                    <!-- PREFERENCES -->
+
+                    <section
+                        class="st-section"
+                        data-section="preferences">
+
+                        <div class="st-heading">
+
+                            <h2>Preferences</h2>
+
+                            <p>
+                                Configure your preferred
+                                application behaviour.
+                            </p>
+
+                        </div>
+
+                        <div class="st-card">
+
+                            <div class="st-switch-row">
+
+                                <div class="st-switch-copy">
+
+                                    <strong>Sound Effects</strong>
+
+                                    <small>
+                                        Enable supported interface sounds.
+                                    </small>
+
+                                </div>
+
+                                <label class="st-switch">
+
+                                    <input
+                                        type="checkbox"
+                                        id="st-sound">
+
+                                    <span></span>
+
+                                </label>
+
+                            </div>
+
+                            <div class="st-switch-row">
+
+                                <div class="st-switch-copy">
+
+                                    <strong>Notifications</strong>
+
+                                    <small>
+                                        Enable supported reminders.
+                                    </small>
+
+                                </div>
+
+                                <label class="st-switch">
+
+                                    <input
+                                        type="checkbox"
+                                        id="st-notifications">
+
+                                    <span></span>
+
+                                </label>
+
+                            </div>
+
+                            <div class="st-switch-row">
+
+                                <div class="st-switch-copy">
+
+                                    <strong>Animations</strong>
+
+                                    <small>
+                                        Enable interface animations.
+                                    </small>
+
+                                </div>
+
+                                <label class="st-switch">
+
+                                    <input
+                                        type="checkbox"
+                                        id="st-animations">
+
+                                    <span></span>
+
+                                </label>
+
+                            </div>
+
+                            <div class="st-switch-row">
+
+                                <div class="st-switch-copy">
+
+                                    <strong>Auto Save</strong>
+
+                                    <small>
+                                        Enable automatic saving
+                                        where supported.
+                                    </small>
+
+                                </div>
+
+                                <label class="st-switch">
+
+                                    <input
+                                        type="checkbox"
+                                        id="st-autosave">
+
+                                    <span></span>
+
+                                </label>
+
+                            </div>
+
+                            <div class="st-switch-row">
+
+                                <div class="st-switch-copy">
+
+                                    <strong>Motivation Messages</strong>
+
+                                    <small>
+                                        Show supported motivational
+                                        messages.
+                                    </small>
+
+                                </div>
+
+                                <label class="st-switch">
+
+                                    <input
+                                        type="checkbox"
+                                        id="st-motivation">
+
+                                    <span></span>
+
+                                </label>
+
+                            </div>
+
+                        </div>
+
+                        <div class="st-grid">
+
+                            <div class="st-field">
+
+                                <label for="st-week-start">
+                                    First Day of the Week
+                                </label>
+
+                                <select
+                                    class="st-select"
+                                    id="st-week-start">
+
+                                    <option value="monday">
+                                        Monday
+                                    </option>
+
+                                    <option value="sunday">
+                                        Sunday
+                                    </option>
+
+                                </select>
+
+                            </div>
+
+                            <div class="st-field">
+
+                                <label for="st-time-format">
+                                    Time Format
+                                </label>
+
+                                <select
+                                    class="st-select"
+                                    id="st-time-format">
+
+                                    <option value="12h">
+                                        12-hour
+                                    </option>
+
+                                    <option value="24h">
+                                        24-hour
+                                    </option>
+
+                                </select>
+
+                            </div>
+
+                        </div>
+
+                        <div class="st-actions">
+
+                            <button
+                                type="button"
+                                class="st-btn st-primary"
+                                id="st-save-preferences">
+
+                                <i data-lucide="save"></i>
+                                Save Preferences
+
+                            </button>
+
+                        </div>
+
+                    </section>
+
+
+                    <!-- DATA & BACKUP -->
+
+                    <section
+                        class="st-section"
+                        data-section="data">
+
+                        <div class="st-heading">
+
+                            <h2>Data & Backup</h2>
+
+                            <p>
+                                Manage your locally stored
+                                Focusly information.
+                            </p>
+
+                        </div>
+
+                        <div class="st-card">
+
+                            <h3>Local Storage Usage</h3>
+
+                            <div
+                                class="st-storage-number"
+                                id="st-storage-number">
+                                Checking...
+                            </div>
+
+                            <div class="st-progress">
+
+                                <div
+                                    class="st-progress-fill"
+                                    id="st-storage-fill">
+                                </div>
+
+                            </div>
+
+                            <p
+                                id="st-storage-detail"
+                                style="margin-top:10px;">
+                                Checking storage information...
+                            </p>
+
+                        </div>
+
+                        <div class="st-card">
+
+                            <h3>Export Your Backup</h3>
+
+                            <p>
+                                Download a JSON backup containing
+                                your Focusly database.
+                            </p>
+
+                            <div class="st-actions">
+
+                                <button
+                                    type="button"
+                                    class="st-btn st-primary"
+                                    id="st-export">
+
+                                    <i data-lucide="download"></i>
+                                    Export Backup
+
+                                </button>
+
+                            </div>
+
+                        </div>
+
+                        <div class="st-card">
+
+                            <h3>Restore Backup</h3>
+
+                            <p>
+                                Restore a previously exported
+                                Focusly JSON backup. Restoring
+                                replaces the current database.
+                            </p>
+
+                            <div class="st-actions">
+
+                                <button
+                                    type="button"
+                                    class="st-btn st-secondary"
+                                    id="st-import">
+
+                                    <i data-lucide="upload"></i>
+                                    Choose Backup File
+
+                                </button>
+
+                                <input
+                                    type="file"
+                                    id="st-import-file"
+                                    class="st-hidden"
+                                    accept=".json,application/json">
+
+                            </div>
+
+                        </div>
+
+                        <div class="st-card">
+
+                            <h3 class="st-danger-heading">
+                                Reset Application Data
+                            </h3>
+
+                            <p>
+                                This resets the Focusly database
+                                stored in this browser. A backup
+                                is created before resetting.
+                            </p>
+
+                            <div class="st-actions">
+
+                                <button
+                                    type="button"
+                                    class="st-btn st-danger"
+                                    id="st-reset">
+
+                                    <i data-lucide="refresh-ccw"></i>
+                                    Reset Database
+
+                                </button>
+
+                            </div>
+
+                        </div>
+
+                    </section>
+
+
+                    <!-- ABOUT -->
+
+                    <section
+                        class="st-section"
+                        data-section="about">
+
+                        <div class="st-heading">
+
+                            <h2>About Focusly</h2>
+
+                            <p>
+                                Your personal study and
+                                productivity workspace.
+                            </p>
+
+                        </div>
+
+                        <div class="st-card">
+
+                            <h3>Focusly</h3>
+
+                            <p>
+                                Focusly is designed to help
+                                students organize study sessions,
+                                manage learning activities,
+                                track progress and build
+                                productive study routines.
+                            </p>
+
+                        </div>
+
+                        <div class="st-grid">
+
+                            <div class="st-card">
+                                <h3>Application</h3>
+                                <p>Focusly</p>
+                            </div>
+
+                            <div class="st-card">
+                                <h3>Version</h3>
+                                <p>${APP.version}</p>
+                            </div>
+
+                            <div class="st-card">
+                                <h3>Storage</h3>
+                                <p>Local Browser Storage</p>
+                            </div>
+
+                            <div class="st-card">
+                                <h3>Platform</h3>
+                                <p>Web Application</p>
+                            </div>
+
+                        </div>
+
+                    </section>
+
+                </main>
+
             </div>
+
+        </div>
         `;
 
-        if (window.lucide && typeof window.lucide.createIcons === "function") {
+        if (window.lucide) {
             window.lucide.createIcons();
         }
 
@@ -1448,507 +1811,552 @@
     }
 
     /* =====================================================
-       PROFILE RENDERING
-    ===================================================== */
+       7. PROFILE RENDERING
+       ===================================================== */
 
     function renderProfile() {
+        const profile = state.profile;
+
         const fields = {
-            "#st-name": state.profile.name,
-            "#st-email": state.profile.email,
-            "#st-institution": state.profile.institution,
-            "#st-level": state.profile.studyLevel,
-            "#st-bio": state.profile.bio
+            "st-name": profile.name,
+            "st-email": profile.email,
+            "st-institution": profile.institution,
+            "st-study-level": profile.studyLevel,
+            "st-bio": profile.bio
         };
 
-        Object.entries(fields).forEach(([selector, value]) => {
-            const element = query(selector);
-            if (element) element.value = safeValue(value);
-        });
-
-        const displayName = query("#st-profile-display-name");
-        const initialsElement = query("#st-avatar-initials");
-        const avatar = query("#st-avatar");
-
-        if (displayName) {
-            displayName.textContent = state.profile.name || "Student";
-        }
-
-        if (initialsElement) {
-            initialsElement.textContent = initials(state.profile.name);
-        }
-
-        if (avatar) {
-            const oldImage = $("img", avatar);
-            if (oldImage) oldImage.remove();
+        Object.entries(fields).forEach(([id, value]) => {
+            const field = $("#" + id);
 
             if (
-                typeof state.profile.avatar === "string" &&
-                state.profile.avatar.startsWith("data:image/")
+                field &&
+                document.activeElement !== field
             ) {
-                const image = document.createElement("img");
-                image.src = state.profile.avatar;
-                image.alt = "Profile photo";
-                avatar.prepend(image);
+                field.value = value || "";
+            }
+        });
 
-                if (initialsElement) {
-                    initialsElement.hidden = true;
-                }
-            } else if (initialsElement) {
-                initialsElement.hidden = false;
+        const avatar = $("#st-avatar");
+
+        if (avatar) {
+            if (profile.avatar) {
+                avatar.innerHTML = `
+                    <img
+                        src="${escapeHTML(profile.avatar)}"
+                        alt="Profile photo">
+                `;
+            } else {
+                avatar.textContent = initials(profile.name);
             }
         }
 
-        const removeButton = query("#st-photo-remove");
+        const name = $("#st-profile-name");
 
-        if (removeButton) {
-            removeButton.disabled = !state.profile.avatar;
+        if (name) {
+            name.textContent = profile.name || "Student";
+        }
+
+        const email = $("#st-profile-email");
+
+        if (email) {
+            email.textContent =
+                profile.email || "Your personal study profile";
         }
     }
 
     /* =====================================================
-       SETTINGS RENDERING
-    ===================================================== */
+       8. SETTINGS RENDERING
+       ===================================================== */
 
     function renderSettings() {
+        const settings = state.settings;
+
         const values = {
-            "#st-daily-goal": state.settings.dailyStudyGoal,
-            "#st-focus": state.settings.focusDuration,
-            "#st-short-break": state.settings.shortBreakDuration,
-            "#st-long-break": state.settings.longBreakDuration,
-            "#st-long-after": state.settings.sessionsBeforeLongBreak,
-            "#st-week-start": state.settings.weekStartsOn,
-            "#st-time-format": state.settings.timeFormat
+            "st-daily-goal": settings.dailyStudyGoal,
+            "st-focus": settings.focusDuration,
+            "st-short": settings.shortBreakDuration,
+            "st-long": settings.longBreakDuration,
+            "st-sessions": settings.sessionsBeforeLongBreak
         };
 
-        Object.entries(values).forEach(([selector, value]) => {
-            const element = query(selector);
-            if (element) element.value = value;
+        Object.entries(values).forEach(([id, value]) => {
+            const field = $("#" + id);
+
+            if (field) {
+                field.value = value;
+            }
         });
 
-        const switches = {
-            "#st-sound": state.settings.soundEnabled,
-            "#st-animations": state.settings.animationsEnabled,
-            "#st-autosave": state.settings.autoSaveEnabled,
-            "#st-motivation": state.settings.showMotivation
+        const checks = {
+            "st-sound": settings.soundEnabled,
+            "st-notifications": settings.notificationsEnabled,
+            "st-animations": settings.animationsEnabled,
+            "st-autosave": settings.autoSaveEnabled,
+            "st-motivation": settings.showMotivation
         };
 
-        Object.entries(switches).forEach(([selector, value]) => {
-            const element = query(selector);
-            if (element) element.checked = Boolean(value);
+        Object.entries(checks).forEach(([id, value]) => {
+            const field = $("#" + id);
+
+            if (field) {
+                field.checked = value !== false;
+            }
         });
+
+        const week = $("#st-week-start");
+        const time = $("#st-time-format");
+
+        if (week) {
+            week.value = settings.weekStartsOn || "monday";
+        }
+
+        if (time) {
+            time.value = settings.timeFormat || "12h";
+        }
 
         updateGoalPreview();
-        updateTimerSummary();
-        renderThemeControls();
-
-        document.documentElement.classList.toggle(
-            "reduce-animations",
-            !state.settings.animationsEnabled
-        );
+        renderThemeButtons(settings.theme);
     }
 
     /* =====================================================
-       PROFILE PHOTO
-    ===================================================== */
-
-    function processProfilePhoto(file) {
-        return new Promise((resolve, reject) => {
-            if (!file || !file.type.startsWith("image/")) {
-                reject(new Error("Please select a valid image."));
-                return;
-            }
-
-            if (file.size > 8 * 1024 * 1024) {
-                reject(new Error("Please choose an image smaller than 8 MB."));
-                return;
-            }
-
-            const reader = new FileReader();
-
-            reader.onload = () => {
-                const image = new Image();
-
-                image.onload = () => {
-                    const maxSize = 320;
-                    const scale = Math.min(
-                        1,
-                        maxSize / Math.max(image.width, image.height)
-                    );
-
-                    const canvas = document.createElement("canvas");
-
-                    canvas.width = Math.max(1, Math.round(image.width * scale));
-                    canvas.height = Math.max(1, Math.round(image.height * scale));
-
-                    const context = canvas.getContext("2d");
-
-                    if (!context) {
-                        reject(new Error("Unable to process this image."));
-                        return;
-                    }
-
-                    context.drawImage(
-                        image,
-                        0,
-                        0,
-                        canvas.width,
-                        canvas.height
-                    );
-
-                    resolve(
-                        canvas.toDataURL("image/jpeg", 0.78)
-                    );
-                };
-
-                image.onerror = () => {
-                    reject(new Error("This image could not be opened."));
-                };
-
-                image.src = reader.result;
-            };
-
-            reader.onerror = () => {
-                reject(new Error("Unable to read the selected image."));
-            };
-
-            reader.readAsDataURL(file);
-        });
-    }
-
-    async function uploadProfilePhoto(file) {
-        try {
-            const previous = state.profile.avatar;
-            state.profile.avatar = await processProfilePhoto(file);
-
-            if (writeProfile()) {
-                renderProfile();
-                notify("Profile photo updated.");
-            } else {
-                state.profile.avatar = previous;
-                renderProfile();
-            }
-
-        } catch (error) {
-            notify(error.message || "Unable to update profile photo.", "error");
-        }
-    }
-
-    function removeProfilePhoto() {
-        if (!state.profile.avatar) return;
-
-        state.profile.avatar = "";
-
-        if (writeProfile()) {
-            renderProfile();
-            notify("Profile photo removed.");
-        }
-    }
-
-    /* =====================================================
-       PROFILE SAVE
-    ===================================================== */
-
-    function saveProfile(event) {
-        event.preventDefault();
-
-        const name = query("#st-name")?.value.trim() || "";
-        const email = query("#st-email")?.value.trim() || "";
-        const emailInput = query("#st-email");
-
-        if (!name) {
-            notify("Please enter your name.", "error");
-            return;
-        }
-
-        if (email && emailInput && !emailInput.checkValidity()) {
-            notify("Please enter a valid email address.", "error");
-            return;
-        }
-
-        const previous = { ...state.profile };
-
-        state.profile = {
-            ...state.profile,
-            name,
-            email,
-            institution: query("#st-institution")?.value.trim() || "",
-            studyLevel: query("#st-level")?.value || "",
-            bio: query("#st-bio")?.value.trim() || ""
-        };
-
-        if (writeProfile()) {
-            renderProfile();
-            notify("Profile updated successfully.");
-        } else {
-            state.profile = previous;
-        }
-    }
-
-    /* =====================================================
-       STUDY GOAL
-    ===================================================== */
-
-    function updateGoalPreview() {
-        const input = query("#st-daily-goal");
-        const preview = query("#st-goal-preview");
-
-        if (!input || !preview) return;
-
-        const minutes = Number(input.value) || 0;
-
-        preview.textContent = minutes > 0
-            ? `${formatMinutes(minutes)} daily`
-            : "Set a daily goal";
-    }
-
-    function saveStudyGoal(event) {
-        event.preventDefault();
-
-        const value = Number(query("#st-daily-goal")?.value);
-
-        if (!validNumber(value, 1, 1440)) {
-            notify("Enter a valid daily goal between 1 and 1440 minutes.", "error");
-            return;
-        }
-
-        const previous = state.settings.dailyStudyGoal;
-        state.settings.dailyStudyGoal = value;
-
-        if (writeSettings()) {
-            notify("Study goal saved.");
-        } else {
-            state.settings.dailyStudyGoal = previous;
-        }
-    }
-
-    /* =====================================================
-       TIMER SETTINGS
-    ===================================================== */
-
-    function updateTimerSummary() {
-        const summary = query("#st-timer-summary");
-        if (!summary) return;
-
-        summary.textContent =
-            `${state.settings.focusDuration} minutes focus · ` +
-            `${state.settings.shortBreakDuration} minutes short break · ` +
-            `${state.settings.longBreakDuration} minutes long break · ` +
-            `${state.settings.sessionsBeforeLongBreak} sessions before long break`;
-    }
-
-    function saveTimerSettings(event) {
-        event.preventDefault();
-
-        const values = {
-            focusDuration: Number(query("#st-focus")?.value),
-            shortBreakDuration: Number(query("#st-short-break")?.value),
-            longBreakDuration: Number(query("#st-long-break")?.value),
-            sessionsBeforeLongBreak: Number(query("#st-long-after")?.value)
-        };
-
-        if (
-            !validNumber(values.focusDuration, 1, 180) ||
-            !validNumber(values.shortBreakDuration, 1, 60) ||
-            !validNumber(values.longBreakDuration, 1, 90) ||
-            !validNumber(values.sessionsBeforeLongBreak, 1, 12)
-        ) {
-            notify("Please enter valid timer durations.", "error");
-            return;
-        }
-
-        const previous = { ...state.settings };
-
-        Object.assign(state.settings, values);
-
-        if (writeSettings()) {
-            updateTimerSummary();
-            notify("Timer settings saved.");
-        } else {
-            state.settings = previous;
-        }
-    }
-
-    /* =====================================================
-       APPLICATION PREFERENCES
-    ===================================================== */
-
-    function savePreferences() {
-        const previous = { ...state.settings };
-
-        state.settings.soundEnabled = query("#st-sound")?.checked ?? true;
-        state.settings.animationsEnabled = query("#st-animations")?.checked ?? true;
-        state.settings.autoSaveEnabled = query("#st-autosave")?.checked ?? true;
-        state.settings.showMotivation = query("#st-motivation")?.checked ?? true;
-        state.settings.weekStartsOn = query("#st-week-start")?.value || "monday";
-        state.settings.timeFormat = query("#st-time-format")?.value || "12h";
-
-        if (writeSettings()) {
-            document.documentElement.classList.toggle(
-                "reduce-animations",
-                !state.settings.animationsEnabled
-            );
-
-            notify("Preferences saved.");
-        } else {
-            state.settings = previous;
-            renderSettings();
-        }
-    }
-
-    /* =====================================================
-       TAB NAVIGATION
-    ===================================================== */
+       9. TAB NAVIGATION
+       ===================================================== */
 
     function switchTab(tab) {
-        if (!TABS.some(item => item.id === tab)) return false;
+        if (!TABS.some(item => item.id === tab)) {
+            return false;
+        }
 
         state.activeTab = tab;
-        state.searchQuery = "";
 
-        const search = query("#st-search");
-        if (search) search.value = "";
-
-        const clear = query("#st-search-clear");
-        if (clear) clear.hidden = true;
-
-        const count = query("#st-search-count");
-        if (count) count.hidden = true;
-
-        const empty = query("#st-search-empty");
-        if (empty) empty.hidden = true;
-
-        queryAll(".st-nav").forEach(button => {
+        $$(".st-nav").forEach(button => {
             const active = button.dataset.tab === tab;
+
             button.classList.toggle("active", active);
-            button.setAttribute("aria-current", active ? "page" : "false");
-            button.hidden = false;
+
+            button.setAttribute(
+                "aria-current",
+                active ? "page" : "false"
+            );
         });
 
-        queryAll(".st-section").forEach(section => {
+        $$(".st-section").forEach(section => {
             const active = section.dataset.section === tab;
+
             section.classList.toggle("active", active);
-            section.classList.remove("st-search-match");
             section.hidden = !active;
-            section.setAttribute("aria-hidden", String(!active));
+
+            section.setAttribute(
+                "aria-hidden",
+                String(!active)
+            );
         });
+
+        if (tab === "data") {
+            updateStorageInfo();
+        }
 
         return true;
     }
 
     /* =====================================================
-       SETTINGS SEARCH
-    ===================================================== */
+       10. GOAL PREVIEW
+       ===================================================== */
 
-    function searchSettings(value) {
-        const search = String(value || "").trim().toLowerCase();
-        state.searchQuery = search;
+    function updateGoalPreview() {
+        const input = $("#st-daily-goal");
+        const preview = $("#st-goal-preview");
 
-        const clear = query("#st-search-clear");
-        const count = query("#st-search-count");
-        const empty = query("#st-search-empty");
+        if (!input || !preview) {
+            return;
+        }
 
-        if (clear) clear.hidden = !search;
+        const value = clamp(
+            input.value,
+            15,
+            1440,
+            240
+        );
 
-        const sections = queryAll(".st-section");
-        const navItems = queryAll(".st-nav");
+        preview.textContent = formatMinutes(value);
+    }
 
-        if (!search) {
-            if (count) count.hidden = true;
-            if (empty) empty.hidden = true;
+    /* =====================================================
+       11. SAVE PROFILE
+       ===================================================== */
 
-            sections.forEach(section => {
-                const active = section.dataset.section === state.activeTab;
-                section.hidden = !active;
-                section.classList.toggle("active", active);
-                section.classList.remove("st-search-match");
-                section.setAttribute("aria-hidden", String(!active));
-            });
+    function saveProfileForm() {
+        const changes = {
+            name: $("#st-name")?.value.trim() || "",
+            email: $("#st-email")?.value.trim() || "",
+            institution:
+                $("#st-institution")?.value.trim() || "",
+            studyLevel:
+                $("#st-study-level")?.value.trim() || "",
+            bio: $("#st-bio")?.value.trim() || ""
+        };
 
-            navItems.forEach(button => {
-                button.hidden = false;
-                button.classList.toggle(
-                    "active",
-                    button.dataset.tab === state.activeTab
-                );
-            });
+        if (
+            changes.email &&
+            !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(changes.email)
+        ) {
+            notify(
+                "Please enter a valid email address.",
+                "error"
+            );
+
+            return false;
+        }
+
+        try {
+            saveProfile(changes);
+            renderProfile();
+
+            notify(
+                "Profile saved successfully.",
+                "success"
+            );
+
+            return true;
+
+        } catch (error) {
+            console.error(error);
+
+            notify(
+                error.message || "Could not save profile.",
+                "error"
+            );
+
+            return false;
+        }
+    }
+
+    /* =====================================================
+       12. PROFILE PHOTO
+       ===================================================== */
+
+    function uploadProfilePhoto(file) {
+        if (!file) return;
+
+        const allowed = [
+            "image/jpeg",
+            "image/png",
+            "image/webp"
+        ];
+
+        if (!allowed.includes(file.type)) {
+            notify(
+                "Choose a JPG, PNG or WebP image.",
+                "error"
+            );
 
             return;
         }
 
-        let matches = 0;
+        if (file.size > 2 * 1024 * 1024) {
+            notify(
+                "Profile image must be smaller than 2 MB.",
+                "error"
+            );
 
-        sections.forEach(section => {
-            const tab = section.dataset.section;
-            const nav = navItems.find(item => item.dataset.tab === tab);
-            const text = (
-                (nav?.textContent || "") + " " + section.textContent
-            ).toLowerCase();
-
-            const matched = text.includes(search);
-
-            section.hidden = !matched;
-            section.classList.toggle("active", matched);
-            section.classList.toggle("st-search-match", matched);
-            section.setAttribute("aria-hidden", String(!matched));
-
-            if (nav) nav.hidden = !matched;
-
-            if (matched) matches++;
-        });
-
-        if (count) {
-            count.hidden = false;
-            count.textContent = `${matches} matching section${matches === 1 ? "" : "s"}`;
+            return;
         }
 
-        if (empty) empty.hidden = matches !== 0;
+        const reader = new FileReader();
+
+        reader.onload = function () {
+            try {
+                saveProfile({
+                    avatar: reader.result
+                });
+
+                renderProfile();
+
+                notify(
+                    "Profile photo updated.",
+                    "success"
+                );
+
+            } catch (error) {
+                console.error(error);
+
+                notify(
+                    "Could not save profile photo.",
+                    "error"
+                );
+            }
+        };
+
+        reader.onerror = function () {
+            notify(
+                "Could not read the selected image.",
+                "error"
+            );
+        };
+
+        reader.readAsDataURL(file);
+    }
+
+    function removeProfilePhoto() {
+        if (!state.profile.avatar) {
+            notify(
+                "There is no profile photo to remove.",
+                "info"
+            );
+
+            return;
+        }
+
+        saveProfile({
+            avatar: ""
+        });
+
+        renderProfile();
+
+        notify(
+            "Profile photo removed.",
+            "success"
+        );
     }
 
     /* =====================================================
-       STORAGE INFORMATION
-    ===================================================== */
+       13. SAVE STUDY GOAL
+       ===================================================== */
+
+    function saveStudyGoal() {
+        const input = $("#st-daily-goal");
+
+        if (!input) return false;
+
+        const goal = Number(input.value);
+
+        if (
+            !Number.isInteger(goal) ||
+            goal < 15 ||
+            goal > 1440
+        ) {
+            notify(
+                "Daily goal must be between 15 and 1440 minutes.",
+                "error"
+            );
+
+            return false;
+        }
+
+        try {
+            saveSettings({
+                dailyStudyGoal: goal
+            });
+
+            updateGoalPreview();
+
+            notify(
+                "Study goal saved successfully.",
+                "success"
+            );
+
+            return true;
+
+        } catch (error) {
+            console.error(error);
+
+            notify(
+                "Could not save study goal.",
+                "error"
+            );
+
+            return false;
+        }
+    }
+
+    /* =====================================================
+       14. SAVE TIMER SETTINGS
+       ===================================================== */
+
+    function saveTimerSettings() {
+        const focus = Number($("#st-focus")?.value);
+        const shortBreak = Number($("#st-short")?.value);
+        const longBreak = Number($("#st-long")?.value);
+        const sessions = Number($("#st-sessions")?.value);
+
+        const valid =
+            Number.isInteger(focus) &&
+            focus >= 1 &&
+            focus <= 180 &&
+
+            Number.isInteger(shortBreak) &&
+            shortBreak >= 1 &&
+            shortBreak <= 60 &&
+
+            Number.isInteger(longBreak) &&
+            longBreak >= 1 &&
+            longBreak <= 90 &&
+
+            Number.isInteger(sessions) &&
+            sessions >= 2 &&
+            sessions <= 12;
+
+        if (!valid) {
+            notify(
+                "Please check the timer values.",
+                "error"
+            );
+
+            return false;
+        }
+
+        try {
+            saveSettings({
+                focusDuration: focus,
+                shortBreakDuration: shortBreak,
+                longBreakDuration: longBreak,
+                sessionsBeforeLongBreak: sessions
+            });
+
+            notify(
+                "Timer settings saved.",
+                "success"
+            );
+
+            return true;
+
+        } catch (error) {
+            console.error(error);
+
+            notify(
+                "Could not save timer settings.",
+                "error"
+            );
+
+            return false;
+        }
+    }
+
+    /* =====================================================
+       15. SAVE PREFERENCES
+       ===================================================== */
+
+    function savePreferences() {
+        const week = $("#st-week-start")?.value;
+        const time = $("#st-time-format")?.value;
+
+        if (
+            !["monday", "sunday"].includes(week) ||
+            !["12h", "24h"].includes(time)
+        ) {
+            notify(
+                "Please select valid preferences.",
+                "error"
+            );
+
+            return false;
+        }
+
+        const changes = {
+            soundEnabled: $("#st-sound").checked,
+            notificationsEnabled:
+                $("#st-notifications").checked,
+            animationsEnabled:
+                $("#st-animations").checked,
+            autoSaveEnabled:
+                $("#st-autosave").checked,
+            showMotivation:
+                $("#st-motivation").checked,
+            weekStartsOn: week,
+            timeFormat: time
+        };
+
+        try {
+            saveSettings(changes);
+
+            document.documentElement.dataset.animations =
+                changes.animationsEnabled
+                    ? "enabled"
+                    : "disabled";
+
+            document.documentElement.dataset.sound =
+                changes.soundEnabled
+                    ? "enabled"
+                    : "disabled";
+
+            notify(
+                "Preferences saved successfully.",
+                "success"
+            );
+
+            return true;
+
+        } catch (error) {
+            console.error(error);
+
+            notify(
+                "Could not save preferences.",
+                "error"
+            );
+
+            return false;
+        }
+    }
+
+    /* =====================================================
+       16. STORAGE MONITOR
+       ===================================================== */
 
     function updateStorageInfo() {
-        const text = query("#st-storage-text");
-        const fill = query("#st-storage-fill");
-        const detail = query("#st-storage-detail");
+        const number = $("#st-storage-number");
+        const fill = $("#st-storage-fill");
+        const detail = $("#st-storage-detail");
 
-        if (!text || !fill || !detail) return;
+        if (!number || !fill || !detail) {
+            return;
+        }
 
         try {
             const usage = getStorage().getStorageUsage();
 
-            const usedBytes = Number(usage.usedBytes) || 0;
-            const limitMB = Number(usage.estimatedLimitMB) || 5;
-            const limitBytes = limitMB * 1024 * 1024;
+            const used = Number(usage.usedBytes) || 0;
+
+            const limitMB =
+                Number(usage.estimatedLimitMB) || 5;
+
+            const limit = limitMB * 1024 * 1024;
 
             const percentage = Math.min(
                 100,
-                Math.round((usedBytes / limitBytes) * 100)
+                Math.round((used / limit) * 100)
             );
 
-            text.textContent = `${formatBytes(usedBytes)} used`;
-            fill.style.width = `${percentage}%`;
+            number.textContent = formatBytes(used);
+
+            fill.style.width = percentage + "%";
 
             detail.textContent =
-                `${percentage}% of the estimated ${limitMB} MB browser storage limit. ` +
-                `${Number(usage.totalKeys) || 0} LocalStorage keys detected.`;
+                percentage +
+                "% of estimated " +
+                limitMB +
+                " MB browser storage used. " +
+                (Number(usage.totalKeys) || 0) +
+                " LocalStorage keys detected.";
 
             if (usage.warning) {
                 detail.textContent +=
-                    " Storage usage is high. Consider exporting a backup.";
+                    " Storage usage is high. Export a backup.";
             }
 
         } catch (error) {
-            text.textContent = "Storage information unavailable.";
-            detail.textContent = error.message;
+            console.error(error);
+
+            number.textContent = "Unavailable";
+            detail.textContent =
+                "Storage information could not be loaded.";
+
             fill.style.width = "0%";
         }
     }
 
     /* =====================================================
-       BACKUP EXPORT
-    ===================================================== */
+       17. EXPORT BACKUP
+       ===================================================== */
 
     function exportBackup() {
         try {
@@ -1958,47 +2366,69 @@
                 throw new Error("Backup export failed.");
             }
 
-            notify("Backup download started.");
+            notify(
+                "Backup download started.",
+                "success"
+            );
 
         } catch (error) {
-            console.error("[Focusly Settings] Export error:", error);
-            notify(error.message || "Unable to export backup.", "error");
+            console.error(error);
+
+            notify(
+                error.message || "Unable to export backup.",
+                "error"
+            );
         }
     }
 
     /* =====================================================
-       BACKUP RESTORE
-    ===================================================== */
+       18. IMPORT BACKUP
+       ===================================================== */
 
     async function importBackup() {
-        const input = query("#st-import-file");
+        const input = $("#st-import-file");
         const file = input?.files?.[0];
 
         if (!file) {
-            notify("Please select a backup file first.", "error");
+            notify(
+                "Please select a backup file.",
+                "error"
+            );
+
             return;
         }
 
         if (!file.name.toLowerCase().endsWith(".json")) {
-            notify("Please select a JSON backup file.", "error");
+            notify(
+                "Please select a JSON backup file.",
+                "error"
+            );
+
+            input.value = "";
+
             return;
         }
 
         const confirmed = await confirmAction({
-            title: "Restore Backup",
-            message: "Restoring this backup will replace your current Focusly database. Export your current data first. Continue?",
+            title: "Restore Focusly Backup",
+            message:
+                "Restoring this backup replaces the current Focusly database. Export your current data before continuing.",
             confirmText: "Restore Backup",
             cancelText: "Cancel"
         });
 
-        if (!confirmed) return;
+        if (!confirmed) {
+            input.value = "";
+            return;
+        }
 
         try {
             const storage = getStorage();
+
             const backup = await storage.importBackupFile(file);
 
             if (!backup) {
-                throw new Error("The selected backup file is invalid.");
+                throw new Error("Invalid backup file.");
             }
 
             const result = storage.restoreBackup(backup);
@@ -2007,40 +2437,52 @@
                 throw new Error("Backup restoration failed.");
             }
 
-            notify("Backup restored successfully. Reloading Focusly.");
+            notify(
+                "Backup restored. Reloading Focusly...",
+                "success"
+            );
 
             window.setTimeout(() => {
                 window.location.reload();
             }, 1000);
 
         } catch (error) {
-            console.error("[Focusly Settings] Restore error:", error);
-            notify(error.message || "Unable to restore backup.", "error");
+            console.error(error);
+
+            notify(
+                error.message || "Unable to restore backup.",
+                "error"
+            );
+
+        } finally {
+            input.value = "";
         }
     }
 
     /* =====================================================
-       DATABASE RESET
-    ===================================================== */
+       19. RESET DATABASE
+       ===================================================== */
 
     async function resetDatabase() {
-        const confirmed = await confirmAction({
+        const first = await confirmAction({
             title: "Reset Focusly Data",
-            message: "This will reset all Focusly data stored in this browser. Export a backup before proceeding. Continue?",
+            message:
+                "This will reset the database stored in this browser. A backup will be created before resetting.",
             confirmText: "Continue",
             cancelText: "Cancel"
         });
 
-        if (!confirmed) return;
+        if (!first) return;
 
-        const finalConfirmation = await confirmAction({
+        const second = await confirmAction({
             title: "Final Confirmation",
-            message: "Are you absolutely sure you want to reset your Focusly database?",
+            message:
+                "Are you sure you want to reset all Focusly database information?",
             confirmText: "Reset Everything",
             cancelText: "Keep My Data"
         });
 
-        if (!finalConfirmation) return;
+        if (!second) return;
 
         try {
             const result = getStorage().resetDatabase({
@@ -2051,30 +2493,37 @@
                 throw new Error("Database reset failed.");
             }
 
-            notify("Focusly data has been reset. Reloading.");
+            notify(
+                "Database reset. Reloading Focusly...",
+                "success"
+            );
 
             window.setTimeout(() => {
                 window.location.reload();
             }, 1000);
 
         } catch (error) {
-            console.error("[Focusly Settings] Reset error:", error);
-            notify(error.message || "Unable to reset database.", "error");
+            console.error(error);
+
+            notify(
+                error.message || "Unable to reset database.",
+                "error"
+            );
         }
     }
 
     /* =====================================================
-       EVENT BINDING
-    ===================================================== */
+       20. EVENT HANDLERS
+       ===================================================== */
 
     function bindEvents() {
         const container = getContainer();
 
-        if (!container || container.dataset.settingsBound === "true") {
+        if (!container || container.dataset.stBound === "true") {
             return;
         }
 
-        container.dataset.settingsBound = "true";
+        container.dataset.stBound = "true";
 
         container.addEventListener("click", event => {
             const target = event.target instanceof Element
@@ -2090,32 +2539,38 @@
                 return;
             }
 
-            const themeButton = target.closest("[data-theme-choice]");
+            const theme = target.closest("[data-st-theme]");
 
-            if (themeButton && container.contains(themeButton)) {
-                applyTheme(themeButton.dataset.themeChoice);
+            if (theme && container.contains(theme)) {
+                selectTheme(theme.dataset.stTheme);
                 return;
             }
 
             const button = target.closest("button[id]");
 
-            if (!button || !container.contains(button)) return;
+            if (!button || !container.contains(button)) {
+                return;
+            }
 
             switch (button.id) {
-                case "st-photo-upload":
-                    query("#st-photo-file")?.click();
+                case "st-upload-photo":
+                    $("#st-photo-input")?.click();
                     break;
 
-                case "st-photo-remove":
+                case "st-remove-photo":
                     removeProfilePhoto();
                     break;
 
-                case "st-search-clear":
-                    if (query("#st-search")) {
-                        query("#st-search").value = "";
-                        searchSettings("");
-                        query("#st-search").focus();
-                    }
+                case "st-save-profile":
+                    saveProfileForm();
+                    break;
+
+                case "st-save-goal":
+                    saveStudyGoal();
+                    break;
+
+                case "st-save-timer":
+                    saveTimerSettings();
                     break;
 
                 case "st-save-preferences":
@@ -2127,32 +2582,11 @@
                     break;
 
                 case "st-import":
-                    importBackup();
+                    $("#st-import-file")?.click();
                     break;
 
                 case "st-reset":
                     resetDatabase();
-                    break;
-
-                case "st-refresh-storage":
-                    updateStorageInfo();
-                    notify("Storage information refreshed.");
-                    break;
-            }
-        });
-
-        container.addEventListener("submit", event => {
-            switch (event.target.id) {
-                case "st-profile-form":
-                    saveProfile(event);
-                    break;
-
-                case "st-goal-form":
-                    saveStudyGoal(event);
-                    break;
-
-                case "st-timer-form":
-                    saveTimerSettings(event);
                     break;
             }
         });
@@ -2161,31 +2595,10 @@
             if (event.target.id === "st-daily-goal") {
                 updateGoalPreview();
             }
-
-            if (event.target.id === "st-search") {
-                searchSettings(event.target.value);
-            }
-
-            if (event.target.id === "st-name") {
-                const display = query("#st-profile-display-name");
-
-                if (display) {
-                    display.textContent = event.target.value.trim() || "Student";
-                }
-
-                const initialsElement = query("#st-avatar-initials");
-
-                if (
-                    initialsElement &&
-                    !state.profile.avatar
-                ) {
-                    initialsElement.textContent = initials(event.target.value);
-                }
-            }
         });
 
         container.addEventListener("change", event => {
-            if (event.target.id === "st-photo-file") {
+            if (event.target.id === "st-photo-input") {
                 const file = event.target.files?.[0];
 
                 if (file) {
@@ -2199,135 +2612,252 @@
                 const file = event.target.files?.[0];
 
                 if (file) {
-                    notify(`Selected: ${file.name}`);
+                    notify(
+                        "Selected backup: " + file.name,
+                        "info"
+                    );
+
+                    importBackup();
                 }
             }
         });
     }
 
     /* =====================================================
-       EXTERNAL EVENTS
-    ===================================================== */
+       21. EXTERNAL THEME EVENTS
+       ===================================================== */
 
     function bindExternalEvents() {
-        if (state.eventsBound) return;
-
-        state.eventsBound = true;
-
         window.addEventListener(
             "focusly:theme-changed",
-            handleExternalTheme
+            event => {
+                const theme =
+                    event.detail?.theme ||
+                    document.documentElement.dataset.theme ||
+                    "light";
+
+                state.settings.theme = theme;
+
+                renderThemeButtons(theme);
+            }
         );
 
-        window.addEventListener("storage", event => {
-            if (
-                event.key === "focusly_database" ||
-                event.key === "settings" ||
-                event.key === "profile"
-            ) {
-                readSettings();
-                readProfile();
-                renderSettings();
-                renderProfile();
-                applyTheme(state.settings.theme, false);
-            }
-        });
+        window.addEventListener(
+            "storage",
+            event => {
+                if (
+                    event.key === "focusly_database" ||
+                    event.key === null
+                ) {
+                    try {
+                        readSettings();
+                        readProfile();
 
-        window.addEventListener("focusly:storage-updated", event => {
-            const key = event.detail?.key;
+                        renderSettings();
+                        renderProfile();
 
-            if (
-                key === "settings" ||
-                key === "profile" ||
-                key === "database"
-            ) {
-                readSettings();
-                readProfile();
-                renderSettings();
-                renderProfile();
+                        applyTheme(
+                            state.settings.theme,
+                            false
+                        );
+
+                    } catch (error) {
+                        console.warn(
+                            "[Focusly Settings] Storage refresh failed.",
+                            error
+                        );
+                    }
+                }
             }
-        });
+        );
+
+        window.addEventListener(
+            "focusly:storage-updated",
+            () => {
+                try {
+                    readSettings();
+                    readProfile();
+
+                    renderSettings();
+                    renderProfile();
+
+                } catch (error) {
+                    console.warn(error);
+                }
+            }
+        );
     }
 
     /* =====================================================
-       INITIALIZATION
-    ===================================================== */
+       22. INITIALIZATION
+       ===================================================== */
 
     function init() {
-        if (state.initialized) return true;
+        if (state.initialized) {
+            return true;
+        }
 
         if (!window.FocuslyStorage) {
-            console.warn("[Focusly Settings] FocuslyStorage is not ready.");
+            console.warn(
+                "[Focusly Settings] FocuslyStorage is not available yet."
+            );
+
             return false;
         }
 
-        if (!getPage()) {
-            console.warn("[Focusly Settings] Settings page not found.");
+        if (!getContainer()) {
+            console.warn(
+                "[Focusly Settings] #settings-container was not found."
+            );
+
             return false;
         }
 
-        if (!createInterface()) return false;
+        try {
+            state.storage = getStorage();
 
-        readSettings();
-        readProfile();
+            createInterface();
 
-        applyTheme(state.settings.theme, false);
-        renderProfile();
-        renderSettings();
+            readSettings();
+            readProfile();
 
-        bindEvents();
-        bindExternalEvents();
+            applyTheme(
+                state.settings.theme,
+                false
+            );
 
-        switchTab(state.activeTab);
+            renderProfile();
+            renderSettings();
 
-        state.initialized = true;
+            bindEvents();
+            bindExternalEvents();
 
-        return true;
+            switchTab("profile");
+
+            state.initialized = true;
+
+            console.info(
+                "[Focusly Settings] Initialized successfully."
+            );
+
+            return true;
+
+        } catch (error) {
+            console.error(
+                "[Focusly Settings] Initialization failed:",
+                error
+            );
+
+            notify(
+                "Settings could not be initialized.",
+                "error"
+            );
+
+            return false;
+        }
     }
 
     /* =====================================================
-       REFRESH
-    ===================================================== */
+       23. REFRESH
+       ===================================================== */
 
     function refresh() {
-        if (!state.initialized) return init();
+        if (!state.initialized) {
+            return init();
+        }
 
-        readSettings();
-        readProfile();
+        try {
+            readSettings();
+            readProfile();
 
-        renderProfile();
-        renderSettings();
+            renderSettings();
+            renderProfile();
 
-        switchTab(state.activeTab);
+            updateStorageInfo();
 
-        return true;
+            return true;
+
+        } catch (error) {
+            console.error(error);
+            return false;
+        }
     }
 
     /* =====================================================
-       PUBLIC API
-    ===================================================== */
+       24. PUBLIC API
+       ===================================================== */
 
     window.FocuslySettings = {
+
         init,
+
         refresh,
 
-        getSettings: () => ({ ...state.settings }),
-        getProfile: () => ({ ...state.profile }),
+        getSettings() {
+            return {
+                ...state.settings
+            };
+        },
+
+        getProfile() {
+            return {
+                ...state.profile
+            };
+        },
+
+        switchTab,
 
         applyTheme,
-        switchTab,
-        searchSettings,
-        updateStorageInfo
+
+        updateStorageInfo,
+
+        saveProfile: saveProfileForm,
+
+        saveStudyGoal,
+
+        saveTimerSettings,
+
+        savePreferences,
+
+        exportBackup,
+
+        importBackup,
+
+        resetDatabase
+
     };
 
     /* =====================================================
-       STARTUP
-    ===================================================== */
+       25. STARTUP
+       ===================================================== */
+
+    function start() {
+        if (init()) {
+            return;
+        }
+
+        let attempts = 0;
+
+        const retry = window.setInterval(() => {
+            attempts++;
+
+            if (init() || attempts >= 20) {
+                window.clearInterval(retry);
+            }
+
+        }, 250);
+    }
 
     if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", init, { once: true });
+        document.addEventListener(
+            "DOMContentLoaded",
+            start,
+            {
+                once: true
+            }
+        );
     } else {
-        init();
+        start();
     }
 
 })(window, document);
