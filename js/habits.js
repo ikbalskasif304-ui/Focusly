@@ -1,22 +1,25 @@
 /* =========================================================
    FOCUSLY — HABIT TRACKER
    File: js/habits.js
+   Version: 4.0.0
    Storage: FocuslyStorage
-   Version: 3.0
-========================================================= */
+   ========================================================= */
 
 (function () {
     "use strict";
 
     const STORAGE_KEY = "habits";
     const PAGE_SELECTOR = "#page-habits";
+    const DAYS = [0, 1, 2, 3, 4, 5, 6];
+    const FREQUENCIES = ["daily", "weekdays", "weekends", "weekly"];
 
     const state = {
         habits: [],
         filter: "all",
         search: "",
         editingId: null,
-        initialized: false
+        initialized: false,
+        escapeBound: false
     };
 
     const $ = (selector, root = document) =>
@@ -39,11 +42,11 @@
         })[char]);
 
     function dateKey(date = new Date()) {
-        const year = date.getFullYear();
-        const month = String(date.getMonth() + 1).padStart(2, "0");
-        const day = String(date.getDate()).padStart(2, "0");
-
-        return `${year}-${month}-${day}`;
+        return [
+            date.getFullYear(),
+            String(date.getMonth() + 1).padStart(2, "0"),
+            String(date.getDate()).padStart(2, "0")
+        ].join("-");
     }
 
     function parseDate(value) {
@@ -73,7 +76,7 @@
         ) {
             window.FocuslyApp.showToast(message, type);
         } else {
-            console.log(`[Focusly] ${message}`);
+            console.log("[Focusly Habits]", message);
         }
     }
 
@@ -82,7 +85,9 @@
             window.FocuslyApp &&
             typeof window.FocuslyApp.confirmAction === "function"
         ) {
-            return await window.FocuslyApp.confirmAction(message);
+            return Boolean(
+                await window.FocuslyApp.confirmAction(message)
+            );
         }
 
         return window.confirm(message);
@@ -97,6 +102,23 @@
         return page ? $("#habits-container", page) : null;
     }
 
+    function emitChange() {
+        document.dispatchEvent(
+            new CustomEvent("focusly:habits-updated", {
+                detail: {
+                    habits: getHabits(),
+                    stats: getStats()
+                }
+            })
+        );
+
+        document.dispatchEvent(
+            new CustomEvent("focusly:data-changed", {
+                detail: { source: "habits" }
+            })
+        );
+    }
+
     /* =====================================================
        DATA NORMALIZATION
     ===================================================== */
@@ -106,40 +128,34 @@
             ? item
             : {};
 
-        const validDays = [0, 1, 2, 3, 4, 5, 6];
-
         const targetDays = Array.isArray(source.targetDays)
             ? [...new Set(source.targetDays.map(Number))]
-                .filter(day => validDays.includes(day))
-            : validDays;
+                .filter(day => DAYS.includes(day))
+            : DAYS;
 
         const completedDates = Array.isArray(source.completedDates)
             ? [...new Set(source.completedDates)]
                 .filter(date => Boolean(parseDate(date)))
             : [];
 
-        const frequencies = [
-            "daily",
-            "weekdays",
-            "weekends",
-            "weekly"
-        ];
-
         return {
             ...source,
             id: String(source.id || uid()),
-            name: String(source.name || "Untitled Habit"),
+            name: String(source.name || "Untitled Habit").trim(),
             description: String(source.description || ""),
             category: String(source.category || "Personal"),
-            frequency: frequencies.includes(source.frequency)
+            frequency: FREQUENCIES.includes(source.frequency)
                 ? source.frequency
                 : "daily",
-            targetDays: targetDays.length ? targetDays : validDays,
-            color: String(source.color || "#6759D8"),
-            icon: String(source.icon || "✨"),
+            targetDays: targetDays.length ? targetDays : DAYS,
+            color: /^#[0-9a-f]{6}$/i.test(source.color || "")
+                ? source.color
+                : "#6759D8",
+            icon: String(source.icon || "✨").slice(0, 8),
             createdAt: source.createdAt || new Date().toISOString(),
             completedDates,
-            archived: Boolean(source.archived)
+            archived: Boolean(source.archived),
+            archivedAt: source.archivedAt || null
         };
     }
 
@@ -175,6 +191,7 @@
             }
 
             window.FocuslyStorage.set(STORAGE_KEY, state.habits);
+            emitChange();
             return true;
         } catch (error) {
             console.error("[Focusly Habits] Save error:", error);
@@ -183,13 +200,31 @@
         }
     }
 
+    function getHabits() {
+        return state.habits.map(item => ({
+            ...item,
+            targetDays: [...item.targetDays],
+            completedDates: [...item.completedDates]
+        }));
+    }
+
+    function findHabit(id) {
+        return state.habits.find(item => item.id === id);
+    }
+
     function updateHabit(id, updater) {
         const index = state.habits.findIndex(item => item.id === id);
 
         if (index < 0) return false;
 
         const previous = state.habits[index];
-        state.habits[index] = updater({ ...previous });
+        const updated = normalizeHabit(updater({
+            ...previous,
+            targetDays: [...previous.targetDays],
+            completedDates: [...previous.completedDates]
+        }));
+
+        state.habits[index] = updated;
 
         if (!saveHabits()) {
             state.habits[index] = previous;
@@ -206,20 +241,20 @@
     function isScheduled(habit, date = new Date()) {
         if (!habit || !(date instanceof Date)) return false;
 
-        const day = date.getDay();
-
         switch (habit.frequency) {
             case "daily":
                 return true;
 
             case "weekdays":
-                return day >= 1 && day <= 5;
+                return date.getDay() >= 1 &&
+                    date.getDay() <= 5;
 
             case "weekends":
-                return day === 0 || day === 6;
+                return date.getDay() === 0 ||
+                    date.getDay() === 6;
 
             case "weekly":
-                return habit.targetDays.includes(day);
+                return habit.targetDays.includes(date.getDay());
 
             default:
                 return true;
@@ -227,16 +262,19 @@
     }
 
     function isCompleted(habit, date = dateKey()) {
-        return habit.completedDates.includes(date);
+        return Boolean(
+            habit &&
+            Array.isArray(habit.completedDates) &&
+            habit.completedDates.includes(date)
+        );
     }
 
     function getScheduledDates(habit, startDate, endDate) {
         const dates = [];
         const cursor = new Date(startDate);
+        const end = new Date(endDate);
 
         cursor.setHours(0, 0, 0, 0);
-
-        const end = new Date(endDate);
         end.setHours(0, 0, 0, 0);
 
         while (cursor <= end) {
@@ -288,18 +326,18 @@
     function getBestStreak(habit) {
         if (!habit) return 0;
 
-        const completed = [...new Set(habit.completedDates)]
+        const dates = [...new Set(habit.completedDates)]
             .map(parseDate)
             .filter(Boolean)
             .sort((a, b) => a - b);
 
-        if (!completed.length) return 0;
+        if (!dates.length) return 0;
 
         let best = 0;
         let current = 0;
         let previous = null;
 
-        completed.forEach(date => {
+        dates.forEach(date => {
             if (!isScheduled(habit, date)) return;
 
             if (!previous) {
@@ -351,8 +389,11 @@
         return {
             total: scheduled.length,
             completed: completed.length,
+            pending: scheduled.length - completed.length,
             percentage: scheduled.length
-                ? Math.round(completed.length / scheduled.length * 100)
+                ? Math.round(
+                    completed.length / scheduled.length * 100
+                )
                 : 0
         };
     }
@@ -362,6 +403,7 @@
         const todayKey = dateKey();
 
         const active = state.habits.filter(item => !item.archived);
+        const archived = state.habits.filter(item => item.archived);
 
         const scheduled = active.filter(item =>
             isScheduled(item, today)
@@ -375,11 +417,17 @@
 
         return {
             total: active.length,
+            archived: archived.length,
             completedToday: completed.length,
             scheduledToday: scheduled.length,
-            remaining: Math.max(0, scheduled.length - completed.length),
+            remaining: Math.max(
+                0,
+                scheduled.length - completed.length
+            ),
             percentage: scheduled.length
-                ? Math.round(completed.length / scheduled.length * 100)
+                ? Math.round(
+                    completed.length / scheduled.length * 100
+                )
                 : 0,
             averageStreak: streaks.length
                 ? Math.round(
@@ -390,8 +438,16 @@
         };
     }
 
+    /* =====================================================
+       FILTERING
+    ===================================================== */
+
     function getFilteredHabits() {
-        let habits = state.habits.filter(item => !item.archived);
+        let habits = state.habits.filter(item =>
+            state.filter === "archived"
+                ? item.archived
+                : !item.archived
+        );
 
         if (state.filter === "completed") {
             habits = habits.filter(item => isCompleted(item));
@@ -413,9 +469,11 @@
             const query = state.search.trim().toLowerCase();
 
             habits = habits.filter(item =>
-                `${item.name} ${item.description} ${item.category}`
-                    .toLowerCase()
-                    .includes(query)
+                [
+                    item.name,
+                    item.description,
+                    item.category
+                ].join(" ").toLowerCase().includes(query)
             );
         }
 
@@ -430,7 +488,6 @@
 
     function createInterface() {
         const page = getPage();
-
         if (!page) return false;
 
         let container = $("#habits-container", page);
@@ -502,8 +559,9 @@
                     .hb-btn:focus-visible,
                     .hb-input:focus-visible,
                     .hb-select:focus-visible,
-                    .hb-textarea:focus-visible {
-                        outline: 3px solid rgba(103,89,216,.22);
+                    .hb-textarea:focus-visible,
+                    .hb-tab:focus-visible {
+                        outline: 3px solid rgba(103,89,216,.25);
                         outline-offset: 2px;
                     }
 
@@ -607,7 +665,7 @@
                     }
 
                     .hb-filter {
-                        width: 170px;
+                        width: 190px;
                     }
 
                     .hb-tabs {
@@ -653,7 +711,7 @@
 
                     .hb-card:hover {
                         transform: translateY(-2px);
-                        box-shadow: 0 9px 25px rgba(35, 35, 70, .07);
+                        box-shadow: 0 9px 25px rgba(35,35,70,.07);
                     }
 
                     .hb-card-top {
@@ -666,12 +724,11 @@
                     .hb-icon {
                         width: 43px;
                         height: 43px;
-                        flex-shrink: 0;
-                        border-radius: 13px;
                         display: grid;
                         place-items: center;
-                        font-size: 21px;
+                        border-radius: 13px;
                         background: var(--hb-bg);
+                        font-size: 22px;
                     }
 
                     .hb-category {
@@ -680,19 +737,20 @@
                         background: var(--hb-bg);
                         color: var(--hb-muted);
                         font-size: 10px;
+                        font-weight: 700;
                     }
 
                     .hb-card h3 {
-                        font-size: 16px;
                         margin: 14px 0 6px;
+                        font-size: 16px;
                         overflow-wrap: anywhere;
                     }
 
                     .hb-description {
-                        font-size: 12px;
+                        min-height: 30px;
                         color: var(--hb-muted);
+                        font-size: 11px;
                         line-height: 1.6;
-                        min-height: 20px;
                         overflow-wrap: anywhere;
                     }
 
@@ -819,7 +877,7 @@
                         align-items: center;
                         justify-content: center;
                         padding: 16px;
-                        background: rgba(15, 18, 35, .58);
+                        background: rgba(15,18,35,.58);
                         backdrop-filter: blur(5px);
                     }
 
@@ -1009,13 +1067,16 @@
                     <input type="search"
                         class="hb-input hb-search"
                         id="hb-search"
-                        placeholder="Search habits...">
+                        placeholder="Search habits..."
+                        aria-label="Search habits">
 
-                    <select class="hb-select hb-filter" id="hb-filter">
+                    <select class="hb-select hb-filter" id="hb-filter"
+                        aria-label="Filter habits">
                         <option value="all">All Habits</option>
                         <option value="completed">Completed Today</option>
                         <option value="pending">Pending Today</option>
                         <option value="daily">Daily Habits</option>
+                        <option value="archived">Archived Habits</option>
                     </select>
                 </div>
 
@@ -1031,6 +1092,9 @@
 
                     <button type="button" class="hb-tab"
                         data-filter="daily">Daily</button>
+
+                    <button type="button" class="hb-tab"
+                        data-filter="archived">Archived</button>
                 </div>
 
                 <div class="hb-list" id="hb-list"></div>
@@ -1172,10 +1236,11 @@
 
                     const key = dateKey(date);
                     const done = isCompleted(habit, key);
+                    const scheduled = isScheduled(habit, date);
                     const todayClass = key === dateKey() ? "today" : "";
 
                     return `
-                        <div class="hb-day">
+                        <div class="hb-day" title="${key}">
                             ${day}
                             <div class="hb-day-dot
                                 ${done ? "done" : ""}
@@ -1200,17 +1265,29 @@
         const habits = getFilteredHabits();
 
         if (!habits.length) {
+            const archivedView = state.filter === "archived";
+
             container.innerHTML = `
                 <div class="hb-empty">
-                    <div style="font-size:38px">🌱</div>
-                    <h3>No Habits Found</h3>
-                    <p>Create a habit or change your search and filters.</p>
+                    <div style="font-size:38px">
+                        ${archivedView ? "📦" : "🌱"}
+                    </div>
+                    <h3>
+                        ${archivedView ? "No Archived Habits" : "No Habits Found"}
+                    </h3>
+                    <p>
+                        ${archivedView
+                            ? "Archived habits will appear here."
+                            : "Create a habit or change your search and filters."}
+                    </p>
 
-                    <button type="button"
-                        class="hb-btn hb-primary"
-                        data-action="add">
-                        Create Your First Habit
-                    </button>
+                    ${!archivedView ? `
+                        <button type="button"
+                            class="hb-btn hb-primary"
+                            data-action="add">
+                            Create Your First Habit
+                        </button>
+                    ` : ""}
                 </div>
             `;
             return;
@@ -1267,35 +1344,55 @@
                         (${weekly.percentage}%)
                     </div>
 
-                    <button type="button"
-                        class="hb-checkin ${completed ? "done" : ""}"
-                        data-action="toggle"
-                        data-id="${escapeHTML(habit.id)}"
-                        ${!scheduled ? "disabled" : ""}>
-
-                        ${
-                            !scheduled
-                                ? "Not Scheduled Today"
-                                : completed
-                                    ? "✓ Completed Today — Undo"
-                                    : "Mark as Complete"
-                        }
-                    </button>
+                    ${!habit.archived ? `
+                        <button type="button"
+                            class="hb-checkin ${completed ? "done" : ""}"
+                            data-action="toggle"
+                            data-id="${escapeHTML(habit.id)}"
+                            ${!scheduled ? "disabled" : ""}>
+                            ${
+                                !scheduled
+                                    ? "Not Scheduled Today"
+                                    : completed
+                                        ? "✓ Completed Today — Undo"
+                                        : "Mark as Complete"
+                            }
+                        </button>
+                    ` : `
+                        <div style="
+                            padding:10px;
+                            border-radius:10px;
+                            background:var(--hb-bg);
+                            color:var(--hb-muted);
+                            text-align:center;
+                            font-size:11px">
+                            Archived Habit
+                        </div>
+                    `}
 
                     <div class="hb-card-actions">
-                        <button type="button"
-                            class="hb-small"
-                            data-action="edit"
-                            data-id="${escapeHTML(habit.id)}">
-                            Edit
-                        </button>
+                        ${habit.archived ? `
+                            <button type="button"
+                                class="hb-small"
+                                data-action="restore"
+                                data-id="${escapeHTML(habit.id)}">
+                                Restore
+                            </button>
+                        ` : `
+                            <button type="button"
+                                class="hb-small"
+                                data-action="edit"
+                                data-id="${escapeHTML(habit.id)}">
+                                Edit
+                            </button>
 
-                        <button type="button"
-                            class="hb-small"
-                            data-action="archive"
-                            data-id="${escapeHTML(habit.id)}">
-                            Archive
-                        </button>
+                            <button type="button"
+                                class="hb-small"
+                                data-action="archive"
+                                data-id="${escapeHTML(habit.id)}">
+                                Archive
+                            </button>
+                        `}
 
                         <button type="button"
                             class="hb-small danger"
@@ -1456,7 +1553,10 @@
         const selectedDays = $$(".hb-day-option.selected")
             .map(button => Number(button.dataset.day));
 
-        if (frequency === "weekly" && !selectedDays.length) {
+        if (
+            frequency === "weekly" &&
+            !selectedDays.length
+        ) {
             notify("Please select at least one day.", "error");
             return;
         }
@@ -1474,12 +1574,13 @@
             frequency,
             targetDays: frequency === "weekly"
                 ? selectedDays
-                : [0, 1, 2, 3, 4, 5, 6],
+                : DAYS,
             icon: $("#hb-icon")?.value.trim() || "✨",
             color: existing?.color || "#6759D8",
             createdAt: existing?.createdAt || new Date().toISOString(),
             completedDates: existing?.completedDates || [],
-            archived: false
+            archived: false,
+            archivedAt: null
         });
 
         const previousHabits = [...state.habits];
@@ -1488,6 +1589,8 @@
             const index = state.habits.findIndex(item =>
                 item.id === existing.id
             );
+
+            if (index < 0) return;
 
             state.habits[index] = habitData;
         } else {
@@ -1514,11 +1617,9 @@
     ===================================================== */
 
     function toggleHabit(id) {
-        const habit = state.habits.find(item =>
-            item.id === id && !item.archived
-        );
+        const habit = findHabit(id);
 
-        if (!habit) return;
+        if (!habit || habit.archived) return;
 
         if (!isScheduled(habit)) {
             notify("This habit is not scheduled for today.", "error");
@@ -1548,17 +1649,19 @@
     }
 
     /* =====================================================
-       EDIT / DELETE / ARCHIVE
+       EDIT / DELETE / ARCHIVE / RESTORE
     ===================================================== */
 
     function editHabit(id) {
-        const habit = state.habits.find(item => item.id === id);
+        const habit = findHabit(id);
 
-        if (habit) openModal(habit);
+        if (habit && !habit.archived) {
+            openModal(habit);
+        }
     }
 
     async function deleteHabit(id) {
-        const habit = state.habits.find(item => item.id === id);
+        const habit = findHabit(id);
         if (!habit) return;
 
         const confirmed = await confirmAction(
@@ -1583,11 +1686,13 @@
     }
 
     function archiveHabit(id) {
-        const habit = state.habits.find(item => item.id === id);
-        if (!habit) return;
+        const habit = findHabit(id);
+
+        if (!habit || habit.archived) return;
 
         const success = updateHabit(id, item => {
             item.archived = true;
+            item.archivedAt = new Date().toISOString();
             return item;
         });
 
@@ -1595,6 +1700,23 @@
 
         render();
         notify("Habit archived.");
+    }
+
+    function restoreHabit(id) {
+        const habit = findHabit(id);
+
+        if (!habit || !habit.archived) return;
+
+        const success = updateHabit(id, item => {
+            item.archived = false;
+            item.archivedAt = null;
+            return item;
+        });
+
+        if (!success) return;
+
+        render();
+        notify("Habit restored successfully.");
     }
 
     /* =====================================================
@@ -1650,6 +1772,10 @@
                     case "archive":
                         archiveHabit(id);
                         break;
+
+                    case "restore":
+                        restoreHabit(id);
+                        break;
                 }
 
                 return;
@@ -1671,6 +1797,7 @@
                 if (filter) filter.value = state.filter;
 
                 render();
+                return;
             }
 
             const modal = $("#hb-modal");
@@ -1708,7 +1835,10 @@
             state.escapeBound = true;
 
             document.addEventListener("keydown", event => {
-                if (event.key === "Escape") {
+                if (
+                    event.key === "Escape" &&
+                    $("#hb-modal")?.classList.contains("open")
+                ) {
                     closeModal();
                 }
             });
@@ -1759,11 +1889,33 @@
     window.FocuslyHabits = {
         init,
         refresh,
-        getHabits: () => state.habits.map(item => ({ ...item })),
+        getHabits,
         getStats,
         getCurrentStreak,
         getBestStreak,
-        getWeeklyStats
+        getWeeklyStats,
+        isScheduled,
+        isCompleted,
+        addHabit: function (data) {
+            const habit = normalizeHabit(data);
+
+            if (!habit.name.trim()) return false;
+
+            state.habits.unshift(habit);
+
+            if (!saveHabits()) {
+                state.habits.shift();
+                return false;
+            }
+
+            render();
+            return habit.id;
+        },
+        deleteHabit: async function (id) {
+            await deleteHabit(id);
+        },
+        archiveHabit,
+        restoreHabit
     };
 
     if (document.readyState === "loading") {
