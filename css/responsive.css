@@ -1,14 +1,15 @@
 /* =========================================================
    FOCUSLY — RESPONSIVE DESIGN SYSTEM
    File: css/responsive.css
+
    Premium • Mobile First • Tablet • Desktop
-   Accessible • Touch Optimized • Theme Ready
-   ========================================================= */
+   Android Optimized • Touch Friendly • Theme Ready
+========================================================= */
 
 
 /* =========================================================
    1. RESPONSIVE DESIGN TOKENS
-   ========================================================= */
+========================================================= */
 
 :root {
     --responsive-page-gutter: clamp(14px, 2.2vw, 34px);
@@ -25,7 +26,7 @@
 
 /* =========================================================
    2. GLOBAL RESPONSIVE FOUNDATION
-   ========================================================= */
+========================================================= */
 
 *,
 *::before,
@@ -47,6 +48,7 @@ html {
 body {
     width: 100%;
     min-width: 320px;
+
     min-height: 100vh;
     min-height: 100dvh;
 
@@ -98,10 +100,14 @@ iframe {
     max-width: 100%;
 }
 
+.hidden {
+    display: none !important;
+}
+
 
 /* =========================================================
    3. APPLICATION SHELL
-   ========================================================= */
+========================================================= */
 
 html body .app-shell {
     position: relative;
@@ -145,6 +151,7 @@ html body .page-container {
 }
 
 html body .page-section {
+    width: 100%;
     min-width: 0;
     max-width: 100%;
 }
@@ -158,7 +165,7 @@ html body .page-section canvas {
 
 /* =========================================================
    4. FLUID TYPOGRAPHY
-   ========================================================= */
+========================================================= */
 
 html body .page-container h1 {
     font-size: clamp(1.45rem, 2.3vw, 2.15rem);
@@ -188,7 +195,7 @@ html body .page-container p {
 
 /* =========================================================
    5. DESKTOP SIDEBAR
-   ========================================================= */
+========================================================= */
 
 @media (min-width: 901px) {
 
@@ -220,7 +227,6 @@ html body .page-container p {
 
     html body .main-area {
         width: calc(100% - var(--sidebar-width, 260px));
-
         margin-left: var(--sidebar-width, 260px);
     }
 
@@ -230,20 +236,12 @@ html body .page-container p {
     html body #mobile-menu-toggle {
         display: none !important;
     }
-
-    html body .mobile-more-menu {
-        display: flex;
-    }
-
-    html body .mobile-more-menu.hidden {
-        display: none !important;
-    }
 }
 
 
 /* =========================================================
    6. LARGE DESKTOP
-   ========================================================= */
+========================================================= */
 
 @media (min-width: 1440px) {
 
@@ -266,7 +264,7 @@ html body .page-container p {
 
 /* =========================================================
    7. LAPTOP
-   ========================================================= */
+========================================================= */
 
 @media (min-width: 1101px) and (max-width: 1439px) {
 
@@ -282,7 +280,7 @@ html body .page-container p {
 
 /* =========================================================
    8. TABLET LAYOUT
-   ========================================================= */
+========================================================= */
 
 @media (min-width: 769px) and (max-width: 900px) {
 
@@ -300,10 +298,7 @@ html body .page-container p {
         padding-inline: clamp(18px, 3vw, 30px);
     }
 
-    html body .dashboard-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
+    html body .dashboard-grid,
     html body .stats-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -312,7 +307,7 @@ html body .page-container p {
 
 /* =========================================================
    9. TABLET AND MOBILE SIDEBAR
-   ========================================================= */
+========================================================= */
 
 @media (max-width: 900px) {
 
@@ -381,6 +376,13 @@ html body .page-container p {
     html body .main-area {
         width: 100%;
         margin-left: 0;
+
+        padding-bottom:
+            calc(
+                var(--responsive-mobile-nav-height) +
+                var(--responsive-safe-bottom) +
+                18px
+            );
     }
 
     html body .mobile-menu-toggle,
@@ -397,7 +399,7 @@ html body .page-container p {
 
 /* =========================================================
    10. TOPBAR RESPONSIVE FOUNDATION
-   ========================================================= */
+========================================================= */
 
 html body .topbar {
     display: flex;
@@ -411,7 +413,6 @@ html body .topbar {
 
 html body .breadcrumb {
     flex: 1 1 auto;
-
     min-width: 0;
 
     overflow: hidden;
@@ -443,7 +444,7 @@ html body .live-clock {
 
 /* =========================================================
    11. TABLET TOPBAR
-   ========================================================= */
+========================================================= */
 
 @media (max-width: 900px) {
 
@@ -468,7 +469,7 @@ html body .live-clock {
 
 /* =========================================================
    12. MOBILE MAIN CONTENT
-   ========================================================= */
+========================================================= */
 
 @media (max-width: 768px) {
 
@@ -488,13 +489,6 @@ html body .live-clock {
         min-height: 100dvh;
 
         margin-left: 0;
-
-        padding-bottom:
-            calc(
-                var(--responsive-mobile-nav-height) +
-                var(--responsive-safe-bottom) +
-                14px
-            );
     }
 
     html body .page-container {
@@ -533,7 +527,7 @@ html body .live-clock {
 
 /* =========================================================
    13. MOBILE TOPBAR
-   ========================================================= */
+========================================================= */
 
 @media (max-width: 768px) {
 
@@ -601,7 +595,7 @@ html body .live-clock {
 
 /* =========================================================
    14. MOBILE BOTTOM NAVIGATION
-   ========================================================= */
+========================================================= */
 
 @media (max-width: 900px) {
 
@@ -691,7 +685,11 @@ html body .live-clock {
 
 /* =========================================================
    15. MOBILE MORE MENU
-   ========================================================= */
+========================================================= */
+
+.mobile-more-menu.hidden {
+    display: none !important;
+}
 
 @media (max-width: 900px) {
 
@@ -710,6 +708,8 @@ html body .live-clock {
         padding: 12px;
 
         overflow: hidden;
+
+        background: rgba(15, 23, 42, .28);
     }
 
     html body .mobile-more-menu.hidden {
@@ -719,6 +719,11 @@ html body .live-clock {
     html body .mobile-more-backdrop {
         position: absolute;
         inset: 0;
+
+        background: rgba(15, 23, 42, .42);
+
+        -webkit-backdrop-filter: blur(3px);
+        backdrop-filter: blur(3px);
     }
 
     html body .mobile-more-sheet {
@@ -740,17 +745,41 @@ html body .live-clock {
             18px
             16px
             max(18px, var(--responsive-safe-bottom));
+
+        border-radius: 24px 24px 16px 16px;
+
+        background: var(--surface, #ffffff);
+    }
+
+    html body .mobile-more-header {
+        display: flex;
+
+        align-items: center;
+        justify-content: space-between;
+
+        gap: 12px;
+
+        flex-shrink: 0;
+
+        padding-bottom: 15px;
     }
 
     html body .mobile-more-grid {
-        width: 100%;
+        display: grid;
 
+        grid-template-columns: minmax(0, 1fr);
+
+        width: 100%;
         min-height: 0;
 
         overflow-x: hidden;
         overflow-y: auto;
 
         overscroll-behavior: contain;
+
+        gap: 10px;
+
+        padding-bottom: 8px;
     }
 
     html body .more-feature-card {
@@ -762,7 +791,7 @@ html body .live-clock {
 
 /* =========================================================
    16. RESPONSIVE GRID FOUNDATION
-   ========================================================= */
+========================================================= */
 
 html body .dashboard-grid,
 html body .content-grid,
@@ -801,7 +830,7 @@ html body .timer-layout > * {
 
 /* =========================================================
    17. TABLET GRID ADJUSTMENTS
-   ========================================================= */
+========================================================= */
 
 @media (max-width: 900px) {
 
@@ -820,7 +849,7 @@ html body .timer-layout > * {
 
 /* =========================================================
    18. SMALL MOBILE
-   ========================================================= */
+========================================================= */
 
 @media (max-width: 480px) {
 
@@ -879,7 +908,7 @@ html body .timer-layout > * {
 
 /* =========================================================
    19. EXTRA SMALL MOBILE
-   ========================================================= */
+========================================================= */
 
 @media (max-width: 360px) {
 
@@ -919,7 +948,7 @@ html body .timer-layout > * {
 
 /* =========================================================
    20. ANDROID TOUCH DEVICES
-   ========================================================= */
+========================================================= */
 
 @media (hover: none) and (pointer: coarse) {
 
@@ -938,7 +967,7 @@ html body .timer-layout > * {
 
 /* =========================================================
    21. MOBILE LANDSCAPE
-   ========================================================= */
+========================================================= */
 
 @media (max-width: 900px) and (orientation: landscape) {
 
@@ -980,7 +1009,7 @@ html body .timer-layout > * {
 
 /* =========================================================
    22. DARK THEME RESPONSIVE SUPPORT
-   ========================================================= */
+========================================================= */
 
 [data-theme="dark"] .mobile-bottom-nav {
     background: var(--surface);
@@ -993,10 +1022,14 @@ html body .timer-layout > * {
     background: rgba(0, 0, 0, .65);
 }
 
+[data-theme="dark"] .mobile-more-backdrop {
+    background: rgba(0, 0, 0, .58);
+}
+
 
 /* =========================================================
    23. ACCESSIBILITY
-   ========================================================= */
+========================================================= */
 
 html body button:focus-visible,
 html body a:focus-visible,
@@ -1017,7 +1050,7 @@ html body textarea:focus-visible {
 
 /* =========================================================
    24. OVERFLOW PROTECTION
-   ========================================================= */
+========================================================= */
 
 html body .page-container,
 html body .page-section,
@@ -1049,7 +1082,7 @@ html body .panel > * {
 
 /* =========================================================
    25. FOCUS TIMER — RESPONSIVE LAYOUT
-   ========================================================= */
+========================================================= */
 
 #page-timer {
     min-width: 0;
@@ -1318,7 +1351,7 @@ html body .panel > * {
 
 /* =========================================================
    26. TIMER — DESKTOP
-   ========================================================= */
+========================================================= */
 
 @media (min-width: 1200px) {
 
@@ -1338,7 +1371,7 @@ html body .panel > * {
 
 /* =========================================================
    27. TIMER — TABLET
-   ========================================================= */
+========================================================= */
 
 @media (min-width: 601px) and (max-width: 900px) {
 
@@ -1367,7 +1400,7 @@ html body .panel > * {
 
 /* =========================================================
    28. TIMER — MOBILE
-   ========================================================= */
+========================================================= */
 
 @media (max-width: 600px) {
 
@@ -1486,7 +1519,7 @@ html body .panel > * {
 
 /* =========================================================
    29. TIMER — EXTRA SMALL PHONES
-   ========================================================= */
+========================================================= */
 
 @media (max-width: 360px) {
 
@@ -1535,7 +1568,7 @@ html body .panel > * {
 
 /* =========================================================
    30. TIMER — LANDSCAPE
-   ========================================================= */
+========================================================= */
 
 @media (max-width: 900px) and (orientation: landscape) {
 
@@ -1569,7 +1602,7 @@ html body .panel > * {
 
 /* =========================================================
    31. TOUCH TARGETS
-   ========================================================= */
+========================================================= */
 
 @media (hover: none) and (pointer: coarse) {
 
@@ -1584,7 +1617,7 @@ html body .panel > * {
 
 /* =========================================================
    32. REDUCED MOTION
-   ========================================================= */
+========================================================= */
 
 @media (prefers-reduced-motion: reduce) {
 
