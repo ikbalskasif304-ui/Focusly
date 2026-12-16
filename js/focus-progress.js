@@ -1,651 +1,354 @@
 /* =========================================================
-   FOCUSLY — FOCUS PROGRESS & CHAPTER TRACKING
+   FOCUSLY — FOCUS PROGRESS & ANALYTICS
    File: js/focus-progress.js
+   Version: 2.0.0
 
    Features:
-   - Subject-based chapter selection
-   - Chapter-wise completed study tracking
-   - Subject-wise focus analytics
-   - Today's focus summary
-   - LocalStorage persistence
-   - Integrates with existing Focusly Timer
+   - Chapter selection for focus sessions
+   - Subject-wise study analytics
+   - Chapter-wise study analytics
+   - Today's focus statistics
+   - Completed session tracking
+   - Responsive premium analytics panel
+   - Dark mode support
+   - Duplicate initialization protection
+   - LocalStorage through FocuslyStorage only
    ========================================================= */
 
-(function () {
+(() => {
     "use strict";
 
-    const STORAGE_KEY = "focusly_focus_chapter_v1";
+    if (window.FocuslyProgress) return;
 
-    const SELECTORS = {
-        page: "#page-timer",
-        subject: "#timer-subject",
-        context: ".timer-session-context",
-        contextFields: ".timer-context-fields",
-        timerPanel: ".timer-panel"
+    const STORAGE = window.FocuslyStorage;
+
+    const CONFIG = {
+        chapterKey: "focusly_focus_chapter_v2",
+        styleId: "focusly-progress-styles",
+        panelId: "focusly-analytics-panel",
+        chapterFieldId: "focusly-chapter-field",
+        chapterSelectId: "focusly-chapter-select"
     };
 
-    let selectedChapterId = "";
     let initialized = false;
+    let refreshTimer = null;
+
+    /* =====================================================
+       1. HELPERS
+       ===================================================== */
 
     function getStorage() {
         return window.FocuslyStorage || null;
     }
 
-    function getSubjectsAPI() {
-        return window.FocuslySubjects || null;
-    }
-
-    function getElement(selector) {
-        return document.querySelector(selector);
-    }
-
-    function getSubjects() {
-        try {
-            return getStorage()?.getAllItems?.("subjects") || [];
-        } catch (error) {
-            console.warn("[Focus Progress] Subjects unavailable.", error);
-            return [];
-        }
-    }
-
-    function getChapters() {
-        try {
-            const api = getSubjectsAPI();
-
-            if (typeof api?.getChapters === "function") {
-                return api.getChapters();
-            }
-
-            return getStorage()?.getAllItems?.("chapters") || [];
-        } catch (error) {
-            console.warn("[Focus Progress] Chapters unavailable.", error);
-            return [];
-        }
-    }
-
-    function getSessions() {
-        try {
-            return getStorage()?.getAllItems?.("studySessions") || [];
-        } catch (error) {
-            console.warn("[Focus Progress] Sessions unavailable.", error);
-            return [];
-        }
-    }
-
-    function getSelectedSubjectId() {
-        return getElement(SELECTORS.subject)?.value || "";
-    }
-
-    function getSelectedChapter() {
-        return getChapters().find(
-            chapter => chapter.id === selectedChapterId
-        ) || null;
-    }
-
-    function loadSelection() {
-        try {
-            const saved = JSON.parse(
-                localStorage.getItem(STORAGE_KEY) || "{}"
-            );
-
-            selectedChapterId = saved.chapterId || "";
-        } catch (error) {
-            selectedChapterId = "";
-        }
-    }
-
-    function saveSelection() {
-        try {
-            localStorage.setItem(
-                STORAGE_KEY,
-                JSON.stringify({
-                    chapterId: selectedChapterId
-                })
-            );
-        } catch (error) {
-            console.warn("[Focus Progress] Selection could not be saved.");
-        }
-    }
-
-    /* =====================================================
-       1. CHAPTER SELECTOR
-       ===================================================== */
-
-    function createChapterSelector() {
-        const fields = getElement(SELECTORS.contextFields);
-
-        if (!fields || document.getElementById("timer-chapter")) {
-            return;
-        }
-
-        const wrapper = document.createElement("div");
-
-        wrapper.className = "timer-context-field";
-        wrapper.id = "focus-chapter-field";
-
-        wrapper.innerHTML = `
-            <label for="timer-chapter">
-                Chapter
-                <span>Optional</span>
-            </label>
-
-            <select id="timer-chapter">
-                <option value="">Select a chapter</option>
-            </select>
-
-            <small>
-                Choose the chapter you are studying in this session.
-            </small>
-        `;
-
-        fields.appendChild(wrapper);
-
-        const select = document.getElementById("timer-chapter");
-
-        select.addEventListener("change", function () {
-            selectedChapterId = this.value || "";
-            saveSelection();
-        });
-    }
-
-    function populateChapters() {
-        const select = document.getElementById("timer-chapter");
-
-        if (!select) return;
-
-        const subjectId = getSelectedSubjectId();
-
-        const currentValue = selectedChapterId;
-
-        const chapters = getChapters().filter(chapter => {
-            return (
-                chapter.subjectId === subjectId &&
-                !chapter.archived
-            );
-        });
-
-        select.innerHTML = `
-            <option value="">Select a chapter</option>
-        `;
-
-        if (!subjectId) {
-            select.innerHTML = `
-                <option value="">Choose a subject first</option>
-            `;
-
-            select.disabled = true;
-            selectedChapterId = "";
-            saveSelection();
-
-            return;
-        }
-
-        select.disabled = false;
-
-        chapters.forEach(chapter => {
-            if (!chapter.id) return;
-
-            const option = document.createElement("option");
-
-            option.value = chapter.id;
-            option.textContent = chapter.title || "Untitled Chapter";
-
-            select.appendChild(option);
-        });
-
-        const validSelection = chapters.some(
-            chapter => chapter.id === currentValue
-        );
-
-        selectedChapterId = validSelection ? currentValue : "";
-
-        select.value = selectedChapterId;
-
-        saveSelection();
-    }
-
-    /* =====================================================
-       2. SESSION INTEGRATION
-       ===================================================== */
-
-    function updateCompletedSession(event) {
-        const detail = event.detail || {};
-
-        if (detail.mode !== "focus") return;
-
-        const session = detail.session;
-
-        if (!session?.id) {
-            console.warn(
-                "[Focus Progress] Completed session has no ID."
-            );
-            return;
-        }
-
-        const chapter = getSelectedChapter();
-
-        if (!chapter) return;
-
+    function getCollection(name) {
         const storage = getStorage();
 
-        if (typeof storage?.updateItem !== "function") {
-            console.warn(
-                "[Focus Progress] Storage update API unavailable."
-            );
-            return;
+        if (!storage || typeof storage.getAllItems !== "function") {
+            return [];
         }
 
         try {
-            storage.updateItem(
-                "studySessions",
-                session.id,
-                {
-                    chapterId: chapter.id,
-                    chapter: chapter.title,
-                    subjectId: getSelectedSubjectId()
-                }
-            );
-
-            renderAnalytics();
-
+            const result = storage.getAllItems(name);
+            return Array.isArray(result) ? result : [];
         } catch (error) {
-            console.error(
-                "[Focus Progress] Chapter tracking failed.",
-                error
-            );
+            console.warn("[Focusly Progress] Could not read:", name, error);
+            return [];
         }
     }
 
-    /* =====================================================
-       3. DATE HELPERS
-       ===================================================== */
+    function escapeHTML(value) {
+        return String(value ?? "").replace(/[&<>"']/g, character => ({
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#039;"
+        })[character]);
+    }
+
+    function localDateKey(value = new Date()) {
+        const date = value instanceof Date ? value : new Date(value);
+
+        if (Number.isNaN(date.getTime())) return "";
+
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, "0");
+        const day = String(date.getDate()).padStart(2, "0");
+
+        return `${year}-${month}-${day}`;
+    }
 
     function isToday(value) {
         if (!value) return false;
 
-        const date = new Date(value);
-
-        return (
-            !Number.isNaN(date.getTime()) &&
-            date.toDateString() === new Date().toDateString()
-        );
-    }
-
-    function getTodaySessions() {
-        return getSessions().filter(session => {
-            return (
-                isToday(
-                    session.completedAt || session.createdAt
-                ) &&
-                Number(session.durationMinutes) > 0
-            );
-        });
-    }
-
-    function getTotalMinutes(sessions) {
-        return sessions.reduce((total, session) => {
-            const minutes = Number(session.durationMinutes || 0);
-
-            return total + (
-                Number.isFinite(minutes) && minutes > 0
-                    ? minutes
-                    : 0
-            );
-        }, 0);
+        return localDateKey(value) === localDateKey();
     }
 
     function formatMinutes(minutes) {
-        const safe = Math.max(0, Math.round(minutes));
-
-        const hours = Math.floor(safe / 60);
-        const remaining = safe % 60;
+        const total = Math.max(0, Math.round(Number(minutes) || 0));
+        const hours = Math.floor(total / 60);
+        const remaining = total % 60;
 
         if (hours > 0) {
             return `${hours}h ${remaining}m`;
         }
 
-        return `${remaining} min`;
+        return `${remaining}m`;
+    }
+
+    function getSelectedChapter() {
+        const select = document.getElementById(CONFIG.chapterSelectId);
+        return select ? select.value : "";
+    }
+
+    function saveSelectedChapter(id) {
+        try {
+            localStorage.setItem(CONFIG.chapterKey, id || "");
+        } catch (error) {
+            console.warn("[Focusly Progress] Could not save chapter selection.");
+        }
+    }
+
+    function getSavedChapter() {
+        try {
+            return localStorage.getItem(CONFIG.chapterKey) || "";
+        } catch (error) {
+            return "";
+        }
     }
 
     /* =====================================================
-       4. ANALYTICS UI
+       2. STYLES
        ===================================================== */
 
-    function createAnalyticsPanel() {
-        const timerPanel = getElement(SELECTORS.timerPanel);
-
-        if (!timerPanel) return;
-
-        if (document.getElementById("focus-progress-analytics")) {
-            return;
-        }
-
-        const panel = document.createElement("section");
-
-        panel.id = "focus-progress-analytics";
-        panel.className = "focus-progress-analytics";
-
-        panel.innerHTML = `
-            <div class="focus-progress-heading">
-                <div>
-                    <span class="focus-progress-eyebrow">
-                        YOUR STUDY PERFORMANCE
-                    </span>
-
-                    <h3>Focus Analytics</h3>
-
-                    <p>
-                        Track your progress by subject and chapter.
-                    </p>
-                </div>
-
-                <span class="focus-progress-icon" aria-hidden="true">
-                    ◈
-                </span>
-            </div>
-
-            <div class="focus-progress-summary">
-                <article class="focus-progress-stat">
-                    <span>Today's Focus</span>
-                    <strong id="focus-analytics-today">0 min</strong>
-                </article>
-
-                <article class="focus-progress-stat">
-                    <span>Completed Sessions</span>
-                    <strong id="focus-analytics-sessions">0</strong>
-                </article>
-
-                <article class="focus-progress-stat">
-                    <span>Subjects Studied</span>
-                    <strong id="focus-analytics-subjects">0</strong>
-                </article>
-            </div>
-
-            <div class="focus-progress-section">
-                <h4>Subject Progress</h4>
-                <div id="focus-subject-progress-list"></div>
-            </div>
-
-            <div class="focus-progress-section">
-                <h4>Chapter Study Time</h4>
-                <div id="focus-chapter-progress-list"></div>
-            </div>
-        `;
-
-        timerPanel.insertAdjacentElement("afterend", panel);
-
-        injectAnalyticsStyles();
-    }
-
-    /* =====================================================
-       5. ANALYTICS STYLES
-       ===================================================== */
-
-    function injectAnalyticsStyles() {
-        if (document.getElementById("focus-progress-styles")) {
-            return;
-        }
+    function injectStyles() {
+        if (document.getElementById(CONFIG.styleId)) return;
 
         const style = document.createElement("style");
-
-        style.id = "focus-progress-styles";
+        style.id = CONFIG.styleId;
 
         style.textContent = `
-            #focus-progress-analytics {
-                --fp-primary: #6158e8;
-                --fp-secondary: #a16ae5;
-                --fp-teal: #20b99d;
-
-                margin-top: 24px;
-                padding: 24px;
-
-                border: 1px solid rgba(112,102,225,.17);
-                border-radius: 25px;
-
-                background:
-                    radial-gradient(
-                        circle at 100% 0%,
-                        rgba(56,201,213,.10),
-                        transparent 35%
-                    ),
-                    linear-gradient(
-                        145deg,
-                        var(--surface, #ffffff),
-                        rgba(97,88,232,.035)
-                    );
-
-                box-shadow:
-                    0 16px 42px rgba(72,68,150,.07),
-                    inset 0 1px 0 rgba(255,255,255,.55);
-            }
-
-            .focus-progress-heading {
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-                gap: 15px;
-                margin-bottom: 22px;
-            }
-
-            .focus-progress-eyebrow {
-                color: var(--fp-primary);
-                font-size: .66rem;
-                font-weight: 850;
-                letter-spacing: .13em;
-            }
-
-            .focus-progress-heading h3 {
-                margin: 7px 0 4px;
-                color: var(--text-primary);
-                font-size: 1.35rem;
-                font-weight: 850;
-            }
-
-            .focus-progress-heading p {
-                color: var(--text-muted);
-                font-size: .8rem;
-                line-height: 1.5;
-            }
-
-            .focus-progress-icon {
+            #${CONFIG.chapterFieldId} {
                 display: grid;
-                place-items: center;
-                width: 48px;
-                height: 48px;
-                flex: 0 0 48px;
-
-                border-radius: 16px;
-                color: white;
-
-                font-size: 1.5rem;
-
-                background:
-                    linear-gradient(
-                        135deg,
-                        var(--fp-primary),
-                        var(--fp-secondary),
-                        #38bfcf
-                    );
-
-                box-shadow:
-                    0 8px 20px rgba(97,88,232,.22);
-
-                animation: focusProgressFloat 4s ease-in-out infinite;
-            }
-
-            .focus-progress-summary {
-                display: grid;
-                grid-template-columns: repeat(3,minmax(0,1fr));
-                gap: 12px;
-                margin-bottom: 25px;
-            }
-
-            .focus-progress-stat {
+                gap: 7px;
                 min-width: 0;
-                padding: 16px;
-
-                border: 1px solid rgba(112,102,225,.13);
-                border-radius: 17px;
-
-                background:
-                    linear-gradient(
-                        135deg,
-                        rgba(97,88,232,.075),
-                        rgba(56,201,213,.045)
-                    );
+                margin-top: 14px;
             }
 
-            .focus-progress-stat span {
-                display: block;
-                color: var(--text-muted);
-                font-size: .73rem;
+            #${CONFIG.chapterFieldId} label {
+                font-size: .82rem;
                 font-weight: 700;
+                color: var(--text-primary, #172b4d);
             }
 
-            .focus-progress-stat strong {
-                display: block;
-                margin-top: 9px;
-
-                color: var(--fp-primary);
-                font-size: clamp(1.15rem,3vw,1.6rem);
-                font-weight: 850;
-                overflow-wrap: anywhere;
+            #${CONFIG.chapterSelectId} {
+                width: 100%;
+                min-width: 0;
+                min-height: 46px;
+                padding: 10px 12px;
+                border: 1px solid var(--border-color, #dce3ec);
+                border-radius: 12px;
+                background: var(--surface, #fff);
+                color: var(--text-primary, #172b4d);
+                font: inherit;
+                outline: none;
             }
 
-            .focus-progress-section {
+            #${CONFIG.chapterSelectId}:focus {
+                border-color: #6366f1;
+                box-shadow: 0 0 0 3px rgba(99,102,241,.14);
+            }
+
+            #${CONFIG.chapterFieldId} small {
+                font-size: .72rem;
+                line-height: 1.45;
+                color: var(--text-muted, #718096);
+            }
+
+            #${CONFIG.panelId} {
+                width: 100%;
                 margin-top: 22px;
+                padding: 22px;
+                border: 1px solid var(--border-color, #e5e7eb);
+                border-radius: 22px;
+                background:
+                    radial-gradient(circle at 100% 0%, rgba(99,102,241,.12), transparent 35%),
+                    radial-gradient(circle at 0% 100%, rgba(20,184,166,.10), transparent 35%),
+                    var(--surface, #fff);
+                box-shadow: var(--shadow-sm, 0 8px 28px rgba(15,23,42,.05));
+                color: var(--text-primary, #172b4d);
+                overflow: hidden;
             }
 
-            .focus-progress-section h4 {
-                margin-bottom: 13px;
-                color: var(--text-primary);
-                font-size: .92rem;
-                font-weight: 850;
-            }
-
-            .focus-progress-empty {
-                padding: 17px;
-                border: 1px dashed rgba(112,102,225,.22);
-                border-radius: 14px;
-
-                color: var(--text-muted);
-                font-size: .8rem;
-                text-align: center;
-            }
-
-            .focus-progress-item {
-                margin-bottom: 13px;
-                padding: 14px;
-
-                border: 1px solid rgba(112,102,225,.11);
-                border-radius: 15px;
-
-                background: rgba(97,88,232,.035);
-            }
-
-            .focus-progress-item-top {
+            #${CONFIG.panelId} .fp-heading {
                 display: flex;
-                justify-content: space-between;
                 align-items: center;
+                justify-content: space-between;
+                gap: 14px;
                 flex-wrap: wrap;
-                gap: 8px;
-
-                margin-bottom: 10px;
+                margin-bottom: 20px;
             }
 
-            .focus-progress-item-name {
-                color: var(--text-primary);
-                font-size: .83rem;
+            #${CONFIG.panelId} .fp-heading h2 {
+                margin: 3px 0 5px;
+                font-size: 1.3rem;
                 font-weight: 800;
             }
 
-            .focus-progress-item-value {
-                color: var(--fp-primary);
-                font-size: .77rem;
-                font-weight: 850;
+            #${CONFIG.panelId} .fp-heading p {
+                margin: 0;
+                color: var(--text-muted, #718096);
+                font-size: .83rem;
             }
 
-            .focus-progress-track {
+            #${CONFIG.panelId} .fp-eyebrow {
+                font-size: .68rem;
+                font-weight: 800;
+                letter-spacing: .12em;
+                color: #6366f1;
+            }
+
+            #${CONFIG.panelId} .fp-stats {
+                display: grid;
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                gap: 13px;
+                margin-bottom: 24px;
+            }
+
+            #${CONFIG.panelId} .fp-stat {
+                min-width: 0;
+                padding: 17px;
+                border: 1px solid var(--border-color, #e5e7eb);
+                border-radius: 17px;
+                background: var(--surface, #fff);
+                transition: transform .2s ease, box-shadow .2s ease;
+            }
+
+            #${CONFIG.panelId} .fp-stat:hover {
+                transform: translateY(-3px);
+                box-shadow: 0 10px 24px rgba(99,102,241,.10);
+            }
+
+            #${CONFIG.panelId} .fp-stat span {
+                display: block;
+                margin-bottom: 9px;
+                color: var(--text-muted, #718096);
+                font-size: .76rem;
+            }
+
+            #${CONFIG.panelId} .fp-stat strong {
+                display: block;
+                font-size: clamp(1.25rem, 3vw, 1.8rem);
+                font-weight: 800;
+                overflow-wrap: anywhere;
+            }
+
+            #${CONFIG.panelId} .fp-section {
+                margin-top: 22px;
+            }
+
+            #${CONFIG.panelId} .fp-section-title {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                gap: 10px;
+                margin-bottom: 13px;
+            }
+
+            #${CONFIG.panelId} .fp-section-title h3 {
+                margin: 0;
+                font-size: 1rem;
+                font-weight: 800;
+            }
+
+            #${CONFIG.panelId} .fp-section-title span {
+                font-size: .75rem;
+                color: var(--text-muted, #718096);
+            }
+
+            #${CONFIG.panelId} .fp-list {
+                display: grid;
+                gap: 12px;
+            }
+
+            #${CONFIG.panelId} .fp-item {
+                min-width: 0;
+                padding: 13px 14px;
+                border: 1px solid var(--border-color, #e5e7eb);
+                border-radius: 14px;
+                background: var(--surface, #fff);
+            }
+
+            #${CONFIG.panelId} .fp-item-top {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+                margin-bottom: 9px;
+            }
+
+            #${CONFIG.panelId} .fp-item-name {
+                min-width: 0;
+                font-size: .85rem;
+                font-weight: 700;
+                overflow-wrap: anywhere;
+            }
+
+            #${CONFIG.panelId} .fp-item-time {
+                flex-shrink: 0;
+                font-size: .78rem;
+                font-weight: 800;
+            }
+
+            #${CONFIG.panelId} .fp-track {
                 height: 8px;
+                border-radius: 20px;
+                background: var(--border-color, #e5e7eb);
                 overflow: hidden;
-
-                border-radius: 999px;
-                background: rgba(112,102,225,.11);
             }
 
-            .focus-progress-fill {
+            #${CONFIG.panelId} .fp-fill {
                 height: 100%;
                 width: 0;
-
                 border-radius: inherit;
-
-                background:
-                    linear-gradient(
-                        90deg,
-                        #6158e8,
-                        #a16ae5,
-                        #38c9d5
-                    );
-
-                transition: width .7s cubic-bezier(.2,.8,.2,1);
+                background: linear-gradient(90deg, #6366f1, #22c5b5);
+                transition: width .6s ease;
             }
 
-            [data-theme="dark"] #focus-progress-analytics,
-            .dark-theme #focus-progress-analytics {
-                border-color: rgba(164,151,255,.18);
-
-                background:
-                    radial-gradient(
-                        circle at 100% 0%,
-                        rgba(56,201,213,.09),
-                        transparent 35%
-                    ),
-                    linear-gradient(
-                        145deg,
-                        #20243a,
-                        #1a2032
-                    );
-
-                box-shadow: 0 16px 42px rgba(0,0,0,.2);
+            #${CONFIG.panelId} .fp-empty {
+                padding: 20px;
+                border: 1px dashed var(--border-color, #dce3ec);
+                border-radius: 14px;
+                color: var(--text-muted, #718096);
+                text-align: center;
+                font-size: .83rem;
             }
 
-            [data-theme="dark"] .focus-progress-stat,
-            .dark-theme .focus-progress-stat {
-                border-color: rgba(164,151,255,.16);
-                background: rgba(129,120,255,.09);
+            [data-theme="dark"] #${CONFIG.panelId},
+            .dark-theme #${CONFIG.panelId} {
+                border-color: rgba(148,163,184,.2);
             }
 
-            [data-theme="dark"] .focus-progress-item,
-            .dark-theme .focus-progress-item {
-                border-color: rgba(164,151,255,.13);
-                background: rgba(129,120,255,.055);
-            }
-
-            @keyframes focusProgressFloat {
-                0%,100% { transform: translateY(0); }
-                50% { transform: translateY(-4px); }
-            }
-
-            @media (max-width: 560px) {
-                #focus-progress-analytics {
-                    padding: 17px;
-                    border-radius: 20px;
+            @media (max-width: 600px) {
+                #${CONFIG.panelId} {
+                    padding: 16px;
+                    border-radius: 17px;
                 }
 
-                .focus-progress-summary {
+                #${CONFIG.panelId} .fp-stats {
                     grid-template-columns: 1fr;
                     gap: 9px;
                 }
 
-                .focus-progress-stat {
+                #${CONFIG.panelId} .fp-stat {
                     padding: 13px;
                 }
             }
 
             @media (prefers-reduced-motion: reduce) {
-                #focus-progress-analytics *,
-                #focus-progress-analytics *::before,
-                #focus-progress-analytics *::after {
+                #${CONFIG.panelId} *,
+                #${CONFIG.chapterFieldId} * {
                     animation: none !important;
                     transition: none !important;
                 }
@@ -656,330 +359,434 @@
     }
 
     /* =====================================================
-       6. RENDER SUBJECT ANALYTICS
+       3. CHAPTER SELECTOR
        ===================================================== */
 
-    function renderSubjectProgress(sessions) {
-        const container = document.getElementById(
-            "focus-subject-progress-list"
+    function getSubjects() {
+        if (
+            window.FocuslySubjects &&
+            typeof window.FocuslySubjects.getSubjects === "function"
+        ) {
+            try {
+                return window.FocuslySubjects.getSubjects();
+            } catch (error) {
+                console.warn("[Focusly Progress] Subject API unavailable.", error);
+            }
+        }
+
+        return getCollection("subjects");
+    }
+
+    function getChapters() {
+        if (
+            window.FocuslySubjects &&
+            typeof window.FocuslySubjects.getChapters === "function"
+        ) {
+            try {
+                return window.FocuslySubjects.getChapters();
+            } catch (error) {
+                console.warn("[Focusly Progress] Chapter API unavailable.", error);
+            }
+        }
+
+        return getCollection("chapters");
+    }
+
+    function createChapterSelector() {
+        const fields = document.querySelector(
+            "#page-timer .timer-context-fields"
         );
 
-        if (!container) return;
+        if (!fields) return;
 
-        const grouped = new Map();
+        if (document.getElementById(CONFIG.chapterFieldId)) return;
 
-        sessions.forEach(session => {
-            const name = session.subject || "General Study";
+        const wrapper = document.createElement("div");
+        wrapper.className = "timer-context-field";
+        wrapper.id = CONFIG.chapterFieldId;
 
-            grouped.set(
-                name,
-                (grouped.get(name) || 0) +
-                Number(session.durationMinutes || 0)
-            );
+        wrapper.innerHTML = `
+            <label for="${CONFIG.chapterSelectId}">
+                Study chapter <span>(optional)</span>
+            </label>
+
+            <select id="${CONFIG.chapterSelectId}" name="study-chapter">
+                <option value="">General / No specific chapter</option>
+            </select>
+
+            <small>
+                Choose a chapter to track your progress more accurately.
+            </small>
+        `;
+
+        fields.appendChild(wrapper);
+
+        const select = document.getElementById(CONFIG.chapterSelectId);
+
+        select.addEventListener("change", () => {
+            saveSelectedChapter(select.value);
         });
 
-        const entries = [...grouped.entries()]
-            .sort((a, b) => b[1] - a[1]);
+        const subjectSelect = document.getElementById("timer-subject");
 
-        if (!entries.length) {
-            container.innerHTML = `
-                <div class="focus-progress-empty">
-                    Complete a focus session to see your subject progress.
-                </div>
-            `;
+        if (subjectSelect) {
+            subjectSelect.addEventListener("change", renderChapterOptions);
+        }
+
+        renderChapterOptions();
+    }
+
+    function renderChapterOptions() {
+        const select = document.getElementById(CONFIG.chapterSelectId);
+        const subjectSelect = document.getElementById("timer-subject");
+
+        if (!select || !subjectSelect) return;
+
+        const subjectId = subjectSelect.value;
+        const chapters = getChapters().filter(chapter =>
+            String(chapter.subjectId) === String(subjectId)
+        );
+
+        const previousValue = select.value || getSavedChapter();
+
+        select.innerHTML = `
+            <option value="">General / No specific chapter</option>
+            ${chapters.map(chapter => `
+                <option value="${escapeHTML(chapter.id)}">
+                    ${escapeHTML(chapter.title || "Untitled chapter")}
+                </option>
+            `).join("")}
+        `;
+
+        const matchingChapter = chapters.find(
+            chapter => String(chapter.id) === String(previousValue)
+        );
+
+        select.value = matchingChapter ? matchingChapter.id : "";
+
+        saveSelectedChapter(select.value);
+    }
+
+    /* =====================================================
+       4. SESSION CHAPTER TRACKING
+       ===================================================== */
+
+    function attachChapterToCompletedSession(event) {
+        const detail = event.detail || {};
+
+        if (detail.mode !== "focus") return;
+
+        const session = detail.session;
+
+        if (!session || !session.id) {
+            console.warn(
+                "[Focusly Progress] Completed session ID unavailable."
+            );
             return;
         }
 
-        const maximum = Math.max(
-            1,
-            ...entries.map(entry => entry[1])
+        const chapterId = getSelectedChapter();
+
+        if (!chapterId) return;
+
+        const chapter = getChapters().find(
+            item => String(item.id) === String(chapterId)
         );
 
-        container.innerHTML = entries.map(([name, minutes]) => {
-            const percentage = Math.round(
-                minutes / maximum * 100
-            );
+        if (!chapter) return;
 
-            return `
-                <div class="focus-progress-item">
-                    <div class="focus-progress-item-top">
-                        <span class="focus-progress-item-name">
-                            ${escapeHTML(name)}
-                        </span>
+        const storage = getStorage();
 
-                        <span class="focus-progress-item-value">
-                            ${formatMinutes(minutes)}
-                        </span>
-                    </div>
+        if (!storage || typeof storage.updateItem !== "function") return;
 
-                    <div class="focus-progress-track">
-                        <div
-                            class="focus-progress-fill"
-                            style="width:${percentage}%"
-                        ></div>
-                    </div>
-                </div>
-            `;
-        }).join("");
-    }
-
-    /* =====================================================
-       7. RENDER CHAPTER ANALYTICS
-       ===================================================== */
-
-    function renderChapterProgress(sessions) {
-        const container = document.getElementById(
-            "focus-chapter-progress-list"
-        );
-
-        if (!container) return;
-
-        const grouped = new Map();
-
-        sessions.forEach(session => {
-            if (!session.chapterId || !session.chapter) return;
-
-            const key = session.chapterId;
-
-            const existing = grouped.get(key) || {
-                name: session.chapter,
-                subject: session.subject || "General Study",
-                minutes: 0
-            };
-
-            existing.minutes += Number(
-                session.durationMinutes || 0
-            );
-
-            grouped.set(key, existing);
-        });
-
-        const entries = [...grouped.values()]
-            .sort((a, b) => b.minutes - a.minutes);
-
-        if (!entries.length) {
-            container.innerHTML = `
-                <div class="focus-progress-empty">
-                    Select a chapter during a focus session to track
-                    chapter-wise study time.
-                </div>
-            `;
-            return;
-        }
-
-        const maximum = Math.max(
-            1,
-            ...entries.map(entry => entry.minutes)
-        );
-
-        container.innerHTML = entries.map(entry => {
-            const percentage = Math.round(
-                entry.minutes / maximum * 100
-            );
-
-            return `
-                <div class="focus-progress-item">
-                    <div class="focus-progress-item-top">
-                        <span>
-                            <span class="focus-progress-item-name">
-                                ${escapeHTML(entry.name)}
-                            </span>
-
-                            <br>
-
-                            <small style="color:var(--text-muted)">
-                                ${escapeHTML(entry.subject)}
-                            </small>
-                        </span>
-
-                        <span class="focus-progress-item-value">
-                            ${formatMinutes(entry.minutes)}
-                        </span>
-                    </div>
-
-                    <div class="focus-progress-track">
-                        <div
-                            class="focus-progress-fill"
-                            style="width:${percentage}%"
-                        ></div>
-                    </div>
-                </div>
-            `;
-        }).join("");
-    }
-
-    /* =====================================================
-       8. SAFE HTML
-       ===================================================== */
-
-    function escapeHTML(value) {
-        return String(value).replace(/[&<>"']/g, character => {
-            const entities = {
-                "&": "&amp;",
-                "<": "&lt;",
-                ">": "&gt;",
-                '"': "&quot;",
-                "'": "&#39;"
-            };
-
-            return entities[character];
-        });
-    }
-
-    /* =====================================================
-       9. MAIN ANALYTICS RENDER
-       ===================================================== */
-
-    function renderAnalytics() {
-        const sessions = getTodaySessions();
-
-        const todayMinutes = getTotalMinutes(sessions);
-
-        const subjectsStudied = new Set(
-            sessions.map(session => session.subjectId || session.subject)
-        );
-
-        const todayElement = document.getElementById(
-            "focus-analytics-today"
-        );
-
-        const sessionElement = document.getElementById(
-            "focus-analytics-sessions"
-        );
-
-        const subjectElement = document.getElementById(
-            "focus-analytics-subjects"
-        );
-
-        if (todayElement) {
-            todayElement.textContent = formatMinutes(todayMinutes);
-        }
-
-        if (sessionElement) {
-            sessionElement.textContent = String(sessions.length);
-        }
-
-        if (subjectElement) {
-            subjectElement.textContent = String(subjectsStudied.size);
-        }
-
-        const allSessions = getSessions().filter(session => {
-            return Number(session.durationMinutes) > 0;
-        });
-
-        renderSubjectProgress(allSessions);
-        renderChapterProgress(allSessions);
-    }
-
-    /* =====================================================
-       10. EVENTS
-       ===================================================== */
-
-    function bindEvents() {
-        const subject = getElement(SELECTORS.subject);
-
-        if (subject && subject.dataset.focusProgressBound !== "true") {
-            subject.dataset.focusProgressBound = "true";
-
-            subject.addEventListener("change", function () {
-                selectedChapterId = "";
-                saveSelection();
-                populateChapters();
+        try {
+            storage.updateItem("studySessions", session.id, {
+                chapterId: chapter.id,
+                chapter: chapter.title,
+                subjectId: session.subjectId || chapter.subjectId
             });
+
+            refresh();
+        } catch (error) {
+            console.error(
+                "[Focusly Progress] Could not attach chapter to session.",
+                error
+            );
         }
-
-        window.addEventListener(
-            "focusly:timer-completed",
-            updateCompletedSession
-        );
-
-        window.addEventListener(
-            "focusly:subjects-updated",
-            function () {
-                populateChapters();
-                renderAnalytics();
-            }
-        );
-
-        window.addEventListener(
-            "storage",
-            function (event) {
-                if (
-                    event.key === "focusly_database" ||
-                    event.key === null
-                ) {
-                    populateChapters();
-                    renderAnalytics();
-                }
-            }
-        );
     }
 
     /* =====================================================
-       11. INITIALIZATION
+       5. ANALYTICS CALCULATIONS
+       ===================================================== */
+
+    function getAnalytics() {
+        const sessions = getCollection("studySessions");
+        const subjects = getSubjects();
+        const chapters = getChapters();
+
+        const todaySessions = sessions.filter(session =>
+            isToday(session.completedAt || session.createdAt)
+        );
+
+        const todayMinutes = todaySessions.reduce(
+            (total, session) =>
+                total + (Number(session.durationMinutes) || 0),
+            0
+        );
+
+        const subjectMap = new Map();
+        const chapterMap = new Map();
+
+        sessions.forEach(session => {
+            const minutes = Number(session.durationMinutes) || 0;
+
+            if (minutes <= 0) return;
+
+            const subjectId = session.subjectId || "general";
+            const subjectName =
+                session.subject ||
+                subjects.find(item => item.id === subjectId)?.name ||
+                "General Study";
+
+            if (!subjectMap.has(subjectId)) {
+                subjectMap.set(subjectId, {
+                    id: subjectId,
+                    name: subjectName,
+                    minutes: 0
+                });
+            }
+
+            subjectMap.get(subjectId).minutes += minutes;
+
+            if (session.chapterId) {
+                const chapterId = session.chapterId;
+
+                const chapterName =
+                    session.chapter ||
+                    chapters.find(item => item.id === chapterId)?.title ||
+                    "Untitled chapter";
+
+                if (!chapterMap.has(chapterId)) {
+                    chapterMap.set(chapterId, {
+                        id: chapterId,
+                        name: chapterName,
+                        minutes: 0
+                    });
+                }
+
+                chapterMap.get(chapterId).minutes += minutes;
+            }
+        });
+
+        const todaySubjects = new Set(
+            todaySessions
+                .map(session => session.subjectId)
+                .filter(Boolean)
+        );
+
+        return {
+            todayMinutes,
+            todaySessions: todaySessions.length,
+            todaySubjects: todaySubjects.size,
+
+            subjects: Array.from(subjectMap.values())
+                .sort((a, b) => b.minutes - a.minutes),
+
+            chapters: Array.from(chapterMap.values())
+                .sort((a, b) => b.minutes - a.minutes)
+        };
+    }
+
+    /* =====================================================
+       6. ANALYTICS PANEL
+       ===================================================== */
+
+    function createAnalyticsPanel() {
+        if (document.getElementById(CONFIG.panelId)) return;
+
+        const timerLayout = document.querySelector(
+            "#page-timer .timer-layout"
+        );
+
+        if (!timerLayout) return;
+
+        const panel = document.createElement("section");
+        panel.id = CONFIG.panelId;
+        panel.setAttribute("aria-label", "Focus analytics");
+
+        panel.innerHTML = `
+            <div class="fp-heading">
+                <div>
+                    <span class="fp-eyebrow">YOUR LEARNING INSIGHTS</span>
+                    <h2>Focus Analytics</h2>
+                    <p>Understand how your study time is progressing.</p>
+                </div>
+            </div>
+
+            <div class="fp-stats">
+                <article class="fp-stat">
+                    <span>Today's focus time</span>
+                    <strong id="fp-today-time">0m</strong>
+                </article>
+
+                <article class="fp-stat">
+                    <span>Completed sessions today</span>
+                    <strong id="fp-today-sessions">0</strong>
+                </article>
+
+                <article class="fp-stat">
+                    <span>Subjects studied today</span>
+                    <strong id="fp-today-subjects">0</strong>
+                </article>
+            </div>
+
+            <div class="fp-section">
+                <div class="fp-section-title">
+                    <h3>Subject-wise progress</h3>
+                    <span>All recorded sessions</span>
+                </div>
+                <div class="fp-list" id="fp-subject-list"></div>
+            </div>
+
+            <div class="fp-section">
+                <div class="fp-section-title">
+                    <h3>Chapter-wise progress</h3>
+                    <span>All recorded sessions</span>
+                </div>
+                <div class="fp-list" id="fp-chapter-list"></div>
+            </div>
+        `;
+
+        timerLayout.insertAdjacentElement("afterend", panel);
+    }
+
+    function renderProgressList(elementId, items) {
+        const container = document.getElementById(elementId);
+
+        if (!container) return;
+
+        if (!items.length) {
+            container.innerHTML = `
+                <div class="fp-empty">
+                    No study data yet. Complete a focus session to see your progress.
+                </div>
+            `;
+            return;
+        }
+
+        const maximum = Math.max(
+            1,
+            ...items.map(item => item.minutes)
+        );
+
+        container.innerHTML = items.map(item => {
+            const percentage = Math.min(
+                100,
+                Math.max(3, (item.minutes / maximum) * 100)
+            );
+
+            return `
+                <div class="fp-item">
+                    <div class="fp-item-top">
+                        <span class="fp-item-name">
+                            ${escapeHTML(item.name)}
+                        </span>
+
+                        <span class="fp-item-time">
+                            ${formatMinutes(item.minutes)}
+                        </span>
+                    </div>
+
+                    <div class="fp-track">
+                        <div class="fp-fill"
+                             style="width:${percentage.toFixed(1)}%">
+                        </div>
+                    </div>
+                </div>
+            `;
+        }).join("");
+    }
+
+    function refresh() {
+        createChapterSelector();
+        createAnalyticsPanel();
+
+        const analytics = getAnalytics();
+
+        const todayTime = document.getElementById("fp-today-time");
+        const todaySessions = document.getElementById("fp-today-sessions");
+        const todaySubjects = document.getElementById("fp-today-subjects");
+
+        if (todayTime) {
+            todayTime.textContent = formatMinutes(analytics.todayMinutes);
+        }
+
+        if (todaySessions) {
+            todaySessions.textContent = analytics.todaySessions;
+        }
+
+        if (todaySubjects) {
+            todaySubjects.textContent = analytics.todaySubjects;
+        }
+
+        renderProgressList("fp-subject-list", analytics.subjects);
+        renderProgressList("fp-chapter-list", analytics.chapters);
+    }
+
+    /* =====================================================
+       7. INITIALIZATION
        ===================================================== */
 
     function init() {
-        if (initialized) return;
+        if (initialized) {
+            refresh();
+            return;
+        }
 
-        const page = getElement(SELECTORS.page);
-
-        if (!page) return;
-
-        if (!window.FocuslyStorage) {
-            console.warn(
-                "[Focus Progress] FocuslyStorage not ready."
-            );
+        if (!getStorage()) {
+            console.warn("[Focusly Progress] Storage is not ready.");
             return;
         }
 
         initialized = true;
 
-        loadSelection();
-
+        injectStyles();
         createChapterSelector();
-        populateChapters();
-
         createAnalyticsPanel();
+        refresh();
 
-        bindEvents();
-
-        renderAnalytics();
-
-        console.info(
-            "[Focus Progress] Chapter tracking and analytics initialized."
+        window.addEventListener(
+            "focusly:timer-completed",
+            attachChapterToCompletedSession
         );
+
+        window.addEventListener(
+            "focusly:storage-updated",
+            () => {
+                clearTimeout(refreshTimer);
+
+                refreshTimer = setTimeout(refresh, 150);
+            }
+        );
+
+        window.addEventListener("focusly:subjects-updated", refresh);
+
+        console.info("[Focusly Progress] Initialized.");
     }
+
+    /* =====================================================
+       8. PUBLIC API
+       ===================================================== */
 
     window.FocuslyProgress = {
         init,
-
-        refresh() {
-            populateChapters();
-            renderAnalytics();
-        },
-
-        getSelectedChapter() {
-            return getSelectedChapter();
-        },
-
-        getAnalytics() {
-            const sessions = getSessions();
-
-            return {
-                todayMinutes: getTotalMinutes(getTodaySessions()),
-                todaySessions: getTodaySessions().length,
-                totalSessions: sessions.length
-            };
-        }
+        refresh,
+        getAnalytics,
+        getSelectedChapter
     };
 
     if (document.readyState === "loading") {
-        document.addEventListener(
-            "DOMContentLoaded",
-            init,
-            { once: true }
-        );
+        document.addEventListener("DOMContentLoaded", init, { once: true });
     } else {
         init();
     }
