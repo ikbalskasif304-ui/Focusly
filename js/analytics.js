@@ -1,20 +1,18 @@
 /* ============================================================
    FOCUSLY — ANALYTICS CENTER
    File: js/analytics.js
-   Version: 5.0.0
+   Version: 6.0.0
    Storage: FocuslyStorage / LocalStorage
    ============================================================ */
 
 (function (window, document) {
     "use strict";
 
-    const STORAGE_KEY = {
+    const STORAGE_KEYS = {
         sessions: "studySessions",
         subjects: "subjects",
         tasks: "tasks",
-        exams: "exams",
         revisions: "revision",
-        habits: "habits",
         settings: "settings"
     };
 
@@ -26,18 +24,71 @@
         sessions: [],
         subjects: [],
         tasks: [],
-        exams: [],
         revisions: [],
-        habits: [],
-        chartResizeTimer: null
+        resizeTimer: null,
+        eventsBound: false
     };
 
     const $ = (selector, root = document) =>
         root.querySelector(selector);
 
+    const $$ = (selector, root = document) =>
+        [...root.querySelectorAll(selector)];
+
+    /* ============================================================
+       STORAGE
+    ============================================================ */
+
     function getStorage() {
         return window.FocuslyStorage || null;
     }
+
+    function getArray(key) {
+        try {
+            const storage = getStorage();
+
+            if (!storage || typeof storage.get !== "function") {
+                return [];
+            }
+
+            const value = storage.get(key);
+
+            return Array.isArray(value) ? value : [];
+        } catch (error) {
+            console.error(`[Analytics] Cannot read ${key}:`, error);
+            return [];
+        }
+    }
+
+    function loadData() {
+        if (!getStorage()) return false;
+
+        state.sessions = getArray(STORAGE_KEYS.sessions);
+        state.subjects = getArray(STORAGE_KEYS.subjects);
+        state.tasks = getArray(STORAGE_KEYS.tasks);
+        state.revisions = getArray(STORAGE_KEYS.revisions);
+
+        return true;
+    }
+
+    function getSettings() {
+        try {
+            const storage = getStorage();
+
+            if (storage && typeof storage.getSettings === "function") {
+                return storage.getSettings() || {};
+            }
+
+            return storage?.get(STORAGE_KEYS.settings) || {};
+        } catch (error) {
+            console.error("[Analytics] Settings read failed:", error);
+            return {};
+        }
+    }
+
+    /* ============================================================
+       GENERAL UTILITIES
+    ============================================================ */
 
     function escapeHTML(value) {
         return String(value ?? "").replace(/[&<>"']/g, char => ({
@@ -49,17 +100,18 @@
         })[char]);
     }
 
-    function getArray(key) {
-        try {
-            const storage = getStorage();
-            if (!storage) return [];
-
-            const value = storage.get(key);
-            return Array.isArray(value) ? value : [];
-        } catch (error) {
-            console.error(`[Analytics] Failed to load ${key}:`, error);
-            return [];
+    function notify(message, type = "success") {
+        if (
+            window.FocuslyApp &&
+            typeof window.FocuslyApp.showToast === "function"
+        ) {
+            window.FocuslyApp.showToast(message, type);
+            return;
         }
+
+        document.dispatchEvent(new CustomEvent("focusly:toast", {
+            detail: { message, type }
+        }));
     }
 
     function emitUpdate() {
@@ -74,21 +126,9 @@
         ));
     }
 
-    /* ========================================================
+    /* ============================================================
        DATE UTILITIES
-    ======================================================== */
-
-    function getDateKey(date = new Date()) {
-        const d = new Date(date);
-
-        if (Number.isNaN(d.getTime())) return "";
-
-        return [
-            d.getFullYear(),
-            String(d.getMonth() + 1).padStart(2, "0"),
-            String(d.getDate()).padStart(2, "0")
-        ].join("-");
-    }
+    ============================================================ */
 
     function parseDate(value) {
         if (!value) return null;
@@ -101,25 +141,27 @@
 
         if (typeof value === "number") {
             const date = new Date(value);
-            return Number.isNaN(date.getTime()) ? null : date;
+
+            return Number.isNaN(date.getTime())
+                ? null
+                : date;
         }
 
         if (typeof value !== "string") return null;
 
-        // Parse YYYY-MM-DD as a local calendar date.
         const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
 
         if (match) {
-            const date = new Date(
-                Number(match[1]),
-                Number(match[2]) - 1,
-                Number(match[3])
-            );
+            const year = Number(match[1]);
+            const month = Number(match[2]);
+            const day = Number(match[3]);
+
+            const date = new Date(year, month - 1, day);
 
             if (
-                date.getFullYear() !== Number(match[1]) ||
-                date.getMonth() !== Number(match[2]) - 1 ||
-                date.getDate() !== Number(match[3])
+                date.getFullYear() !== year ||
+                date.getMonth() !== month - 1 ||
+                date.getDate() !== day
             ) {
                 return null;
             }
@@ -129,23 +171,37 @@
 
         const date = new Date(value);
 
-        return Number.isNaN(date.getTime()) ? null : date;
+        return Number.isNaN(date.getTime())
+            ? null
+            : date;
     }
 
-    function getStartOfDay(date) {
+    function startOfDay(date = new Date()) {
         const result = new Date(date);
         result.setHours(0, 0, 0, 0);
         return result;
     }
 
-    function getEndOfDay(date) {
+    function endOfDay(date = new Date()) {
         const result = new Date(date);
         result.setHours(23, 59, 59, 999);
         return result;
     }
 
-    function getPeriodStart(period) {
-        const today = getStartOfDay(new Date());
+    function getDateKey(date = new Date()) {
+        const d = parseDate(date);
+
+        if (!d) return "";
+
+        return [
+            d.getFullYear(),
+            String(d.getMonth() + 1).padStart(2, "0"),
+            String(d.getDate()).padStart(2, "0")
+        ].join("-");
+    }
+
+    function getPeriodStart(period = state.period) {
+        const today = startOfDay();
 
         switch (period) {
             case "today":
@@ -154,6 +210,7 @@
             case "week": {
                 const day = today.getDay();
                 const offset = day === 0 ? 6 : day - 1;
+
                 today.setDate(today.getDate() - offset);
                 return today;
             }
@@ -175,23 +232,27 @@
     }
 
     function formatDate(date) {
-        if (!date) return "Unknown date";
+        const parsed = parseDate(date);
 
-        return date.toLocaleDateString(undefined, {
+        if (!parsed) return "Unknown date";
+
+        return parsed.toLocaleDateString("en-US", {
             day: "numeric",
             month: "short",
             year: "numeric"
         });
     }
 
-    /* ========================================================
-       STUDY SESSION DATA
-    ======================================================== */
+    /* ============================================================
+       STUDY SESSION UTILITIES
+    ============================================================ */
 
     function getSessionDate(session) {
-        if (!session || typeof session !== "object") return null;
+        if (!session || typeof session !== "object") {
+            return null;
+        }
 
-        const candidates = [
+        const fields = [
             session.completedAt,
             session.endedAt,
             session.date,
@@ -200,8 +261,9 @@
             session.createdAt
         ];
 
-        for (const value of candidates) {
+        for (const value of fields) {
             const date = parseDate(value);
+
             if (date) return date;
         }
 
@@ -209,9 +271,10 @@
     }
 
     function getSessionDuration(session) {
-        if (!session || typeof session !== "object") return 0;
+        if (!session || typeof session !== "object") {
+            return 0;
+        }
 
-        // The Focusly timer stores durationMinutes.
         const minuteFields = [
             session.durationMinutes,
             session.studyMinutes,
@@ -219,12 +282,16 @@
         ];
 
         for (const value of minuteFields) {
+            const number = Number(value);
+
             if (
-                typeof value === "number" &&
-                Number.isFinite(value) &&
-                value >= 0
+                value !== null &&
+                value !== undefined &&
+                value !== "" &&
+                Number.isFinite(number) &&
+                number >= 0
             ) {
-                return value * 60;
+                return number * 60;
             }
         }
 
@@ -236,12 +303,16 @@
         ];
 
         for (const value of secondFields) {
+            const number = Number(value);
+
             if (
-                typeof value === "number" &&
-                Number.isFinite(value) &&
-                value >= 0
+                value !== null &&
+                value !== undefined &&
+                value !== "" &&
+                Number.isFinite(number) &&
+                number >= 0
             ) {
-                return value;
+                return number;
             }
         }
 
@@ -253,13 +324,11 @@
             return session.studyTime * 60;
         }
 
-        if (session.startedAt && session.endedAt) {
-            const start = parseDate(session.startedAt);
-            const end = parseDate(session.endedAt);
+        const start = parseDate(session.startedAt);
+        const end = parseDate(session.endedAt);
 
-            if (start && end && end >= start) {
-                return Math.floor((end - start) / 1000);
-            }
+        if (start && end && end >= start) {
+            return Math.floor((end - start) / 1000);
         }
 
         return 0;
@@ -275,7 +344,9 @@
     }
 
     function getSubjectName(id) {
-        if (!id || id === "general") return "General Study";
+        if (!id || id === "general") {
+            return "General Study";
+        }
 
         const subject = state.subjects.find(item =>
             String(item.id) === String(id)
@@ -286,25 +357,31 @@
 
     function getFilteredSessions(period = state.period) {
         const start = getPeriodStart(period);
-        const end = getEndOfDay(new Date());
+        const end = endOfDay();
 
         return state.sessions.filter(session => {
             const date = getSessionDate(session);
 
-            return date && date >= start && date <= end;
+            return (
+                date &&
+                date >= start &&
+                date <= end &&
+                getSessionDuration(session) > 0
+            );
         });
     }
 
-    function getTotalSeconds(sessions) {
+    function getTotalSeconds(sessions = []) {
         return sessions.reduce(
-            (total, session) => total + getSessionDuration(session),
+            (total, session) =>
+                total + getSessionDuration(session),
             0
         );
     }
 
     function formatDuration(seconds) {
         const totalMinutes = Math.floor(
-            Math.max(0, seconds) / 60
+            Math.max(0, Number(seconds) || 0) / 60
         );
 
         const hours = Math.floor(totalMinutes / 60);
@@ -319,7 +396,7 @@
 
     function formatLongDuration(seconds) {
         const totalMinutes = Math.floor(
-            Math.max(0, seconds) / 60
+            Math.max(0, Number(seconds) || 0) / 60
         );
 
         const hours = Math.floor(totalMinutes / 60);
@@ -332,11 +409,20 @@
         return `${hours} hours ${minutes} minutes`;
     }
 
+    /* ============================================================
+       DAILY STUDY DATA
+    ============================================================ */
+
     function getDailyStudyData(days = 7) {
         const result = [];
-        const today = getStartOfDay(new Date());
+        const today = startOfDay();
 
-        for (let i = days - 1; i >= 0; i--) {
+        const safeDays = Math.max(
+            1,
+            Math.min(366, Math.floor(Number(days) || 7))
+        );
+
+        for (let i = safeDays - 1; i >= 0; i--) {
             const date = new Date(today);
             date.setDate(date.getDate() - i);
 
@@ -362,7 +448,7 @@
                 date,
                 key,
                 seconds,
-                label: date.toLocaleDateString(undefined, {
+                label: date.toLocaleDateString("en-US", {
                     weekday: "short"
                 })
             });
@@ -371,7 +457,11 @@
         return result;
     }
 
-    function getSubjectStats(sessions) {
+    /* ============================================================
+       SUBJECT ANALYSIS
+    ============================================================ */
+
+    function getSubjectStats(sessions = getFilteredSessions()) {
         const stats = {};
 
         sessions.forEach(session => {
@@ -396,32 +486,30 @@
         );
     }
 
-    /* ========================================================
+    /* ============================================================
        STREAK AND DAILY AVERAGE
-    ======================================================== */
+    ============================================================ */
 
     function getStudyDays() {
-        return new Set(
-            state.sessions
-                .map(session => {
-                    const date = getSessionDate(session);
+        const days = new Set();
 
-                    if (!date || getSessionDuration(session) <= 0) {
-                        return null;
-                    }
+        state.sessions.forEach(session => {
+            const date = getSessionDate(session);
 
-                    return getDateKey(date);
-                })
-                .filter(Boolean)
-        );
+            if (!date || getSessionDuration(session) <= 0) {
+                return;
+            }
+
+            days.add(getDateKey(date));
+        });
+
+        return days;
     }
 
     function getStreak() {
         const days = getStudyDays();
+        const checkDate = startOfDay();
 
-        const checkDate = getStartOfDay(new Date());
-
-        // If no session today, check whether yesterday was active.
         if (!days.has(getDateKey(checkDate))) {
             checkDate.setDate(checkDate.getDate() - 1);
         }
@@ -436,20 +524,16 @@
         return streak;
     }
 
-    function getAverageDailySeconds(sessions) {
-        if (!sessions.length) return 0;
+    function getAverageDailySeconds(sessions = getFilteredSessions()) {
+        const activeDays = new Set();
 
-        const activeDays = new Set(
-            sessions
-                .map(session => {
-                    const date = getSessionDate(session);
+        sessions.forEach(session => {
+            const date = getSessionDate(session);
 
-                    return date && getSessionDuration(session) > 0
-                        ? getDateKey(date)
-                        : null;
-                })
-                .filter(Boolean)
-        );
+            if (date && getSessionDuration(session) > 0) {
+                activeDays.add(getDateKey(date));
+            }
+        });
 
         if (!activeDays.size) return 0;
 
@@ -466,7 +550,8 @@
 
             if (
                 date &&
-                getDateKey(date) === today
+                getDateKey(date) === today &&
+                getSessionDuration(session) > 0
             ) {
                 return total + getSessionDuration(session);
             }
@@ -475,9 +560,9 @@
         }, 0);
     }
 
-    /* ========================================================
+    /* ============================================================
        TASK AND REVISION STATISTICS
-    ======================================================== */
+    ============================================================ */
 
     function isTaskCompleted(task) {
         return (
@@ -509,7 +594,9 @@
         const total = state.revisions.length;
 
         const completed = state.revisions.filter(
-            revision => revision.completed === true
+            revision =>
+                revision.completed === true ||
+                revision.status === "completed"
         ).length;
 
         return {
@@ -522,16 +609,12 @@
         };
     }
 
+    /* ============================================================
+       DAILY GOAL
+    ============================================================ */
+
     function getDailyGoal() {
-        const storage = getStorage();
-
-        let settings = {};
-
-        try {
-            settings = storage?.get("settings") || {};
-        } catch (error) {
-            settings = {};
-        }
+        const settings = getSettings();
 
         const candidates = [
             settings.dailyStudyGoal,
@@ -539,36 +622,18 @@
             settings.dailyGoal
         ];
 
-        const value = candidates.find(item =>
-            typeof item === "number" &&
-            Number.isFinite(item) &&
-            item > 0
-        );
+        const value = candidates
+            .map(Number)
+            .find(number =>
+                Number.isFinite(number) && number > 0
+            );
 
-        // Focusly storage default: 240 minutes.
         return value || 240;
     }
 
-    /* ========================================================
-       LOAD DATA
-    ======================================================== */
-
-    function loadData() {
-        if (!getStorage()) return false;
-
-        state.sessions = getArray(STORAGE_KEY.sessions);
-        state.subjects = getArray(STORAGE_KEY.subjects);
-        state.tasks = getArray(STORAGE_KEY.tasks);
-        state.exams = getArray(STORAGE_KEY.exams);
-        state.revisions = getArray(STORAGE_KEY.revisions);
-        state.habits = getArray(STORAGE_KEY.habits);
-
-        return true;
-    }
-
-    /* ========================================================
+    /* ============================================================
        INTERFACE
-    ======================================================== */
+    ============================================================ */
 
     function createInterface() {
         const page = $("#page-analytics");
@@ -602,7 +667,7 @@
                     aria-label="Analytics time period">
 
                     <button data-period="today">Today</button>
-                    <button data-period="week" class="active">This Week</button>
+                    <button data-period="week">This Week</button>
                     <button data-period="month">This Month</button>
                     <button data-period="year">This Year</button>
                     <button data-period="all">All Time</button>
@@ -643,7 +708,7 @@
 
                 <div class="fa-main-grid">
 
-                    <article class="fa-panel fa-chart-panel">
+                    <article class="fa-panel">
                         <div class="fa-panel-heading">
                             <div>
                                 <span class="fa-eyebrow">STUDY ACTIVITY</span>
@@ -707,6 +772,7 @@
                                 <strong id="fa-task-percent">0%</strong>
                                 <span id="fa-task-count">0 / 0 completed</span>
                             </div>
+
                             <div class="fa-progress-track">
                                 <div id="fa-task-fill"></div>
                             </div>
@@ -736,6 +802,7 @@
                                 <strong id="fa-revision-percent">0%</strong>
                                 <span id="fa-revision-count">0 / 0 completed</span>
                             </div>
+
                             <div class="fa-progress-track">
                                 <div id="fa-revision-fill"></div>
                             </div>
@@ -774,9 +841,9 @@
         return true;
     }
 
-    /* ========================================================
+    /* ============================================================
        STYLES
-    ======================================================== */
+    ============================================================ */
 
     function injectStyles() {
         if ($("#focusly-analytics-styles")) return;
@@ -825,15 +892,19 @@
                 line-height: 1.5;
             }
 
+            .fa-heading button,
+            .fa-periods button {
+                border: 1px solid var(--border-color, #e7e9f1);
+                background: var(--card-bg, var(--surface, #fff));
+                color: var(--text-primary, #243047);
+                cursor: pointer;
+                font-weight: 700;
+            }
+
             .fa-heading button {
                 padding: 11px 15px;
-                border: 1px solid var(--border-color, #e7e9f1);
                 border-radius: 10px;
-                background: var(--card-bg, var(--surface, #fff));
-                color: inherit;
                 font-size: 12px;
-                font-weight: 700;
-                cursor: pointer;
             }
 
             .fa-periods {
@@ -845,12 +916,9 @@
 
             .fa-periods button {
                 padding: 9px 13px;
-                border: 1px solid var(--border-color, #e7e9f1);
                 border-radius: 20px;
-                background: var(--card-bg, var(--surface, #fff));
                 color: var(--text-muted, #8490a3);
                 font-size: 11px;
-                cursor: pointer;
             }
 
             .fa-periods button.active {
@@ -1203,26 +1271,24 @@
         document.head.appendChild(style);
     }
 
-    /* ========================================================
+    /* ============================================================
        RENDER OVERVIEW
-    ======================================================== */
+    ============================================================ */
 
     function renderOverview() {
         const sessions = getFilteredSessions();
-        const totalSeconds = getTotalSeconds(sessions);
-        const average = getAverageDailySeconds(sessions);
 
         $("#fa-total-time").textContent =
-            formatDuration(totalSeconds);
+            formatDuration(getTotalSeconds(sessions));
 
         $("#fa-total-sessions").textContent =
-            sessions.length;
+            String(sessions.length);
 
         $("#fa-streak").textContent =
             `${getStreak()} days`;
 
         $("#fa-average").textContent =
-            formatDuration(average);
+            formatDuration(getAverageDailySeconds(sessions));
 
         const captions = {
             today: "Today's study time",
@@ -1236,9 +1302,9 @@
             captions[state.period] || "Selected period";
     }
 
-    /* ========================================================
+    /* ============================================================
        DAILY GOAL
-    ======================================================== */
+    ============================================================ */
 
     function renderGoal() {
         const goalSeconds = getDailyGoal() * 60;
@@ -1252,14 +1318,16 @@
         const degrees = percentage * 3.6;
         const circle = $("#fa-goal-circle");
 
-        circle.style.background = `
-            conic-gradient(
-                #5146e5 0deg,
-                #27b7a5 ${degrees}deg,
-                var(--bg-secondary, #eceef5) ${degrees}deg,
-                var(--bg-secondary, #eceef5) 360deg
-            )
-        `;
+        if (circle) {
+            circle.style.background = `
+                conic-gradient(
+                    #5146e5 0deg,
+                    #27b7a5 ${degrees}deg,
+                    var(--bg-secondary, #eceef5) ${degrees}deg,
+                    var(--bg-secondary, #eceef5) 360deg
+                )
+            `;
+        }
 
         $("#fa-goal-percent").textContent = `${percentage}%`;
 
@@ -1276,12 +1344,15 @@
                         : "Start your study session.";
     }
 
-    /* ========================================================
+    /* ============================================================
        SUBJECT ANALYSIS
-    ======================================================== */
+    ============================================================ */
 
     function renderSubjects() {
         const container = $("#fa-subject-list");
+
+        if (!container) return;
+
         const subjects = getSubjectStats(
             getFilteredSessions()
         );
@@ -1323,9 +1394,9 @@
         }).join("");
     }
 
-    /* ========================================================
+    /* ============================================================
        TASK AND REVISION PROGRESS
-    ======================================================== */
+    ============================================================ */
 
     function renderTaskStats() {
         const stats = getTaskStats();
@@ -1365,9 +1436,9 @@
             stats.pending;
     }
 
-    /* ========================================================
+    /* ============================================================
        WEEKLY CHART
-    ======================================================== */
+    ============================================================ */
 
     function drawWeeklyChart() {
         const canvas = $("#fa-weekly-chart");
@@ -1407,6 +1478,8 @@
 
         const chartWidth = width - padding.left - padding.right;
         const chartHeight = height - padding.top - padding.bottom;
+
+        if (chartWidth <= 0 || chartHeight <= 0) return;
 
         const maxHours = Math.max(
             ...data.map(item => item.seconds / 3600),
@@ -1468,48 +1541,38 @@
                 chartHeight -
                 barHeight;
 
-            context.fillStyle = "#6558df";
-
-            const actualHeight = Math.max(
-                2,
-                barHeight
-            );
-
+            const actualHeight = Math.max(2, barHeight);
             const radius = Math.min(
                 6,
                 barWidth / 2,
                 actualHeight / 2
             );
 
-            // Compatible rounded rectangle drawing.
-            const top = Math.max(
-                padding.top,
-                y
-            );
+            context.fillStyle = "#6558df";
 
             context.beginPath();
-            context.moveTo(x + radius, top);
-            context.lineTo(x + barWidth - radius, top);
+            context.moveTo(x + radius, y);
+            context.lineTo(x + barWidth - radius, y);
             context.quadraticCurveTo(
                 x + barWidth,
-                top,
+                y,
                 x + barWidth,
-                top + radius
+                y + radius
             );
             context.lineTo(
                 x + barWidth,
-                top + actualHeight
+                y + actualHeight
             );
             context.lineTo(
                 x,
-                top + actualHeight
+                y + actualHeight
             );
-            context.lineTo(x, top + radius);
+            context.lineTo(x, y + radius);
             context.quadraticCurveTo(
                 x,
-                top,
+                y,
                 x + radius,
-                top
+                y
             );
             context.closePath();
             context.fill();
@@ -1526,12 +1589,14 @@
         });
     }
 
-    /* ========================================================
+    /* ============================================================
        PERSONAL INSIGHTS
-    ======================================================== */
+    ============================================================ */
 
     function renderInsights() {
         const container = $("#fa-insights");
+
+        if (!container) return;
 
         const sessions = getFilteredSessions();
         const totalSeconds = getTotalSeconds(sessions);
@@ -1608,12 +1673,12 @@
         `).join("");
     }
 
-    /* ========================================================
+    /* ============================================================
        RENDER ALL
-    ======================================================== */
+    ============================================================ */
 
     function render() {
-        if (!$("#analytics-container")) return;
+        if (!$("#analytics-container")) return false;
 
         renderOverview();
         renderGoal();
@@ -1622,22 +1687,52 @@
         renderRevisionStats();
         renderInsights();
 
-        // Wait until the page is visible before measuring canvas.
         window.requestAnimationFrame(drawWeeklyChart);
+
+        return true;
     }
 
-    /* ========================================================
+    /* ============================================================
+       PERIOD FILTERS
+    ============================================================ */
+
+    function setPeriod(period) {
+        if (!PERIODS.includes(period)) return false;
+
+        state.period = period;
+
+        const container = $("#analytics-container");
+
+        if (container) {
+            container.querySelectorAll("[data-period]")
+                .forEach(button => {
+                    const active =
+                        button.dataset.period === period;
+
+                    button.classList.toggle("active", active);
+                    button.setAttribute(
+                        "aria-pressed",
+                        String(active)
+                    );
+                });
+        }
+
+        render();
+        emitUpdate();
+
+        return true;
+    }
+
+    /* ============================================================
        EVENT HANDLING
-    ======================================================== */
+    ============================================================ */
 
     function bindEvents() {
         const container = $("#analytics-container");
 
-        if (!container || container.dataset.eventsBound === "true") {
-            return;
-        }
+        if (!container || state.eventsBound) return;
 
-        container.dataset.eventsBound = "true";
+        state.eventsBound = true;
 
         container.addEventListener("click", event => {
             const target = event.target;
@@ -1647,31 +1742,13 @@
             const periodButton = target.closest("[data-period]");
 
             if (periodButton) {
-                const period = periodButton.dataset.period;
-
-                if (!PERIODS.includes(period)) return;
-
-                state.period = period;
-
-                container.querySelectorAll("[data-period]")
-                    .forEach(button => {
-                        const active =
-                            button.dataset.period === period;
-
-                        button.classList.toggle("active", active);
-                        button.setAttribute(
-                            "aria-pressed",
-                            String(active)
-                        );
-                    });
-
-                render();
-                emitUpdate();
+                setPeriod(periodButton.dataset.period);
                 return;
             }
 
             if (target.closest("#fa-refresh")) {
                 refresh();
+                notify("Analytics refreshed.");
             }
         });
 
@@ -1683,18 +1760,21 @@
             "focusly:subjects-updated",
             "focusly:data-changed"
         ].forEach(eventName => {
-            document.addEventListener(eventName, handleDataChange);
+            document.addEventListener(
+                eventName,
+                handleDataChange
+            );
         });
     }
 
     function handleResize() {
-        clearTimeout(state.chartResizeTimer);
+        clearTimeout(state.resizeTimer);
 
-        state.chartResizeTimer = setTimeout(() => {
+        state.resizeTimer = setTimeout(() => {
             if (state.initialized) {
                 drawWeeklyChart();
             }
-        }, 120);
+        }, 150);
     }
 
     function handleDataChange() {
@@ -1704,19 +1784,31 @@
         render();
     }
 
-    /* ========================================================
-       REFRESH AND INIT
-    ======================================================== */
+    /* ============================================================
+       REFRESH
+    ============================================================ */
 
     function refresh() {
         if (!loadData()) return false;
+
+        if (!$("#analytics-container")) {
+            return init();
+        }
 
         render();
         return true;
     }
 
+    /* ============================================================
+       INITIALIZATION
+    ============================================================ */
+
     function init() {
-        if (state.initialized) return true;
+        if (state.initialized) {
+            loadData();
+            render();
+            return true;
+        }
 
         if (!getStorage()) {
             console.warn(
@@ -1725,26 +1817,25 @@
             return false;
         }
 
-        if (!$("#page-analytics")) {
-            return false;
-        }
+        if (!$("#page-analytics")) return false;
 
         if (!loadData()) return false;
         if (!createInterface()) return false;
 
         bindEvents();
-        render();
 
         state.initialized = true;
+
+        render();
 
         console.log("[Focusly] Analytics Center initialized.");
 
         return true;
     }
 
-    /* ========================================================
+    /* ============================================================
        PUBLIC API
-    ======================================================== */
+    ============================================================ */
 
     window.FocuslyAnalytics = {
         init,
@@ -1753,14 +1844,7 @@
 
         getPeriod: () => state.period,
 
-        setPeriod(period) {
-            if (!PERIODS.includes(period)) return false;
-
-            state.period = period;
-            render();
-
-            return true;
-        },
+        setPeriod,
 
         getStats() {
             const sessions = getFilteredSessions();
@@ -1772,6 +1856,8 @@
                 averageDailySeconds:
                     getAverageDailySeconds(sessions),
                 streak: getStreak(),
+                todaySeconds: getTodaySeconds(),
+                dailyGoal: getDailyGoal(),
                 taskStats: getTaskStats(),
                 revisionStats: getRevisionStats(),
                 subjectStats: getSubjectStats(sessions)
@@ -1788,9 +1874,9 @@
         formatDuration
     };
 
-    /* ========================================================
+    /* ============================================================
        STARTUP
-    ======================================================== */
+    ============================================================ */
 
     function initializeAnalytics() {
         if (init()) return;
