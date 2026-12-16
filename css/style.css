@@ -1,23 +1,16 @@
 /* =========================================================
    FOCUSLY — CORE DESIGN SYSTEM
-   Premium • Responsive • Accessible • Theme Ready
    File: css/style.css
-========================================================= */
+   Responsive • Accessible • Theme Ready
+   ========================================================= */
 
-/* =========================================================
-   1. FONT SYSTEM
-========================================================= */
-
+/* 1. FONT SYSTEM */
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 
-/* =========================================================
-   2. DESIGN TOKENS
-========================================================= */
-
+/* 2. DESIGN TOKENS */
 :root {
     color-scheme: light;
 
-    /* Brand */
     --primary: #5B5CE2;
     --primary-dark: #4546C8;
     --primary-light: #EEEEFF;
@@ -32,22 +25,18 @@
     --pink: #E8759A;
     --pink-light: #FCECF2;
 
-    /* Background */
     --background: #F5F6FC;
     --surface: #FFFFFF;
     --surface-soft: #F9FAFF;
     --surface-hover: #F2F3FC;
 
-    /* Text */
     --text-primary: #20243A;
     --text-secondary: #737B95;
     --text-muted: #9BA2B7;
 
-    /* Borders */
     --border: #E8EAF3;
     --border-strong: #D9DDEC;
 
-    /* Status */
     --success: #20B47E;
     --success-light: #E7F8F0;
 
@@ -60,12 +49,10 @@
     --info: #478FEA;
     --info-light: #EAF3FF;
 
-    /* Layout */
     --sidebar-width: 270px;
     --topbar-height: 76px;
     --content-max-width: 1600px;
 
-    /* Radius */
     --radius-xs: 7px;
     --radius-sm: 10px;
     --radius-md: 15px;
@@ -73,26 +60,22 @@
     --radius-xl: 27px;
     --radius-full: 999px;
 
-    /* Shadows */
     --shadow-xs: 0 2px 8px rgba(35, 42, 85, .035);
     --shadow-sm: 0 4px 14px rgba(35, 42, 85, .045);
     --shadow-md: 0 9px 28px rgba(35, 42, 85, .075);
     --shadow-lg: 0 18px 48px rgba(35, 42, 85, .12);
 
-    /* Motion */
     --transition-fast: .15s ease;
     --transition: .25s ease;
     --transition-slow: .35s ease;
 
-    /* Typography */
     --font-body: 'DM Sans', sans-serif;
     --font-heading: 'Plus Jakarta Sans', sans-serif;
+
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* =========================================================
-   3. DARK THEME
-========================================================= */
-
+/* 3. DARK THEME */
 [data-theme="dark"] {
     color-scheme: dark;
 
@@ -127,17 +110,11 @@
     --shadow-lg: 0 18px 48px rgba(0, 0, 0, .32);
 }
 
-/* =========================================================
-   4. GLOBAL RESET
-========================================================= */
-
+/* 4. GLOBAL RESET */
 *,
 *::before,
 *::after {
     box-sizing: border-box;
-    margin: 0;
-    padding: 0;
-
     -webkit-tap-highlight-color: transparent;
 }
 
@@ -146,11 +123,14 @@ html {
     scroll-behavior: smooth;
     scrollbar-gutter: stable;
     font-size: 15px;
+    -webkit-text-size-adjust: 100%;
 }
 
 body {
     min-height: 100vh;
+    min-height: 100dvh;
     width: 100%;
+    margin: 0;
     overflow-x: hidden;
 
     background: var(--background);
@@ -168,10 +148,7 @@ body {
         color var(--transition-slow);
 }
 
-/* =========================================================
-   5. GLOBAL ELEMENTS
-========================================================= */
-
+/* 5. GLOBAL ELEMENTS */
 button,
 input,
 textarea,
@@ -192,6 +169,7 @@ button:disabled {
 input,
 textarea,
 select {
+    max-width: 100%;
     color: var(--text-primary);
     accent-color: var(--primary);
 }
@@ -233,13 +211,7 @@ table {
     color: var(--primary);
 }
 
-/* =========================================================
-   6. ACCESSIBILITY
-========================================================= */
-
-/* Keep keyboard focus visible.
-   Do not remove focus indication globally. */
-
+/* 6. ACCESSIBILITY */
 :focus:not(:focus-visible) {
     outline: none;
 }
@@ -261,17 +233,13 @@ select:focus-visible {
     outline-color: rgba(151, 151, 255, .8);
 }
 
-/* =========================================================
-   7. APPLICATION LAYOUT
-========================================================= */
-
+/* 7. APPLICATION LAYOUT */
 .app-shell {
     position: relative;
     display: flex;
-
     min-height: 100vh;
+    min-height: 100dvh;
     width: 100%;
-
     background: var(--background);
 }
 
@@ -279,7 +247,7 @@ select:focus-visible {
     flex: 1;
     min-width: 0;
     min-height: 100vh;
-
+    min-height: 100dvh;
     margin-left: var(--sidebar-width);
 
     transition:
@@ -287,16 +255,12 @@ select:focus-visible {
         background-color var(--transition);
 }
 
-/* =========================================================
-   8. SIDEBAR
-========================================================= */
-
+/* 8. SIDEBAR */
 .sidebar {
     position: fixed;
     top: 0;
     left: 0;
     bottom: 0;
-
     z-index: 100;
 
     width: var(--sidebar-width);
@@ -330,10 +294,7 @@ select:focus-visible {
     background: var(--border);
 }
 
-/* =========================================================
-   9. BRAND
-========================================================= */
-
+/* 9. BRAND */
 .brand {
     min-height: 78px;
     padding: 0 23px;
@@ -343,7 +304,6 @@ select:focus-visible {
     gap: 12px;
 
     flex-shrink: 0;
-
     border-bottom: 1px solid var(--border);
 }
 
@@ -353,11 +313,9 @@ select:focus-visible {
 
     display: grid;
     place-items: center;
-
     flex-shrink: 0;
 
     border-radius: 14px;
-
     background: linear-gradient(135deg, #7979F4, #4849D1);
     color: #FFFFFF;
 
@@ -378,30 +336,22 @@ select:focus-visible {
     color: var(--text-primary);
 }
 
-/* =========================================================
-   10. SIDEBAR SECTION LABELS
-========================================================= */
-
+/* 10. SIDEBAR SECTION LABELS */
 .sidebar-section-label {
     padding: 22px 23px 9px;
 
     color: var(--text-muted);
-
     font-size: 10px;
     font-weight: 800;
     letter-spacing: 1.15px;
     line-height: 1.4;
 }
 
-/* =========================================================
-   11. SIDEBAR NAVIGATION
-========================================================= */
-
+/* 11. SIDEBAR NAVIGATION */
 .sidebar-nav {
     display: flex;
     flex-direction: column;
     gap: 4px;
-
     padding: 0 12px;
 }
 
@@ -409,17 +359,14 @@ select:focus-visible {
     position: relative;
 
     min-height: 45px;
-
     display: flex;
     align-items: center;
     gap: 12px;
 
     padding: 0 14px;
-
     border-radius: 12px;
 
     color: var(--text-secondary);
-
     font-size: 12.5px;
     font-weight: 600;
 
@@ -450,21 +397,16 @@ select:focus-visible {
 
 .nav-link.active::before {
     content: "";
-
     position: absolute;
     left: 0;
     top: 10px;
     bottom: 10px;
-
     width: 3px;
     border-radius: var(--radius-full);
     background: var(--primary);
 }
 
-/* =========================================================
-   12. SIDEBAR BOTTOM AREA
-========================================================= */
-
+/* 12. SIDEBAR BOTTOM */
 .sidebar-bottom {
     margin-top: auto;
     padding: 15px 13px 18px;
@@ -481,7 +423,6 @@ select:focus-visible {
 
     border: 1px solid var(--border);
     border-radius: 13px;
-
     background: var(--surface-soft);
 }
 
@@ -512,13 +453,11 @@ select:focus-visible {
 
 .profile-shortcut {
     width: 100%;
-
     display: flex;
     align-items: center;
     gap: 10px;
 
     padding: 10px;
-
     border: 1px solid transparent;
     border-radius: 13px;
 
@@ -539,7 +478,6 @@ select:focus-visible {
 .profile-shortcut > span:nth-child(2) {
     flex: 1;
     min-width: 0;
-
     display: flex;
     flex-direction: column;
 }
@@ -564,14 +502,11 @@ select:focus-visible {
 .avatar {
     width: 37px;
     height: 37px;
-
     display: grid;
     place-items: center;
-
     flex-shrink: 0;
 
     border-radius: 12px;
-
     background: var(--primary-light);
     color: var(--primary);
 
@@ -579,18 +514,12 @@ select:focus-visible {
     font-weight: 800;
 }
 
-/* =========================================================
-   13. SIDEBAR OVERLAY
-========================================================= */
-
+/* 13. SIDEBAR OVERLAY */
 .sidebar-overlay {
     display: none;
 }
 
-/* =========================================================
-   14. TOPBAR
-========================================================= */
-
+/* 14. TOPBAR */
 .topbar {
     position: sticky;
     top: 0;
@@ -616,21 +545,17 @@ select:focus-visible {
     display: flex;
     align-items: center;
     gap: 12px;
+    min-width: 0;
 }
 
-/* =========================================================
-   15. BREADCRUMB
-========================================================= */
-
+/* 15. BREADCRUMB */
 .breadcrumb {
     min-width: 0;
-
     display: flex;
     align-items: center;
     gap: 10px;
 
     color: var(--text-muted);
-
     font-size: 12px;
     font-weight: 500;
 }
@@ -646,10 +571,7 @@ select:focus-visible {
     font-weight: 700;
 }
 
-/* =========================================================
-   16. LIVE CLOCK
-========================================================= */
-
+/* 16. LIVE CLOCK */
 .live-clock {
     display: flex;
     flex-direction: column;
@@ -657,9 +579,7 @@ select:focus-visible {
     gap: 1px;
 
     min-width: 120px;
-
-    margin-left: auto;
-    margin-right: auto;
+    margin: 0 auto;
 
     text-align: center;
 }
@@ -680,10 +600,7 @@ select:focus-visible {
     line-height: 1.4;
 }
 
-/* =========================================================
-   17. TOPBAR ACTIONS
-========================================================= */
-
+/* 17. TOPBAR ACTIONS */
 .topbar-actions {
     display: flex;
     align-items: center;
@@ -692,12 +609,13 @@ select:focus-visible {
 }
 
 .icon-button {
+    position: relative;
+
     width: 40px;
     height: 40px;
 
     display: grid;
     place-items: center;
-
     flex-shrink: 0;
 
     border: 1px solid var(--border);
@@ -733,12 +651,10 @@ select:focus-visible {
 .topbar-avatar {
     width: 40px;
     height: 40px;
-
     display: grid;
     place-items: center;
 
     border-radius: 12px;
-
     background: var(--primary-light);
     color: var(--primary);
 
@@ -763,29 +679,19 @@ select:focus-visible {
 
     border: 2px solid var(--surface);
     border-radius: 50%;
-
     background: var(--danger);
 }
 
-.topbar-actions .icon-button {
-    position: relative;
-}
-
-/* =========================================================
-   18. MOBILE MENU BUTTON
-========================================================= */
-
+/* 18. MOBILE MENU BUTTON */
 .mobile-menu-toggle {
     display: none;
 }
 
-/* =========================================================
-   19. MAIN PAGE CONTAINER
-========================================================= */
-
+/* 19. PAGE CONTAINER */
 .page-container {
     width: 100%;
     max-width: var(--content-max-width);
+    min-width: 0;
 
     margin: 0 auto;
     padding: 30px 32px 50px;
@@ -802,10 +708,12 @@ select:focus-visible {
     animation: focuslyPageEnter .3s ease both;
 }
 
-/* =========================================================
-   20. PAGE HEADINGS
-========================================================= */
+.module-content {
+    width: 100%;
+    min-width: 0;
+}
 
+/* 20. PAGE HEADINGS */
 .page-heading {
     display: flex;
     align-items: flex-end;
@@ -824,7 +732,6 @@ select:focus-visible {
     margin-bottom: 9px;
 
     color: var(--primary);
-
     font-size: 10px;
     font-weight: 800;
     letter-spacing: 1.35px;
@@ -855,10 +762,7 @@ select:focus-visible {
     color: var(--primary);
 }
 
-/* =========================================================
-   21. BUTTON BASE SYSTEM
-========================================================= */
-
+/* 21. BUTTON FOUNDATION */
 .primary-button,
 .secondary-button,
 .light-button,
@@ -892,7 +796,6 @@ select:focus-visible {
     padding: 0 17px;
 
     border-radius: 12px;
-
     background: linear-gradient(135deg, var(--primary), #7777F1);
     color: #FFFFFF;
 
@@ -918,7 +821,6 @@ select:focus-visible {
 
     background: var(--surface-soft);
     color: var(--text-secondary);
-
     font-size: 11px;
 }
 
@@ -932,10 +834,8 @@ select:focus-visible {
     padding: 0 15px;
 
     border-radius: 11px;
-
     background: #FFFFFF;
     color: #5146D8;
-
     font-size: 11px;
 }
 
@@ -955,10 +855,7 @@ select:focus-visible {
     opacity: .75;
 }
 
-/* =========================================================
-   22. DASHBOARD GRID
-========================================================= */
-
+/* 22. DASHBOARD GRID */
 .dashboard-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -972,20 +869,12 @@ select:focus-visible {
     gap: 19px;
 }
 
-.module-content {
-    width: 100%;
-    min-width: 0;
-}
-
-/* =========================================================
-   23. WELCOME CARD
-========================================================= */
-
+/* 23. WELCOME CARD */
 .welcome-card {
     position: relative;
-
     grid-column: span 2;
 
+    min-width: 0;
     min-height: 190px;
 
     display: flex;
@@ -1008,6 +897,7 @@ select:focus-visible {
 .welcome-card > div:first-child {
     position: relative;
     z-index: 2;
+    min-width: 0;
 }
 
 .welcome-card h2 {
@@ -1049,13 +939,9 @@ select:focus-visible {
     stroke-width: 1.2;
 }
 
-/* =========================================================
-   24. STAT CARDS
-========================================================= */
-
+/* 24. STAT CARDS */
 .stat-card {
     position: relative;
-
     min-width: 0;
     min-height: 190px;
 
@@ -1138,10 +1024,7 @@ select:focus-visible {
     line-height: 1.5;
 }
 
-/* =========================================================
-   25. GENERAL PANELS
-========================================================= */
-
+/* 25. GENERAL PANELS */
 .panel {
     min-width: 0;
     padding: 23px;
@@ -1192,10 +1075,7 @@ select:focus-visible {
     flex-shrink: 0;
 }
 
-/* =========================================================
-   26. EMPTY STATES
-========================================================= */
-
+/* 26. EMPTY STATES */
 .empty-state {
     min-height: 160px;
 
@@ -1247,10 +1127,7 @@ select:focus-visible {
     line-height: 1.7;
 }
 
-/* =========================================================
-   27. QUICK LINKS
-========================================================= */
-
+/* 27. QUICK LINKS */
 .quick-links {
     display: flex;
     flex-direction: column;
@@ -1296,6 +1173,7 @@ select:focus-visible {
 
 .quick-links button > span {
     flex: 1;
+    min-width: 0;
     font-size: 11px;
     font-weight: 700;
 }
@@ -1306,22 +1184,15 @@ select:focus-visible {
     margin-left: auto;
 }
 
-/* =========================================================
-   28. MOBILE BOTTOM NAVIGATION
-========================================================= */
-
+/* 28. MOBILE NAVIGATION FOUNDATION */
 .mobile-bottom-nav {
     display: none;
 }
 
-/* =========================================================
-   29. MOBILE MORE MENU
-========================================================= */
-
+/* 29. MOBILE MORE MENU */
 .mobile-more-menu {
     position: fixed;
     inset: 0;
-
     z-index: 1200;
 
     display: flex;
@@ -1467,15 +1338,11 @@ select:focus-visible {
     color: var(--text-muted);
 }
 
-/* =========================================================
-   30. TOAST CONTAINER
-========================================================= */
-
+/* 30. TOASTS */
 .toast-container {
     position: fixed;
     right: 22px;
     bottom: 22px;
-
     z-index: 2000;
 
     display: flex;
@@ -1495,31 +1362,22 @@ select:focus-visible {
     color: var(--surface);
 
     box-shadow: var(--shadow-md);
-
     font-size: 11px;
     line-height: 1.6;
 
     animation: focuslyToastEnter .25s ease both;
 }
 
-/* =========================================================
-   31. MODAL ROOT
-========================================================= */
-
+/* 31. MODAL ROOT */
 #modal-root {
     position: relative;
     z-index: 1000;
 }
 
-/* =========================================================
-   32. FORM FOUNDATION
-========================================================= */
-
+/* 32. FORM FOUNDATION */
 input,
 textarea,
 select {
-    max-width: 100%;
-
     border: 1px solid var(--border);
     border-radius: 10px;
 
@@ -1548,10 +1406,7 @@ input[type="radio"] {
     accent-color: var(--primary);
 }
 
-/* =========================================================
-   33. SCROLLBAR
-========================================================= */
-
+/* 33. SCROLLBAR */
 ::-webkit-scrollbar {
     width: 7px;
     height: 7px;
@@ -1570,10 +1425,7 @@ input[type="radio"] {
     background: var(--text-muted);
 }
 
-/* =========================================================
-   34. GLOBAL ANIMATIONS
-========================================================= */
-
+/* 34. GLOBAL ANIMATIONS */
 @keyframes focuslyPageEnter {
     from {
         opacity: 0;
@@ -1598,10 +1450,7 @@ input[type="radio"] {
     }
 }
 
-/* =========================================================
-   35. LARGE DESKTOP
-========================================================= */
-
+/* 35. LARGE DESKTOP */
 @media (min-width: 1600px) {
     .page-container {
         padding-left: 42px;
@@ -1609,10 +1458,7 @@ input[type="radio"] {
     }
 }
 
-/* =========================================================
-   36. LAPTOP
-========================================================= */
-
+/* 36. LAPTOP */
 @media (max-width: 1200px) {
     :root {
         --sidebar-width: 245px;
@@ -1640,10 +1486,7 @@ input[type="radio"] {
     }
 }
 
-/* =========================================================
-   37. TABLET AND MOBILE SIDEBAR
-========================================================= */
-
+/* 37. TABLET AND MOBILE SIDEBAR */
 @media (max-width: 900px) {
     :root {
         --sidebar-width: 275px;
@@ -1670,7 +1513,6 @@ input[type="radio"] {
     .sidebar-overlay.active {
         position: fixed;
         inset: 0;
-
         z-index: 90;
 
         display: block;
@@ -1680,12 +1522,13 @@ input[type="radio"] {
         backdrop-filter: blur(3px);
         -webkit-backdrop-filter: blur(3px);
     }
+
+    .content-grid {
+        grid-template-columns: 1fr;
+    }
 }
 
-/* =========================================================
-   38. TABLET
-========================================================= */
-
+/* 38. TABLET */
 @media (max-width: 760px) {
     :root {
         --topbar-height: 68px;
@@ -1699,10 +1542,6 @@ input[type="radio"] {
 
     .page-container {
         padding: 23px 19px 35px;
-    }
-
-    .content-grid {
-        grid-template-columns: 1fr;
     }
 
     .dashboard-grid {
@@ -1726,22 +1565,20 @@ input[type="radio"] {
     }
 }
 
-/* =========================================================
-   39. MOBILE NAVIGATION
-========================================================= */
-
+/* 39. MOBILE */
 @media (max-width: 700px) {
     body {
         padding-bottom: 0;
     }
 
     .page-container {
-        padding: 21px 15px calc(105px + env(safe-area-inset-bottom));
+        padding: 21px 15px calc(105px + var(--safe-bottom));
     }
 
     .topbar {
         min-height: 65px;
         padding: 0 14px;
+        gap: 8px;
     }
 
     .topbar-actions {
@@ -1836,24 +1673,22 @@ input[type="radio"] {
         font-size: 11.5px;
     }
 
-    /* Bottom navigation */
-
+    /* MOBILE BOTTOM NAVIGATION */
     .mobile-bottom-nav {
         position: fixed;
         left: 0;
         right: 0;
         bottom: 0;
-
         z-index: 80;
 
-        min-height: calc(68px + env(safe-area-inset-bottom));
+        min-height: calc(68px + var(--safe-bottom));
 
         display: flex;
         align-items: center;
         justify-content: space-around;
         gap: 2px;
 
-        padding: 6px 7px calc(6px + env(safe-area-inset-bottom));
+        padding: 6px 7px calc(6px + var(--safe-bottom));
 
         background: var(--surface);
         border-top: 1px solid var(--border);
@@ -1875,7 +1710,6 @@ input[type="radio"] {
         gap: 4px;
 
         padding: 5px 2px;
-
         border-radius: 11px;
 
         background: transparent;
@@ -1911,7 +1745,7 @@ input[type="radio"] {
     .toast-container {
         left: 12px;
         right: 12px;
-        bottom: calc(82px + env(safe-area-inset-bottom));
+        bottom: calc(82px + var(--safe-bottom));
     }
 
     .toast-message {
@@ -1919,10 +1753,7 @@ input[type="radio"] {
     }
 }
 
-/* =========================================================
-   40. SMALL MOBILE
-========================================================= */
-
+/* 40. SMALL MOBILE */
 @media (max-width: 420px) {
     html {
         font-size: 14px;
@@ -1992,15 +1823,9 @@ input[type="radio"] {
     }
 }
 
-/* =========================================================
-   41. VERY SMALL SCREENS
-========================================================= */
-
+/* 41. VERY SMALL SCREENS */
 @media (max-width: 350px) {
-    .breadcrumb > span {
-        display: none;
-    }
-
+    .breadcrumb > span,
     .breadcrumb > svg {
         display: none;
     }
@@ -2022,10 +1847,37 @@ input[type="radio"] {
     }
 }
 
-/* =========================================================
-   42. REDUCED MOTION
-========================================================= */
+/* 42. LANDSCAPE MOBILE */
+@media (max-width: 900px) and (orientation: landscape) {
+    .sidebar {
+        overflow-y: auto;
+    }
 
+    .mobile-more-sheet {
+        max-height: 90vh;
+        max-height: 90dvh;
+    }
+}
+
+/* 43. TOUCH DEVICE SUPPORT */
+@media (hover: none) and (pointer: coarse) {
+    .nav-link:hover,
+    .quick-links button:hover,
+    .icon-button:hover,
+    .primary-button:hover {
+        transform: none;
+    }
+
+    button,
+    a,
+    select,
+    input[type="checkbox"],
+    input[type="radio"] {
+        touch-action: manipulation;
+    }
+}
+
+/* 44. REDUCED MOTION */
 @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
