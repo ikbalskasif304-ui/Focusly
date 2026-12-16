@@ -1,18 +1,8 @@
 /* ============================================================
    FOCUSLY — SMART OFFLINE STUDY ASSISTANT
    File: js/assistant.js
-   Version: 4.0.0
-
-   Features:
-   - Offline rule-based study assistant
-   - FocuslyStorage integration
-   - Study progress overview
-   - Subject and task suggestions
-   - Exam and revision reminders
-   - Persistent chat history
-   - Quick questions
-   - Responsive interface
-   - Safe text rendering
+   Version: 5.0.0
+   Storage: FocuslyStorage / LocalStorage
    ============================================================ */
 
 (function (window, document) {
@@ -25,13 +15,13 @@
     const Assistant = {
         initialized: false,
         sending: false,
+        eventsBound: false,
 
         sessions: [],
         subjects: [],
         tasks: [],
         exams: [],
         revisions: [],
-
         conversations: [],
 
         quickQuestions: [
@@ -69,32 +59,22 @@
 
         /* =====================================================
            INITIALIZATION
-           ===================================================== */
+        ===================================================== */
 
         init() {
-            const page = document.getElementById(
-                "page-assistant"
-            );
+            const page = document.getElementById("page-assistant");
 
             if (!page) return false;
 
-            const layout = page.querySelector(
-                ".assistant-layout"
-            );
+            const layout = page.querySelector(".assistant-layout");
 
             if (!layout) {
-                console.warn(
-                    "[Focusly Assistant] Assistant layout not found."
-                );
-
+                console.warn("[Focusly Assistant] Layout not found.");
                 return false;
             }
 
             if (!window.FocuslyStorage) {
-                console.warn(
-                    "[Focusly Assistant] Storage is unavailable."
-                );
-
+                console.warn("[Focusly Assistant] Storage unavailable.");
                 return false;
             }
 
@@ -116,38 +96,33 @@
 
             this.initialized = true;
 
-            console.info(
-                "[Focusly Assistant] Initialized successfully."
-            );
+            console.info("[Focusly Assistant] Initialized.");
 
             return true;
         },
 
         /* =====================================================
            STORAGE
-           ===================================================== */
+        ===================================================== */
 
         safeGetCollection(name) {
             try {
                 const storage = window.FocuslyStorage;
 
-                if (
-                    !storage ||
-                    typeof storage.getAllItems !== "function"
-                ) {
-                    return [];
+                if (!storage) return [];
+
+                let result = [];
+
+                if (typeof storage.get === "function") {
+                    result = storage.get(name);
+                } else if (typeof storage.getAllItems === "function") {
+                    result = storage.getAllItems(name);
                 }
 
-                const result = storage.getAllItems(name);
-
-                return Array.isArray(result)
-                    ? result
-                    : [];
-
+                return Array.isArray(result) ? result : [];
             } catch (error) {
                 console.warn(
-                    "[Focusly Assistant] Could not load:",
-                    name,
+                    `[Focusly Assistant] Could not load ${name}:`,
                     error
                 );
 
@@ -157,50 +132,33 @@
 
         getSettings() {
             try {
-                return (
-                    window.FocuslyStorage?.getSettings?.() || {}
-                );
-            } catch (error) {
-                console.warn(
-                    "[Focusly Assistant] Settings unavailable.",
-                    error
-                );
+                const storage = window.FocuslyStorage;
 
+                if (
+                    storage &&
+                    typeof storage.getSettings === "function"
+                ) {
+                    return storage.getSettings() || {};
+                }
+
+                return storage?.get("settings") || {};
+            } catch (error) {
                 return {};
             }
         },
 
         loadData() {
-            this.sessions = this.safeGetCollection(
-                "studySessions"
-            );
-
-            this.subjects = this.safeGetCollection(
-                "subjects"
-            );
-
-            this.tasks = this.safeGetCollection(
-                "tasks"
-            );
-
-            this.exams = this.safeGetCollection(
-                "exams"
-            );
-
-            this.revisions = this.safeGetCollection(
-                "revision"
-            );
+            this.sessions = this.safeGetCollection("studySessions");
+            this.subjects = this.safeGetCollection("subjects");
+            this.tasks = this.safeGetCollection("tasks");
+            this.exams = this.safeGetCollection("exams");
+            this.revisions = this.safeGetCollection("revision");
         },
 
         loadConversations() {
             try {
-                const saved = localStorage.getItem(
-                    STORAGE_KEY
-                );
-
-                const parsed = saved
-                    ? JSON.parse(saved)
-                    : [];
+                const saved = localStorage.getItem(STORAGE_KEY);
+                const parsed = saved ? JSON.parse(saved) : [];
 
                 this.conversations = Array.isArray(parsed)
                     ? parsed
@@ -211,7 +169,6 @@
                         )
                         .slice(-MAX_MESSAGES)
                     : [];
-
             } catch (error) {
                 console.warn(
                     "[Focusly Assistant] Chat history unavailable.",
@@ -224,9 +181,8 @@
 
         saveConversations() {
             try {
-                this.conversations = this.conversations.slice(
-                    -MAX_MESSAGES
-                );
+                this.conversations =
+                    this.conversations.slice(-MAX_MESSAGES);
 
                 localStorage.setItem(
                     STORAGE_KEY,
@@ -234,7 +190,6 @@
                 );
 
                 return true;
-
             } catch (error) {
                 console.error(
                     "[Focusly Assistant] Could not save chat history.",
@@ -247,7 +202,7 @@
 
         /* =====================================================
            UTILITIES
-           ===================================================== */
+        ===================================================== */
 
         normalize(value) {
             return String(value || "")
@@ -270,22 +225,41 @@
             );
         },
 
-        getDateKey(value = new Date()) {
-            const date = new Date(value);
-
-            if (Number.isNaN(date.getTime())) {
-                return "";
+        createId() {
+            if (
+                window.crypto &&
+                typeof window.crypto.randomUUID === "function"
+            ) {
+                return window.crypto.randomUUID();
             }
 
+            return (
+                Date.now().toString(36) +
+                Math.random().toString(36).slice(2)
+            );
+        },
+
+        getDateKey(value = new Date()) {
+            let date;
+
+            if (
+                typeof value === "string" &&
+                /^\d{4}-\d{2}-\d{2}$/.test(value)
+            ) {
+                const [year, month, day] = value
+                    .split("-")
+                    .map(Number);
+
+                date = new Date(year, month - 1, day);
+            } else {
+                date = new Date(value);
+            }
+
+            if (Number.isNaN(date.getTime())) return "";
+
             const year = date.getFullYear();
-
-            const month = String(
-                date.getMonth() + 1
-            ).padStart(2, "0");
-
-            const day = String(
-                date.getDate()
-            ).padStart(2, "0");
+            const month = String(date.getMonth() + 1).padStart(2, "0");
+            const day = String(date.getDate()).padStart(2, "0");
 
             return `${year}-${month}-${day}`;
         },
@@ -318,53 +292,121 @@
         },
 
         getSessionDate(session) {
-            const value =
-                session.completedAt ||
-                session.date ||
-                session.startedAt ||
-                session.startTime ||
-                session.createdAt;
+            if (!session || typeof session !== "object") {
+                return null;
+            }
 
-            if (!value) return null;
+            const candidates = [
+                session.completedAt,
+                session.endedAt,
+                session.date,
+                session.startedAt,
+                session.startTime,
+                session.createdAt
+            ];
 
-            const date = new Date(value);
+            for (const value of candidates) {
+                if (!value) continue;
 
-            return Number.isNaN(date.getTime())
-                ? null
-                : date;
+                let date;
+
+                if (
+                    typeof value === "string" &&
+                    /^\d{4}-\d{2}-\d{2}$/.test(value)
+                ) {
+                    const [year, month, day] = value
+                        .split("-")
+                        .map(Number);
+
+                    date = new Date(year, month - 1, day);
+                } else {
+                    date = new Date(value);
+                }
+
+                if (!Number.isNaN(date.getTime())) {
+                    return date;
+                }
+            }
+
+            return null;
         },
 
         getSessionMinutes(session) {
-            const minutes = Number(
-                session.durationMinutes ??
-                session.studyTime ??
-                0
-            );
-
-            if (
-                Number.isFinite(minutes) &&
-                minutes > 0
-            ) {
-                return minutes;
+            if (!session || typeof session !== "object") {
+                return 0;
             }
 
-            const seconds = Number(
-                session.durationSeconds ??
-                session.elapsedTime ??
-                0
-            );
+            const minuteFields = [
+                session.durationMinutes,
+                session.studyMinutes,
+                session.minutes,
+                session.studyTime
+            ];
 
-            return (
-                Number.isFinite(seconds) &&
-                seconds > 0
-            )
-                ? seconds / 60
-                : 0;
+            for (const value of minuteFields) {
+                if (
+                    value === null ||
+                    value === undefined ||
+                    value === ""
+                ) {
+                    continue;
+                }
+
+                const minutes = Number(value);
+
+                if (
+                    Number.isFinite(minutes) &&
+                    minutes > 0
+                ) {
+                    return minutes;
+                }
+            }
+
+            const secondFields = [
+                session.durationSeconds,
+                session.elapsedSeconds,
+                session.elapsedTime,
+                session.duration
+            ];
+
+            for (const value of secondFields) {
+                if (
+                    value === null ||
+                    value === undefined ||
+                    value === ""
+                ) {
+                    continue;
+                }
+
+                const seconds = Number(value);
+
+                if (
+                    Number.isFinite(seconds) &&
+                    seconds > 0
+                ) {
+                    return seconds / 60;
+                }
+            }
+
+            const start = new Date(session.startedAt);
+            const end = new Date(session.endedAt);
+
+            if (
+                session.startedAt &&
+                session.endedAt &&
+                !Number.isNaN(start.getTime()) &&
+                !Number.isNaN(end.getTime()) &&
+                end >= start
+            ) {
+                return (end - start) / 60000;
+            }
+
+            return 0;
         },
 
         /* =====================================================
            STUDY DATA
-           ===================================================== */
+        ===================================================== */
 
         getTodaySessions() {
             const today = this.getDateKey();
@@ -374,7 +416,8 @@
 
                 return (
                     date &&
-                    this.getDateKey(date) === today
+                    this.getDateKey(date) === today &&
+                    this.getSessionMinutes(session) > 0
                 );
             });
         },
@@ -410,8 +453,8 @@
 
             this.sessions.forEach(session => {
                 const subjectId =
-                    session.subjectId ||
-                    session.subjectID ||
+                    session.subjectId ??
+                    session.subjectID ??
                     null;
 
                 const subjectName = subjectId
@@ -437,28 +480,33 @@
                 result[key].minutes +=
                     this.getSessionMinutes(session);
 
-                result[key].sessions++;
+                if (this.getSessionMinutes(session) > 0) {
+                    result[key].sessions++;
+                }
             });
 
-            return Object.values(result).sort(
-                (a, b) => a.minutes - b.minutes
+            return Object.values(result)
+                .filter(item => item.minutes > 0)
+                .sort((a, b) => b.minutes - a.minutes);
+        },
+
+        isTaskCompleted(task) {
+            return (
+                task.completed === true ||
+                task.status === "completed" ||
+                task.status === "done" ||
+                Boolean(task.completedAt)
             );
         },
 
         getPendingTasks() {
-            return this.tasks.filter(task => {
-                return !(
-                    task.completed === true ||
-                    task.status === "completed" ||
-                    task.status === "done" ||
-                    Boolean(task.completedAt)
-                );
-            });
+            return this.tasks.filter(task =>
+                !this.isTaskCompleted(task)
+            );
         },
 
         getUpcomingExams() {
             const today = new Date();
-
             today.setHours(0, 0, 0, 0);
 
             return this.exams
@@ -468,9 +516,27 @@
                         exam.date ||
                         exam.startDate;
 
-                    const date = value
-                        ? new Date(value)
-                        : null;
+                    if (!value) {
+                        return {
+                            ...exam,
+                            parsedDate: null
+                        };
+                    }
+
+                    let date;
+
+                    if (
+                        typeof value === "string" &&
+                        /^\d{4}-\d{2}-\d{2}$/.test(value)
+                    ) {
+                        const [year, month, day] = value
+                            .split("-")
+                            .map(Number);
+
+                        date = new Date(year, month - 1, day);
+                    } else {
+                        date = new Date(value);
+                    }
 
                     return {
                         ...exam,
@@ -479,9 +545,7 @@
                 })
                 .filter(exam =>
                     exam.parsedDate &&
-                    !Number.isNaN(
-                        exam.parsedDate.getTime()
-                    ) &&
+                    !Number.isNaN(exam.parsedDate.getTime()) &&
                     exam.parsedDate >= today
                 )
                 .sort(
@@ -491,29 +555,32 @@
         },
 
         getPendingRevisions() {
-            return this.revisions.filter(item => {
-                return !(
+            return this.revisions.filter(item =>
+                !(
                     item.completed === true ||
                     item.status === "completed" ||
                     item.status === "done" ||
                     Boolean(item.completedAt)
-                );
-            });
+                )
+            );
         },
 
         getDailyGoal() {
             const settings = this.getSettings();
 
-            const value = Number(
-                settings.dailyStudyGoal || 240
-            );
+            const candidates = [
+                settings.dailyStudyGoal,
+                settings.studyGoal,
+                settings.dailyGoal
+            ];
 
-            return (
-                Number.isFinite(value) &&
-                value > 0
-            )
-                ? value
-                : 240;
+            const value = candidates
+                .map(Number)
+                .find(number =>
+                    Number.isFinite(number) && number > 0
+                );
+
+            return value || 240;
         },
 
         getSummary() {
@@ -531,7 +598,9 @@
 
                 total: this.getTotalMinutes(),
                 sessions: this.sessions.length,
-                subjects: this.subjects.length,
+                subjects: this.subjects.filter(
+                    subject => !subject.archived
+                ).length,
                 tasks: this.getPendingTasks().length,
                 revisions: this.getPendingRevisions().length,
                 exams: this.getUpcomingExams().length
@@ -540,13 +609,13 @@
 
         /* =====================================================
            STUDY PLAN
-           ===================================================== */
+        ===================================================== */
 
         createStudyPlan() {
             const plan = [];
 
-            const revisions = this.getPendingRevisions();
             const exams = this.getUpcomingExams();
+            const revisions = this.getPendingRevisions();
             const tasks = this.getPendingTasks();
             const subjects = this.getSubjectPerformance();
 
@@ -597,8 +666,7 @@
                 plan.push({
                     icon: "📚",
                     title: "Subject Practice",
-                    detail:
-                        `Review ${subjects[0].name}`,
+                    detail: `Review ${subjects[0].name}`,
                     duration: "25 minutes"
                 });
             }
@@ -618,7 +686,7 @@
 
         /* =====================================================
            RESPONSE ENGINE
-           ===================================================== */
+        ===================================================== */
 
         getResponse(message) {
             const text = this.normalize(message);
@@ -683,8 +751,7 @@
             }
 
             if (
-                text.includes("subject") ||
-                text.includes("which subject")
+                text.includes("subject")
             ) {
                 return this.buildSubjectResponse();
             }
@@ -723,11 +790,8 @@
                 response +=
                     `${index + 1}. ${item.icon} ${item.title}\n`;
 
-                response +=
-                    `${item.detail}\n`;
-
-                response +=
-                    `Suggested time: ${item.duration}\n\n`;
+                response += `${item.detail}\n`;
+                response += `Suggested time: ${item.duration}\n\n`;
             });
 
             response +=
@@ -791,7 +855,7 @@
                 "Upcoming exam";
 
             const date = exam.parsedDate.toLocaleDateString(
-                undefined,
+                "en-US",
                 {
                     day: "numeric",
                     month: "long",
@@ -866,8 +930,7 @@
 
             const performance = this.getSubjectPerformance();
 
-            let response =
-                "Here are your subjects:\n\n";
+            let response = "Here are your subjects:\n\n";
 
             subjects.forEach((subject, index) => {
                 const item = performance.find(
@@ -945,47 +1008,39 @@
 
         /* =====================================================
            MESSAGES
-           ===================================================== */
+        ===================================================== */
 
         addMessage(role, content) {
-            this.conversations.push({
+            const message = {
                 id: this.createId(),
                 role,
-                content: String(content || ""),
+                content: String(content || "").slice(
+                    0,
+                    MAX_MESSAGE_LENGTH * 4
+                ),
                 createdAt: new Date().toISOString()
-            });
+            };
 
-            this.conversations = this.conversations.slice(
-                -MAX_MESSAGES
-            );
+            this.conversations.push(message);
+
+            this.conversations =
+                this.conversations.slice(-MAX_MESSAGES);
 
             this.saveConversations();
+
+            return message;
         },
 
-        createId() {
-            if (
-                window.crypto &&
-                typeof window.crypto.randomUUID === "function"
-            ) {
-                return window.crypto.randomUUID();
-            }
+        sendMessage(message) {
+            if (this.sending) return false;
 
-            return (
-                "assistant_" +
-                Date.now().toString(36) +
-                "_" +
-                Math.random().toString(36).slice(2, 9)
-            );
-        },
+            const content = String(message || "")
+                .trim()
+                .slice(0, MAX_MESSAGE_LENGTH);
 
-        async sendMessage(message) {
-            if (this.sending) return;
+            if (!content) return false;
 
-            const cleanMessage = String(
-                message || ""
-            ).trim().slice(0, MAX_MESSAGE_LENGTH);
-
-            if (!cleanMessage) return;
+            this.sending = true;
 
             const input = document.getElementById(
                 "assistant-input"
@@ -995,84 +1050,93 @@
                 "#assistant-form button[type='submit']"
             );
 
-            this.sending = true;
+            if (input) {
+                input.value = "";
+                input.disabled = true;
+            }
 
-            if (input) input.disabled = true;
-            if (sendButton) sendButton.disabled = true;
+            if (sendButton) {
+                sendButton.disabled = true;
+            }
 
-            this.addMessage("user", cleanMessage);
+            this.addMessage("user", content);
             this.renderHistory();
-
             this.showTyping();
 
-            try {
-                await new Promise(resolve =>
-                    window.setTimeout(resolve, 350)
-                );
+            window.setTimeout(() => {
+                try {
+                    const response = this.getResponse(content);
 
-                this.loadData();
+                    this.addMessage("assistant", response);
+                    this.renderHistory();
+                } catch (error) {
+                    console.error(
+                        "[Focusly Assistant] Response error:",
+                        error
+                    );
 
-                const response = this.getResponse(
-                    cleanMessage
-                );
+                    this.addMessage(
+                        "assistant",
+                        "I couldn't process that request. Please try again."
+                    );
 
-                this.addMessage(
-                    "assistant",
-                    response
-                );
+                    this.renderHistory();
+                }
 
-                this.renderHistory();
-                this.renderSnapshot();
-                this.renderRecommendations();
-
-            } catch (error) {
-                console.error(
-                    "[Focusly Assistant] Response error:",
-                    error
-                );
-
-                this.addMessage(
-                    "assistant",
-                    "Sorry, I could not prepare a response. Please try again."
-                );
-
-                this.renderHistory();
-
-            } finally {
                 this.hideTyping();
 
                 this.sending = false;
 
                 if (input) {
                     input.disabled = false;
-                    input.value = "";
                     input.focus();
                 }
 
                 if (sendButton) {
                     sendButton.disabled = false;
                 }
-            }
+            }, 350);
+
+            return true;
         },
 
         clearHistory() {
-            if (
-                !window.confirm(
-                    "Are you sure you want to clear your conversation history?"
-                )
-            ) {
-                return;
-            }
+            const clear = window.confirm(
+                "Clear your entire assistant conversation?"
+            );
+
+            if (!clear) return;
 
             this.conversations = [];
-
             this.saveConversations();
             this.renderHistory();
+
+            this.showWelcomeMessage();
+
+            if (
+                window.FocuslyApp &&
+                typeof window.FocuslyApp.showToast === "function"
+            ) {
+                window.FocuslyApp.showToast(
+                    "Chat history cleared.",
+                    "success"
+                );
+            }
+        },
+
+        showWelcomeMessage() {
+            const container = document.getElementById(
+                "assistant-messages"
+            );
+
+            if (!container) return;
+
+            this.renderWelcome(container);
         },
 
         /* =====================================================
            INTERFACE
-           ===================================================== */
+        ===================================================== */
 
         createInterface(layout) {
             layout.innerHTML = `
@@ -1252,27 +1316,20 @@
 
         /* =====================================================
            STYLES
-           ===================================================== */
+        ===================================================== */
 
         injectStyles() {
-            if (
-                document.getElementById(
-                    "fa3-assistant-styles"
-                )
-            ) {
+            if (document.getElementById("fa3-assistant-styles")) {
                 return;
             }
 
             const style = document.createElement("style");
-
             style.id = "fa3-assistant-styles";
 
             style.textContent = `
                 #page-assistant .fa3-layout {
                     display: grid;
-                    grid-template-columns:
-                        minmax(0, 1.65fr)
-                        minmax(260px, 1fr);
+                    grid-template-columns: minmax(0, 1.65fr) minmax(260px, 1fr);
                     gap: 18px;
                     align-items: start;
                 }
@@ -1312,6 +1369,7 @@
                 #page-assistant .fa3-chat-title h3 {
                     margin: 0 0 5px;
                     font-size: 14px;
+                    color: var(--text-primary, #243047);
                 }
 
                 #page-assistant .fa3-chat-title span {
@@ -1334,7 +1392,7 @@
                     border: 1px solid var(--border-color, #e7eaf0);
                     border-radius: 8px;
                     background: transparent;
-                    color: inherit;
+                    color: var(--text-primary, #243047);
                     font-size: 10px;
                     cursor: pointer;
                 }
@@ -1450,7 +1508,7 @@
                     border-radius: 10px;
                     outline: none;
                     background: var(--bg-secondary, #f5f6fa);
-                    color: inherit;
+                    color: var(--text-primary, #243047);
                     font: inherit;
                     font-size: 12px;
                 }
@@ -1517,6 +1575,7 @@
 
                 #page-assistant .fa3-card-heading h3 {
                     margin: 0;
+                    color: var(--text-primary, #243047);
                     font-size: 14px;
                 }
 
@@ -1536,6 +1595,7 @@
                     gap: 10px;
                     padding: 10px 0;
                     border-top: 1px solid var(--border-color, #e7eaf0);
+                    color: var(--text-primary, #243047);
                     font-size: 11px;
                 }
 
@@ -1587,6 +1647,7 @@
                 }
 
                 #page-assistant .fa3-mini-stats strong {
+                    color: var(--text-primary, #243047);
                     font-size: 16px;
                 }
 
@@ -1609,7 +1670,7 @@
                     border: 1px solid var(--border-color, #e7eaf0);
                     border-radius: 9px;
                     background: var(--bg-secondary, #f7f7fb);
-                    color: inherit;
+                    color: var(--text-primary, #243047);
                     font-size: 10px;
                     text-align: left;
                     cursor: pointer;
@@ -1639,6 +1700,7 @@
                 #page-assistant .fa3-rec-content strong {
                     display: block;
                     margin-bottom: 4px;
+                    color: var(--text-primary, #243047);
                     font-size: 11px;
                 }
 
@@ -1653,10 +1715,10 @@
                     display: flex;
                     gap: 11px;
                     padding: 15px;
-                    border: 1px solid #e6e3ff;
+                    border: 1px solid var(--border-color, #e6e3ff);
                     border-radius: 14px;
-                    background: linear-gradient(135deg, #f4f2ff, #f0fbf8);
-                    color: #28304a;
+                    background: var(--bg-secondary, #f4f2ff);
+                    color: var(--text-primary, #28304a);
                 }
 
                 #page-assistant .fa3-tip-card > span {
@@ -1669,11 +1731,12 @@
 
                 #page-assistant .fa3-tip-card p {
                     margin: 5px 0 0;
+                    color: var(--text-muted, #8490a3);
                     font-size: 10px;
                     line-height: 1.5;
                 }
 
-                @media (max-width: 850px) {
+                @media(max-width: 850px) {
                     #page-assistant .fa3-layout {
                         grid-template-columns: 1fr;
                     }
@@ -1687,7 +1750,7 @@
                     }
                 }
 
-                @media (max-width: 600px) {
+                @media(max-width: 600px) {
                     #page-assistant .fa3-sidebar {
                         grid-template-columns: 1fr;
                     }
@@ -1714,7 +1777,7 @@
                     }
                 }
 
-                @media (prefers-reduced-motion: reduce) {
+                @media(prefers-reduced-motion: reduce) {
                     #page-assistant .fa3-typing span {
                         animation: none;
                     }
@@ -1727,9 +1790,9 @@
 
                 html[data-theme="dark"] #page-assistant .fa3-tip-card,
                 body.dark-theme #page-assistant .fa3-tip-card {
-                    background: #25283b;
-                    border-color: #3b3e55;
-                    color: #f0f0fa;
+                    background: var(--card-bg, #25283b);
+                    border-color: var(--border-color, #3b3e55);
+                    color: var(--text-primary, #f0f0fa);
                 }
             `;
 
@@ -1738,7 +1801,7 @@
 
         /* =====================================================
            RENDERING
-           ===================================================== */
+        ===================================================== */
 
         renderHistory() {
             const container = document.getElementById(
@@ -1783,9 +1846,7 @@
 
             wrapper.className =
                 "fa3-message " +
-                (message.role === "user"
-                    ? "user"
-                    : "assistant");
+                (message.role === "user" ? "user" : "assistant");
 
             const bubble = document.createElement("div");
             bubble.className = "fa3-bubble";
@@ -1822,16 +1883,8 @@
                 }
             };
 
-            setText(
-                "fa3-today",
-                this.formatTime(data.today)
-            );
-
-            setText(
-                "fa3-goal",
-                this.formatTime(data.goal)
-            );
-
+            setText("fa3-today", this.formatTime(data.today));
+            setText("fa3-goal", this.formatTime(data.goal));
             setText("fa3-tasks", data.tasks);
             setText("fa3-revisions", data.revisions);
             setText("fa3-subjects", data.subjects);
@@ -1911,8 +1964,7 @@
                 recommendations.push({
                     icon: "🔄",
                     title: "Revision Reminder",
-                    detail:
-                        `${revisions.length} pending revision topics.`
+                    detail: `${revisions.length} pending revision topics.`
                 });
             }
 
@@ -1920,8 +1972,7 @@
                 recommendations.push({
                     icon: "📝",
                     title: "Pending Tasks",
-                    detail:
-                        `${tasks.length} tasks still need your attention.`
+                    detail: `${tasks.length} tasks still need your attention.`
                 });
             }
 
@@ -1929,8 +1980,7 @@
                 recommendations.push({
                     icon: "📚",
                     title: "Subject Practice",
-                    detail:
-                        `Consider reviewing ${subjects[0].name}.`
+                    detail: `Consider reviewing ${subjects[0].name}.`
                 });
             }
 
@@ -1971,9 +2021,7 @@
         },
 
         showTyping() {
-            const element = document.getElementById(
-                "fa3-typing"
-            );
+            const element = document.getElementById("fa3-typing");
 
             if (element) {
                 element.hidden = false;
@@ -1981,9 +2029,7 @@
         },
 
         hideTyping() {
-            const element = document.getElementById(
-                "fa3-typing"
-            );
+            const element = document.getElementById("fa3-typing");
 
             if (element) {
                 element.hidden = true;
@@ -1992,26 +2038,19 @@
 
         /* =====================================================
            EVENTS
-           ===================================================== */
+        ===================================================== */
 
         bindEvents() {
             const layout = document.querySelector(
                 "#page-assistant .assistant-layout"
             );
 
-            if (!layout || layout.dataset.bound === "true") {
-                return;
-            }
+            if (!layout || this.eventsBound) return;
 
-            layout.dataset.bound = "true";
+            this.eventsBound = true;
 
-            const form = document.getElementById(
-                "assistant-form"
-            );
-
-            const input = document.getElementById(
-                "assistant-input"
-            );
+            const form = document.getElementById("assistant-form");
+            const input = document.getElementById("assistant-input");
 
             if (!form || !input) {
                 console.error(
@@ -2034,19 +2073,12 @@
             layout.addEventListener("click", event => {
                 const target = event.target;
 
-                if (!(target instanceof Element)) {
-                    return;
-                }
+                if (!(target instanceof Element)) return;
 
-                const quickButton = target.closest(
-                    "[data-prompt]"
-                );
+                const quickButton = target.closest("[data-prompt]");
 
                 if (quickButton) {
-                    this.sendMessage(
-                        quickButton.dataset.prompt
-                    );
-
+                    this.sendMessage(quickButton.dataset.prompt);
                     return;
                 }
 
@@ -2064,11 +2096,23 @@
                     form.requestSubmit();
                 }
             });
+
+            [
+                "focusly:data-changed",
+                "focusly:tasks-updated",
+                "focusly:revision-updated",
+                "focusly:subjects-updated"
+            ].forEach(eventName => {
+                document.addEventListener(
+                    eventName,
+                    () => this.refresh()
+                );
+            });
         },
 
         /* =====================================================
            REFRESH
-           ===================================================== */
+        ===================================================== */
 
         refresh() {
             if (!this.initialized) {
@@ -2076,7 +2120,6 @@
             }
 
             this.loadData();
-
             this.renderSnapshot();
             this.renderRecommendations();
 
@@ -2086,18 +2129,16 @@
 
     /* =========================================================
        GLOBAL ACCESS
-       ========================================================= */
+    ========================================================= */
 
     window.FocuslyAssistant = Assistant;
 
     /* =========================================================
        INITIALIZATION
-       ========================================================= */
+    ========================================================= */
 
     function initializeAssistant() {
-        if (Assistant.init()) {
-            return;
-        }
+        if (Assistant.init()) return;
 
         let attempts = 0;
 
@@ -2125,7 +2166,7 @@
 
     /* =========================================================
        NAVIGATION EVENT
-       ========================================================= */
+    ========================================================= */
 
     document.addEventListener(
         "focusly:page-changed",
@@ -2138,10 +2179,6 @@
             }
         }
     );
-
-    /* =========================================================
-       STORAGE UPDATE EVENT
-       ========================================================= */
 
     window.addEventListener(
         "focusly:storage-updated",
