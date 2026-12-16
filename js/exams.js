@@ -1,19 +1,8 @@
 /* ============================================================
    FOCUSLY — EXAM CENTER
    File: js/exams.js
-
-   Features:
-   - Add, edit and delete exams
-   - Subject integration
-   - Exam countdown
-   - Preparation status
-   - Result tracking and percentage
-   - Search, filters and sorting
-   - Upcoming exam highlight
-   - Statistics
-   - LocalStorage persistence
-   - Responsive interface
-   - Accessible modal and keyboard controls
+   Version: 4.0.0
+   Storage key: exams
    ============================================================ */
 
 (function () {
@@ -21,6 +10,7 @@
 
     const STORAGE_KEY = "exams";
     const SUBJECT_STORAGE_KEY = "subjects";
+    const STYLE_ID = "focusly-exams-styles";
 
     const EXAM_TYPES = {
         unit: "Unit Test",
@@ -38,7 +28,7 @@
         past: "Past"
     };
 
-    const FocuslyExams = {
+    const Exams = {
         exams: [],
         subjects: [],
         filter: "all",
@@ -47,6 +37,7 @@
         editingId: null,
         initialized: false,
         previousFocus: null,
+        previousBodyOverflow: "",
 
         /* ====================================================
            INITIALIZATION
@@ -66,6 +57,7 @@
 
             this.loadData();
             this.createInterface();
+            this.injectStyles();
             this.bindEvents();
             this.render();
 
@@ -85,7 +77,8 @@
                 );
 
                 this.exams = Array.isArray(exams)
-                    ? exams.filter(exam => this.isValidExam(exam))
+                    ? exams.map(exam => this.normalizeExam(exam))
+                        .filter(Boolean)
                     : [];
 
                 this.subjects = Array.isArray(subjects)
@@ -96,8 +89,7 @@
                     : [];
 
             } catch (error) {
-                console.error("Exam data loading failed:", error);
-
+                console.error("Exam loading failed:", error);
                 this.exams = [];
                 this.subjects = [];
             }
@@ -111,19 +103,86 @@
                 ) !== false;
 
             } catch (error) {
-                console.error("Exam data saving failed:", error);
+                console.error("Exam saving failed:", error);
                 return false;
             }
         },
 
-        isValidExam(exam) {
-            return Boolean(
-                exam &&
-                typeof exam === "object" &&
-                typeof exam.id === "string" &&
-                typeof exam.title === "string" &&
-                this.parseDate(exam.date)
+        normalizeExam(exam) {
+            if (!exam || typeof exam !== "object") {
+                return null;
+            }
+
+            const title = String(exam.title || "").trim();
+            const date = String(exam.date || "");
+
+            if (!title || !this.parseDate(date)) {
+                return null;
+            }
+
+            const type = EXAM_TYPES[exam.type]
+                ? exam.type
+                : "other";
+
+            const totalMarks = this.normalizeNumber(
+                exam.totalMarks
             );
+
+            const obtainedMarks = this.normalizeNumber(
+                exam.obtainedMarks
+            );
+
+            const resultRecorded = Boolean(exam.resultRecorded);
+
+            if (
+                totalMarks !== null &&
+                obtainedMarks !== null &&
+                obtainedMarks > totalMarks
+            ) {
+                return null;
+            }
+
+            return {
+                ...exam,
+                id: String(exam.id || this.generateId()),
+                title: title.slice(0, 100),
+                subjectId: exam.subjectId
+                    ? String(exam.subjectId)
+                    : "",
+                type,
+                date,
+                time: this.normalizeTime(exam.time),
+                totalMarks,
+                obtainedMarks,
+                resultRecorded,
+                status: [
+                    "upcoming",
+                    "preparing",
+                    "completed"
+                ].includes(exam.status)
+                    ? exam.status
+                    : "upcoming",
+                location: String(exam.location || "").slice(0, 150),
+                notes: String(exam.notes || "").slice(0, 1000)
+            };
+        },
+
+        normalizeNumber(value) {
+            if (
+                value === null ||
+                value === undefined ||
+                value === ""
+            ) {
+                return null;
+            }
+
+            const number = Number(value);
+
+            return Number.isFinite(number) &&
+                number >= 0 &&
+                number <= 100000
+                ? number
+                : null;
         },
 
         generateId() {
@@ -131,7 +190,7 @@
                 "exam_" +
                 Date.now() +
                 "_" +
-                Math.random().toString(36).slice(2, 9)
+                Math.random().toString(36).slice(2, 10)
             );
         },
 
@@ -153,17 +212,13 @@
         },
 
         today() {
-            const date = new Date();
+            return this.toDateKey(new Date());
+        },
 
+        toDateKey(date) {
             const year = date.getFullYear();
-
-            const month = String(
-                date.getMonth() + 1
-            ).padStart(2, "0");
-
-            const day = String(
-                date.getDate()
-            ).padStart(2, "0");
+            const month = String(date.getMonth() + 1).padStart(2, "0");
+            const day = String(date.getDate()).padStart(2, "0");
 
             return `${year}-${month}-${day}`;
         },
@@ -176,10 +231,7 @@
                 return null;
             }
 
-            const [year, month, day] = value
-                .split("-")
-                .map(Number);
-
+            const [year, month, day] = value.split("-").map(Number);
             const date = new Date(year, month - 1, day);
 
             if (
@@ -191,6 +243,16 @@
             }
 
             return date;
+        },
+
+        normalizeTime(value) {
+            if (!value) return "";
+
+            const time = String(value);
+
+            return /^([01]\d|2[0-3]):[0-5]\d$/.test(time)
+                ? time
+                : "";
         },
 
         formatDate(value, options = {}) {
@@ -228,26 +290,19 @@
 
         getCountdown(exam) {
             const examDate = this.parseDate(exam.date);
+            const todayDate = this.parseDate(this.today());
 
-            if (!examDate) return "Date unavailable";
-
-            const today = this.parseDate(this.today());
+            if (!examDate || !todayDate) {
+                return "Date unavailable";
+            }
 
             const difference = Math.round(
-                (examDate - today) / 86400000
+                (examDate - todayDate) / 86400000
             );
 
-            if (difference < 0) {
-                return "Exam date passed";
-            }
-
-            if (difference === 0) {
-                return "Exam is today!";
-            }
-
-            if (difference === 1) {
-                return "1 day left";
-            }
+            if (difference < 0) return "Exam date passed";
+            if (difference === 0) return "Exam is today!";
+            if (difference === 1) return "1 day left";
 
             return `${difference} days left`;
         },
@@ -303,9 +358,7 @@
                         exam.notes,
                         this.getSubjectName(exam.subjectId),
                         this.getExamType(exam.type)
-                    ]
-                        .join(" ")
-                        .toLowerCase();
+                    ].join(" ").toLowerCase();
 
                     return searchable.includes(query);
                 });
@@ -322,14 +375,14 @@
                     (b.createdAt || 0) - (a.createdAt || 0)
                 );
 
-            } else if (this.sortBy === "name") {
-                result.sort((a, b) =>
-                    a.title.localeCompare(b.title)
-                );
-
             } else if (this.sortBy === "oldest") {
                 result.sort((a, b) =>
                     (a.createdAt || 0) - (b.createdAt || 0)
+                );
+
+            } else if (this.sortBy === "name") {
+                result.sort((a, b) =>
+                    a.title.localeCompare(b.title)
                 );
             }
 
@@ -345,9 +398,7 @@
 
             if (!page) return;
 
-            let container = document.getElementById(
-                "exams-container"
-            );
+            let container = document.getElementById("exams-container");
 
             if (!container) {
                 container = document.createElement("div");
@@ -359,7 +410,6 @@
                 <section class="fe-wrapper">
 
                     <header class="fe-heading">
-
                         <div>
                             <span class="fe-eyebrow">
                                 PREPARE WITH CONFIDENCE
@@ -379,7 +429,6 @@
                         >
                             ＋ Add Exam
                         </button>
-
                     </header>
 
                     <div class="fe-stats">
@@ -449,50 +498,41 @@
 
                     </div>
 
-                    <div class="fe-filters" role="group"
-                        aria-label="Filter exams">
-
+                    <div
+                        class="fe-filters"
+                        role="group"
+                        aria-label="Filter exams"
+                    >
                         <button
                             type="button"
                             class="active"
                             data-filter="all"
                             aria-pressed="true"
-                        >
-                            All
-                        </button>
+                        >All</button>
 
                         <button
                             type="button"
                             data-filter="upcoming"
                             aria-pressed="false"
-                        >
-                            Upcoming
-                        </button>
+                        >Upcoming</button>
 
                         <button
                             type="button"
                             data-filter="preparing"
                             aria-pressed="false"
-                        >
-                            Preparing
-                        </button>
+                        >Preparing</button>
 
                         <button
                             type="button"
                             data-filter="completed"
                             aria-pressed="false"
-                        >
-                            Completed
-                        </button>
+                        >Completed</button>
 
                         <button
                             type="button"
                             data-filter="past"
                             aria-pressed="false"
-                        >
-                            Past
-                        </button>
-
+                        >Past</button>
                     </div>
 
                     <div
@@ -501,16 +541,9 @@
                         aria-live="polite"
                     ></div>
 
-                    <div
-                        class="fe-modal"
-                        id="fe-modal"
-                        hidden
-                    >
+                    <div class="fe-modal" id="fe-modal" hidden>
 
-                        <div
-                            class="fe-backdrop"
-                            data-close
-                        ></div>
+                        <div class="fe-backdrop" data-close></div>
 
                         <div
                             class="fe-modal-box"
@@ -520,7 +553,6 @@
                         >
 
                             <div class="fe-modal-heading">
-
                                 <div>
                                     <span class="fe-eyebrow">
                                         EXAM DETAILS
@@ -536,10 +568,7 @@
                                     class="fe-close"
                                     data-close
                                     aria-label="Close dialog"
-                                >
-                                    ×
-                                </button>
-
+                                >×</button>
                             </div>
 
                             <form id="fe-form">
@@ -562,9 +591,7 @@
                                         Subject
 
                                         <select id="fe-subject">
-                                            <option value="">
-                                                General
-                                            </option>
+                                            <option value="">General</option>
                                         </select>
                                     </label>
 
@@ -572,29 +599,12 @@
                                         Exam Type
 
                                         <select id="fe-type">
-                                            <option value="unit">
-                                                Unit Test
-                                            </option>
-
-                                            <option value="monthly">
-                                                Monthly Test
-                                            </option>
-
-                                            <option value="midterm">
-                                                Midterm
-                                            </option>
-
-                                            <option value="final">
-                                                Final Exam
-                                            </option>
-
-                                            <option value="mock">
-                                                Mock Test
-                                            </option>
-
-                                            <option value="other">
-                                                Other
-                                            </option>
+                                            <option value="unit">Unit Test</option>
+                                            <option value="monthly">Monthly Test</option>
+                                            <option value="midterm">Midterm</option>
+                                            <option value="final">Final Exam</option>
+                                            <option value="mock">Mock Test</option>
+                                            <option value="other">Other</option>
                                         </select>
                                     </label>
 
@@ -642,17 +652,9 @@
                                         Preparation Status
 
                                         <select id="fe-status">
-                                            <option value="upcoming">
-                                                Not Started
-                                            </option>
-
-                                            <option value="preparing">
-                                                Preparing
-                                            </option>
-
-                                            <option value="completed">
-                                                Completed
-                                            </option>
+                                            <option value="upcoming">Not Started</option>
+                                            <option value="preparing">Preparing</option>
+                                            <option value="completed">Completed</option>
                                         </select>
                                     </label>
 
@@ -699,13 +701,8 @@
                                         Result Status
 
                                         <select id="fe-result-status">
-                                            <option value="no">
-                                                Not announced
-                                            </option>
-
-                                            <option value="yes">
-                                                Result available
-                                            </option>
+                                            <option value="no">Not announced</option>
+                                            <option value="yes">Result available</option>
                                         </select>
                                     </label>
 
@@ -734,13 +731,11 @@
                             </form>
 
                         </div>
-
                     </div>
 
                 </section>
             `;
 
-            this.injectStyles();
             this.populateSubjects();
         },
 
@@ -749,17 +744,13 @@
         ==================================================== */
 
         injectStyles() {
-            if (
-                document.getElementById("focusly-exams-styles")
-            ) {
-                return;
-            }
+            if (document.getElementById(STYLE_ID)) return;
 
             const style = document.createElement("style");
-
-            style.id = "focusly-exams-styles";
+            style.id = STYLE_ID;
 
             style.textContent = `
+
                 .fe-wrapper {
                     padding: 8px 0 30px;
                     color: var(--text-primary, #243047);
@@ -815,19 +806,12 @@
                     font-size: 13px;
                     font-weight: 750;
                     cursor: pointer;
-                    transition:
-                        transform .2s ease,
-                        box-shadow .2s ease,
-                        background .2s ease;
+                    transition: .2s ease;
                 }
 
                 .fe-primary-btn {
                     color: #fff;
-                    background: linear-gradient(
-                        135deg,
-                        #6658e8,
-                        #5146d5
-                    );
+                    background: linear-gradient(135deg,#6658e8,#5146d5);
                     box-shadow: 0 5px 14px rgba(81,70,213,.18);
                 }
 
@@ -838,12 +822,12 @@
 
                 .fe-secondary-btn {
                     color: inherit;
-                    background: var(--bg-secondary, #f0f1f7);
+                    background: var(--bg-secondary,#f0f1f7);
                 }
 
                 .fe-stats {
                     display: grid;
-                    grid-template-columns: repeat(4, minmax(0, 1fr));
+                    grid-template-columns: repeat(4,minmax(0,1fr));
                     gap: 12px;
                     margin-bottom: 17px;
                 }
@@ -854,9 +838,9 @@
                     gap: 12px;
                     min-width: 0;
                     padding: 16px;
-                    border: 1px solid var(--border-color, #e7e9f1);
+                    border: 1px solid var(--border-color,#e7e9f1);
                     border-radius: 14px;
-                    background: var(--card-bg, var(--surface, #fff));
+                    background: var(--card-bg,var(--surface,#fff));
                     box-shadow: 0 3px 12px rgba(30,40,70,.025);
                 }
 
@@ -883,7 +867,7 @@
 
                 .fe-stat-card small {
                     margin-top: 3px;
-                    color: var(--text-muted, #8490a3);
+                    color: var(--text-muted,#8490a3);
                     font-size: 11px;
                 }
 
@@ -891,19 +875,15 @@
                     padding: 19px;
                     margin-bottom: 18px;
                     border-radius: 15px;
-                    background: linear-gradient(
-                        120deg,
-                        #5146e5,
-                        #766ce9
-                    );
+                    background: linear-gradient(120deg,#5146e5,#766ce9);
                     color: white;
                     box-shadow: 0 7px 20px rgba(81,70,213,.12);
                 }
 
                 .fe-highlight.empty {
-                    background: var(--card-bg, #fff);
-                    border: 1px solid var(--border-color, #e7e9f1);
-                    color: var(--text-primary, #243047);
+                    background: var(--card-bg,#fff);
+                    border: 1px solid var(--border-color,#e7e9f1);
+                    color: var(--text-primary,#243047);
                     box-shadow: none;
                 }
 
@@ -932,19 +912,12 @@
 
                 .fe-countdown {
                     display: inline-flex;
-                    align-items: center;
                     padding: 7px 11px;
                     border: 1px solid rgba(255,255,255,.25);
                     border-radius: 8px;
                     background: rgba(255,255,255,.14);
                     font-size: 11px;
                     font-weight: 750;
-                }
-
-                .fe-highlight.empty .fe-countdown {
-                    color: #6558df;
-                    border-color: rgba(101,88,223,.2);
-                    background: rgba(101,88,223,.08);
                 }
 
                 .fe-toolbar {
@@ -961,13 +934,13 @@
                     gap: 9px;
                     min-width: 0;
                     padding: 0 13px;
-                    border: 1px solid var(--border-color, #e7e9f1);
+                    border: 1px solid var(--border-color,#e7e9f1);
                     border-radius: 10px;
-                    background: var(--card-bg, #fff);
+                    background: var(--card-bg,#fff);
                 }
 
                 .fe-search span {
-                    color: var(--text-muted, #8490a3);
+                    color: var(--text-muted,#8490a3);
                     font-size: 20px;
                 }
 
@@ -986,9 +959,9 @@
                 .fe-toolbar select {
                     min-height: 43px;
                     padding: 0 12px;
-                    border: 1px solid var(--border-color, #e7e9f1);
+                    border: 1px solid var(--border-color,#e7e9f1);
                     border-radius: 10px;
-                    background: var(--card-bg, #fff);
+                    background: var(--card-bg,#fff);
                     color: inherit;
                     font: inherit;
                     font-size: 12px;
@@ -1004,10 +977,10 @@
                 .fe-filters button {
                     min-height: 34px;
                     padding: 8px 13px;
-                    border: 1px solid var(--border-color, #e7e9f1);
+                    border: 1px solid var(--border-color,#e7e9f1);
                     border-radius: 9px;
-                    background: var(--card-bg, #fff);
-                    color: var(--text-muted, #8490a3);
+                    background: var(--card-bg,#fff);
+                    color: var(--text-muted,#8490a3);
                     font: inherit;
                     font-size: 11px;
                     font-weight: 700;
@@ -1030,13 +1003,11 @@
                 .fe-exam-card {
                     min-width: 0;
                     padding: 17px;
-                    border: 1px solid var(--border-color, #e7e9f1);
+                    border: 1px solid var(--border-color,#e7e9f1);
                     border-radius: 14px;
-                    background: var(--card-bg, var(--surface, #fff));
+                    background: var(--card-bg,var(--surface,#fff));
                     box-shadow: 0 3px 12px rgba(30,40,70,.025);
-                    transition:
-                        transform .2s ease,
-                        box-shadow .2s ease;
+                    transition: .2s ease;
                 }
 
                 .fe-exam-card:hover {
@@ -1059,7 +1030,7 @@
                 }
 
                 .fe-exam-subject {
-                    color: var(--text-muted, #8490a3);
+                    color: var(--text-muted,#8490a3);
                     font-size: 11px;
                 }
 
@@ -1099,7 +1070,7 @@
                 }
 
                 .fe-detail {
-                    color: var(--text-muted, #8490a3);
+                    color: var(--text-muted,#8490a3);
                     font-size: 11px;
                     line-height: 1.5;
                     overflow-wrap: anywhere;
@@ -1109,8 +1080,8 @@
                     margin: 12px 0 0;
                     padding: 10px 12px;
                     border-radius: 9px;
-                    background: var(--bg-secondary, #f0f1f7);
-                    color: var(--text-muted, #8490a3);
+                    background: var(--bg-secondary,#f0f1f7);
+                    color: var(--text-muted,#8490a3);
                     font-size: 11px;
                     line-height: 1.6;
                     white-space: pre-wrap;
@@ -1124,7 +1095,7 @@
                     gap: 12px;
                     margin-top: 15px;
                     padding-top: 12px;
-                    border-top: 1px solid var(--border-color, #e7e9f1);
+                    border-top: 1px solid var(--border-color,#e7e9f1);
                 }
 
                 .fe-exam-countdown {
@@ -1144,7 +1115,7 @@
                     padding: 6px 11px;
                     border: 0;
                     border-radius: 7px;
-                    background: var(--bg-secondary, #f0f1f7);
+                    background: var(--bg-secondary,#f0f1f7);
                     color: inherit;
                     font: inherit;
                     font-size: 10px;
@@ -1162,19 +1133,17 @@
                     align-items: center;
                     gap: 8px;
                     padding: 35px 15px;
-                    border: 1px dashed var(--border-color, #e7e9f1);
+                    border: 1px dashed var(--border-color,#e7e9f1);
                     border-radius: 13px;
-                    color: var(--text-muted, #8490a3);
+                    color: var(--text-muted,#8490a3);
                     text-align: center;
                     font-size: 12px;
                 }
 
                 .fe-empty strong {
-                    color: var(--text-primary, #243047);
+                    color: var(--text-primary,#243047);
                     font-size: 14px;
                 }
-
-                /* Modal */
 
                 .fe-modal[hidden] {
                     display: none !important;
@@ -1199,28 +1168,15 @@
                 .fe-modal-box {
                     position: relative;
                     z-index: 1;
-                    width: min(100%, 560px);
-                    max-height: min(90vh, 780px);
+                    width: min(100%,560px);
+                    max-height: min(90vh,780px);
                     overflow-y: auto;
                     padding: 23px;
-                    border: 1px solid var(--border-color, #e7e9f1);
+                    border: 1px solid var(--border-color,#e7e9f1);
                     border-radius: 17px;
-                    background: var(--card-bg, var(--surface, #fff));
-                    color: var(--text-primary, #243047);
+                    background: var(--card-bg,var(--surface,#fff));
+                    color: var(--text-primary,#243047);
                     box-shadow: 0 20px 70px rgba(0,0,0,.2);
-                    animation: feModalEnter .22s ease both;
-                }
-
-                @keyframes feModalEnter {
-                    from {
-                        opacity: 0;
-                        transform: translateY(12px) scale(.98);
-                    }
-
-                    to {
-                        opacity: 1;
-                        transform: translateY(0) scale(1);
-                    }
                 }
 
                 .fe-modal-heading {
@@ -1245,7 +1201,7 @@
                     height: 35px;
                     border: 0;
                     border-radius: 9px;
-                    background: var(--bg-secondary, #f0f1f7);
+                    background: var(--bg-secondary,#f0f1f7);
                     color: inherit;
                     font-size: 23px;
                     cursor: pointer;
@@ -1272,9 +1228,9 @@
                     min-width: 0;
                     min-height: 42px;
                     padding: 10px 12px;
-                    border: 1px solid var(--border-color, #e7e9f1);
+                    border: 1px solid var(--border-color,#e7e9f1);
                     border-radius: 9px;
-                    background: var(--card-bg, var(--surface, #fff));
+                    background: var(--card-bg,var(--surface,#fff));
                     color: inherit;
                     font: inherit;
                     font-size: 13px;
@@ -1287,7 +1243,7 @@
 
                 .fe-form-grid {
                     display: grid;
-                    grid-template-columns: repeat(2, minmax(0, 1fr));
+                    grid-template-columns: repeat(2,minmax(0,1fr));
                     gap: 12px;
                 }
 
@@ -1309,14 +1265,18 @@
 
                 @media (max-width: 900px) {
                     .fe-stats {
-                        grid-template-columns: repeat(2, minmax(0, 1fr));
+                        grid-template-columns: repeat(2,minmax(0,1fr));
                     }
                 }
 
-                @media (max-width: 700px) {
+                @media (max-width: 600px) {
                     .fe-heading {
                         align-items: flex-start;
                         flex-direction: column;
+                    }
+
+                    .fe-heading .fe-primary-btn {
+                        width: 100%;
                     }
 
                     .fe-toolbar {
@@ -1327,31 +1287,28 @@
                     .fe-toolbar select {
                         width: 100%;
                     }
-                }
 
-                @media (max-width: 430px) {
                     .fe-stat-card {
-                        gap: 8px;
-                        padding: 11px;
-                    }
-
-                    .fe-stat-card > span {
-                        flex-basis: 32px;
-                        width: 32px;
-                        height: 32px;
-                        font-size: 17px;
-                    }
-
-                    .fe-stat-card strong {
-                        font-size: 18px;
-                    }
-
-                    .fe-stat-card small {
-                        font-size: 9px;
+                        padding: 12px;
                     }
 
                     .fe-exam-card {
-                        padding: 13px;
+                        padding: 14px;
+                    }
+
+                    .fe-modal {
+                        padding: 9px;
+                    }
+
+                    .fe-modal-box {
+                        padding: 17px;
+                        max-height: 94vh;
+                    }
+                }
+
+                @media (max-width: 380px) {
+                    .fe-form-grid {
+                        grid-template-columns: 1fr;
                     }
 
                     .fe-exam-top {
@@ -1362,29 +1319,8 @@
                         align-items: flex-start;
                         flex-direction: column;
                     }
-
-                    .fe-form-grid {
-                        grid-template-columns: 1fr;
-                    }
-
-                    .fe-modal {
-                        padding: 9px;
-                    }
-
-                    .fe-modal-box {
-                        padding: 17px;
-                    }
                 }
 
-                @media (prefers-reduced-motion: reduce) {
-                    .fe-wrapper *,
-                    .fe-wrapper *::before,
-                    .fe-wrapper *::after {
-                        animation-duration: .01ms !important;
-                        animation-iteration-count: 1 !important;
-                        transition-duration: .01ms !important;
-                    }
-                }
             `;
 
             document.head.appendChild(style);
@@ -1399,30 +1335,24 @@
 
             if (!select) return;
 
-            const previousValue = select.value;
+            const selectedValue = select.value;
 
             select.innerHTML = `
                 <option value="">General</option>
+                ${this.subjects.map(subject => `
+                    <option value="${this.escapeHTML(subject.id)}">
+                        ${this.escapeHTML(subject.name || "Untitled Subject")}
+                    </option>
+                `).join("")}
             `;
 
-            this.subjects.forEach(subject => {
-                if (!subject || subject.id === undefined) return;
-
-                const option = document.createElement("option");
-
-                option.value = subject.id;
-                option.textContent = subject.name || "Untitled Subject";
-
-                select.appendChild(option);
-            });
-
             if (
-                previousValue &&
-                [...select.options].some(
-                    option => option.value === previousValue
+                selectedValue &&
+                this.subjects.some(
+                    subject => String(subject.id) === selectedValue
                 )
             ) {
-                select.value = previousValue;
+                select.value = selectedValue;
             }
         },
 
@@ -1431,18 +1361,9 @@
         ==================================================== */
 
         bindEvents() {
-            const container = document.getElementById(
-                "exams-container"
-            );
+            const container = document.getElementById("exams-container");
 
-            if (
-                !container ||
-                container.dataset.eventsBound === "true"
-            ) {
-                return;
-            }
-
-            container.dataset.eventsBound = "true";
+            if (!container) return;
 
             container.addEventListener("click", event => {
                 const target = event.target;
@@ -1460,37 +1381,18 @@
                 const filterButton = target.closest("[data-filter]");
 
                 if (filterButton) {
-                    this.filter = filterButton.dataset.filter;
-
-                    container
-                        .querySelectorAll(".fe-filters button")
-                        .forEach(button => {
-                            const active = button === filterButton;
-
-                            button.classList.toggle("active", active);
-
-                            button.setAttribute(
-                                "aria-pressed",
-                                String(active)
-                            );
-                        });
-
-                    this.renderExams();
+                    this.setFilter(filterButton.dataset.filter);
                     return;
                 }
 
-                const editButton = target.closest(
-                    "[data-edit-exam]"
-                );
+                const editButton = target.closest("[data-edit-exam]");
 
                 if (editButton) {
                     this.editExam(editButton.dataset.editExam);
                     return;
                 }
 
-                const deleteButton = target.closest(
-                    "[data-delete-exam]"
-                );
+                const deleteButton = target.closest("[data-delete-exam]");
 
                 if (deleteButton) {
                     this.deleteExam(deleteButton.dataset.deleteExam);
@@ -1499,7 +1401,10 @@
 
             container.addEventListener("input", event => {
                 if (event.target.id === "fe-search") {
-                    this.searchQuery = event.target.value.trim();
+                    this.searchQuery = event.target.value
+                        .trim()
+                        .toLowerCase();
+
                     this.renderExams();
                 }
             });
@@ -1524,6 +1429,7 @@
                 if (!modal || modal.hidden) return;
 
                 if (event.key === "Escape") {
+                    event.preventDefault();
                     this.closeModal();
                 }
 
@@ -1531,6 +1437,31 @@
                     this.trapModalFocus(event);
                 }
             });
+        },
+
+        setFilter(filter) {
+            const validFilters = [
+                "all",
+                "upcoming",
+                "preparing",
+                "completed",
+                "past"
+            ];
+
+            if (!validFilters.includes(filter)) return;
+
+            this.filter = filter;
+
+            document.querySelectorAll(
+                "#exams-container [data-filter]"
+            ).forEach(button => {
+                const active = button.dataset.filter === filter;
+
+                button.classList.toggle("active", active);
+                button.setAttribute("aria-pressed", String(active));
+            });
+
+            this.renderExams();
         },
 
         /* ====================================================
@@ -1544,10 +1475,11 @@
             if (!modal || !form) return;
 
             this.previousFocus = document.activeElement;
+            this.previousBodyOverflow = document.body.style.overflow;
 
             form.reset();
 
-            this.editingId = exam ? exam.id : null;
+            this.editingId = exam ? String(exam.id) : null;
 
             document.getElementById("fe-modal-title").textContent =
                 exam ? "Edit Exam" : "Add New Exam";
@@ -1608,11 +1540,10 @@
         closeModal() {
             const modal = document.getElementById("fe-modal");
 
-            if (modal) {
-                modal.hidden = true;
-            }
+            if (!modal || modal.hidden) return;
 
-            document.body.style.overflow = "";
+            modal.hidden = true;
+            document.body.style.overflow = this.previousBodyOverflow;
 
             this.editingId = null;
 
@@ -1632,11 +1563,15 @@
 
             if (!modal) return;
 
-            const focusable = modal.querySelectorAll(
-                'button:not([disabled]), input:not([disabled]), ' +
-                'select:not([disabled]), textarea:not([disabled]), ' +
-                '[tabindex]:not([tabindex="-1"])'
-            );
+            const focusable = [
+                ...modal.querySelectorAll(
+                    'button:not([disabled]),' +
+                    'input:not([disabled]),' +
+                    'select:not([disabled]),' +
+                    'textarea:not([disabled]),' +
+                    '[tabindex]:not([tabindex="-1"])'
+                )
+            ].filter(element => element.offsetParent !== null);
 
             if (!focusable.length) return;
 
@@ -1664,13 +1599,8 @@
         ==================================================== */
 
         saveExam() {
-            const title = document.getElementById(
-                "fe-title"
-            ).value.trim();
-
-            const date = document.getElementById(
-                "fe-date"
-            ).value;
+            const title = document.getElementById("fe-title").value.trim();
+            const date = document.getElementById("fe-date").value;
 
             const totalValue = document.getElementById(
                 "fe-total-marks"
@@ -1689,9 +1619,7 @@
                 : Number(obtainedValue);
 
             const resultRecorded =
-                document.getElementById(
-                    "fe-result-status"
-                ).value === "yes";
+                document.getElementById("fe-result-status").value === "yes";
 
             if (!title || !this.parseDate(date)) {
                 this.notify(
@@ -1751,18 +1679,19 @@
                 return;
             }
 
-            const type = document.getElementById(
-                "fe-type"
-            ).value;
+            const type = document.getElementById("fe-type").value;
+            const status = document.getElementById("fe-status").value;
+            const time = document.getElementById("fe-time").value;
 
-            const status = document.getElementById(
-                "fe-status"
-            ).value;
+            if (time && !this.normalizeTime(time)) {
+                this.notify("Enter a valid exam time.", "error");
+                return;
+            }
 
             const now = Date.now();
 
             const data = {
-                title,
+                title: title.slice(0, 100),
 
                 subjectId: document.getElementById(
                     "fe-subject"
@@ -1771,12 +1700,11 @@
                 type: EXAM_TYPES[type] ? type : "other",
 
                 date,
-
-                time: document.getElementById(
-                    "fe-time"
-                ).value,
+                time: this.normalizeTime(time),
 
                 totalMarks,
+                obtainedMarks,
+                resultRecorded,
 
                 status: [
                     "upcoming",
@@ -1788,15 +1716,11 @@
 
                 location: document.getElementById(
                     "fe-location"
-                ).value.trim(),
+                ).value.trim().slice(0, 150),
 
                 notes: document.getElementById(
                     "fe-notes"
-                ).value.trim(),
-
-                obtainedMarks,
-
-                resultRecorded,
+                ).value.trim().slice(0, 1000),
 
                 updatedAt: now
             };
@@ -1809,7 +1733,7 @@
 
             if (wasEditing) {
                 const index = this.exams.findIndex(
-                    exam => exam.id === this.editingId
+                    exam => String(exam.id) === this.editingId
                 );
 
                 if (index === -1) {
@@ -1846,6 +1770,7 @@
 
             this.closeModal();
             this.render();
+            this.emitUpdate(wasEditing ? "updated" : "created");
 
             this.notify(
                 wasEditing
@@ -1861,7 +1786,7 @@
 
         editExam(id) {
             const exam = this.exams.find(
-                item => item.id === id
+                item => String(item.id) === String(id)
             );
 
             if (exam) {
@@ -1875,7 +1800,7 @@
 
         deleteExam(id) {
             const exam = this.exams.find(
-                item => item.id === id
+                item => String(item.id) === String(id)
             );
 
             if (!exam) return;
@@ -1889,26 +1814,20 @@
             );
 
             this.exams = this.exams.filter(
-                item => item.id !== id
+                item => String(item.id) !== String(id)
             );
 
             if (!this.saveData()) {
                 this.exams = previous;
 
-                this.notify(
-                    "Could not delete exam.",
-                    "error"
-                );
-
+                this.notify("Could not delete exam.", "error");
                 return;
             }
 
             this.render();
+            this.emitUpdate("deleted");
 
-            this.notify(
-                "Exam deleted successfully.",
-                "success"
-            );
+            this.notify("Exam deleted successfully.", "success");
         },
 
         /* ====================================================
@@ -1965,25 +1884,19 @@
         ==================================================== */
 
         renderHighlight() {
-            const container = document.getElementById(
-                "fe-next-exam"
-            );
+            const container = document.getElementById("fe-next-exam");
 
             if (!container) return;
 
             const nextExam = this.exams
-                .filter(exam => {
-                    return (
-                        exam.date >= this.today() &&
-                        this.getStatus(exam) !== "completed"
-                    );
-                })
-                .sort((a, b) => {
-                    return (
-                        a.date.localeCompare(b.date) ||
-                        (a.time || "").localeCompare(b.time || "")
-                    );
-                })[0];
+                .filter(exam =>
+                    exam.date >= this.today() &&
+                    this.getStatus(exam) !== "completed"
+                )
+                .sort((a, b) =>
+                    a.date.localeCompare(b.date) ||
+                    (a.time || "").localeCompare(b.time || "")
+                )[0];
 
             if (!nextExam) {
                 container.classList.add("empty");
@@ -2010,26 +1923,20 @@
                     YOUR NEXT EXAM
                 </span>
 
-                <h3>
-                    ${this.escapeHTML(nextExam.title)}
-                </h3>
+                <h3>${this.escapeHTML(nextExam.title)}</h3>
 
                 <p>
                     ${this.escapeHTML(
                         this.getSubjectName(nextExam.subjectId)
                     )}
-
                     · ${this.formatDate(nextExam.date)}
-
                     ${nextExam.time
                         ? " · " + this.escapeHTML(nextExam.time)
                         : ""}
                 </p>
 
                 <span class="fe-countdown">
-                    ${this.escapeHTML(
-                        this.getCountdown(nextExam)
-                    )}
+                    ${this.escapeHTML(this.getCountdown(nextExam))}
                 </span>
             `;
         },
@@ -2039,9 +1946,7 @@
         ==================================================== */
 
         renderExams() {
-            const container = document.getElementById(
-                "fe-exam-list"
-            );
+            const container = document.getElementById("fe-exam-list");
 
             if (!container) return;
 
@@ -2051,9 +1956,7 @@
                 container.innerHTML = `
                     <div class="fe-empty">
                         <div style="font-size:34px">📚</div>
-
                         <strong>No exams found</strong>
-
                         <span>
                             Add an exam or change your search and filters.
                         </span>
@@ -2065,9 +1968,7 @@
 
             container.innerHTML = exams.map(exam => {
                 const status = this.getStatus(exam);
-
-                const statusLabel =
-                    STATUS_LABELS[status] || "Upcoming";
+                const statusLabel = STATUS_LABELS[status] || "Upcoming";
 
                 let resultHTML = "";
 
@@ -2076,10 +1977,8 @@
                     Number(exam.totalMarks) > 0
                 ) {
                     const percentage = Math.round(
-                        (
-                            Number(exam.obtainedMarks) /
-                            Number(exam.totalMarks)
-                        ) * 100
+                        Number(exam.obtainedMarks) /
+                        Number(exam.totalMarks) * 100
                     );
 
                     resultHTML = `
@@ -2097,11 +1996,8 @@
                     <article class="fe-exam-card">
 
                         <div class="fe-exam-top">
-
                             <div>
-                                <h3>
-                                    ${this.escapeHTML(exam.title)}
-                                </h3>
+                                <h3>${this.escapeHTML(exam.title)}</h3>
 
                                 <span class="fe-exam-subject">
                                     ${this.escapeHTML(
@@ -2117,7 +2013,6 @@
                             <span class="fe-status ${status}">
                                 ${statusLabel}
                             </span>
-
                         </div>
 
                         <div class="fe-exam-details">
@@ -2132,11 +2027,9 @@
                                 </span>
                             ` : ""}
 
-                            ${exam.totalMarks !== null &&
-                              exam.totalMarks !== undefined ? `
+                            ${exam.totalMarks !== null ? `
                                 <span class="fe-detail">
-                                    Marks:
-                                    ${this.escapeHTML(exam.totalMarks)}
+                                    Marks: ${this.escapeHTML(exam.totalMarks)}
                                 </span>
                             ` : ""}
 
@@ -2170,17 +2063,13 @@
                                     type="button"
                                     data-edit-exam="${this.escapeHTML(exam.id)}"
                                     aria-label="Edit ${this.escapeHTML(exam.title)}"
-                                >
-                                    Edit
-                                </button>
+                                >Edit</button>
 
                                 <button
                                     type="button"
                                     data-delete-exam="${this.escapeHTML(exam.id)}"
                                     aria-label="Delete ${this.escapeHTML(exam.title)}"
-                                >
-                                    Delete
-                                </button>
+                                >Delete</button>
 
                             </div>
 
@@ -2202,6 +2091,27 @@
         },
 
         /* ====================================================
+           DASHBOARD SYNCHRONIZATION
+        ==================================================== */
+
+        emitUpdate(action) {
+            const detail = {
+                source: "exams",
+                action,
+                count: this.exams.length,
+                timestamp: Date.now()
+            };
+
+            document.dispatchEvent(
+                new CustomEvent("focusly:exams-updated", { detail })
+            );
+
+            document.dispatchEvent(
+                new CustomEvent("focusly:data-changed", { detail })
+            );
+        },
+
+        /* ====================================================
            NOTIFICATIONS
         ==================================================== */
 
@@ -2216,10 +2126,7 @@
 
             document.dispatchEvent(
                 new CustomEvent("focusly:toast", {
-                    detail: {
-                        message,
-                        type
-                    }
+                    detail: { message, type }
                 })
             );
         },
@@ -2238,6 +2145,32 @@
             this.render();
 
             return true;
+        },
+
+        /* ====================================================
+           PUBLIC DATA ACCESS
+        ==================================================== */
+
+        getExams() {
+            return this.exams.map(exam => ({ ...exam }));
+        },
+
+        getExamCount() {
+            return this.exams.length;
+        },
+
+        getUpcomingExams() {
+            return this.exams
+                .filter(exam =>
+                    exam.date >= this.today() &&
+                    this.getStatus(exam) !== "completed"
+                )
+                .sort((a, b) => a.date.localeCompare(b.date))
+                .map(exam => ({ ...exam }));
+        },
+
+        getStatsSnapshot() {
+            return { ...this.getStats() };
         }
     };
 
@@ -2245,24 +2178,21 @@
        GLOBAL ACCESS
     ======================================================== */
 
-    window.FocuslyExams = FocuslyExams;
+    window.FocuslyExams = Exams;
 
     /* ========================================================
-       SAFE INITIALIZATION
+       AUTO INITIALIZATION
     ======================================================== */
 
     function initializeExams() {
-        if (FocuslyExams.init()) return;
+        if (Exams.init()) return;
 
         let attempts = 0;
 
         const retry = window.setInterval(() => {
             attempts++;
 
-            if (
-                FocuslyExams.init() ||
-                attempts >= 10
-            ) {
+            if (Exams.init() || attempts >= 10) {
                 window.clearInterval(retry);
             }
         }, 300);
@@ -2282,16 +2212,13 @@
        PAGE NAVIGATION INTEGRATION
     ======================================================== */
 
-    document.addEventListener(
-        "focusly:page-changed",
-        event => {
-            if (
-                event.detail &&
-                event.detail.page === "exams"
-            ) {
-                FocuslyExams.refresh();
-            }
+    document.addEventListener("focusly:page-changed", event => {
+        if (
+            event.detail &&
+            event.detail.page === "exams"
+        ) {
+            Exams.refresh();
         }
-    );
+    });
 
 })();
