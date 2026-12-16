@@ -1,11 +1,12 @@
 /* =========================================================
    FOCUSLY — MAIN APPLICATION CONTROLLER
    File: js/app.js
-   Version: 2.0.0
+   Version: 3.0.0
    ========================================================= */
 
 (function (window, document) {
     "use strict";
+
 
     /* =====================================================
        1. APP CONFIGURATION
@@ -13,10 +14,11 @@
 
     const APP_CONFIG = {
         name: "Focusly",
-        version: "2.0.0",
+        version: "3.0.0",
         defaultPage: "dashboard",
         defaultTheme: "light"
     };
+
 
     const SELECTORS = {
         sidebar: ".sidebar",
@@ -38,12 +40,17 @@
             ".sidebar-close",
 
         mobileMoreButton:
+            "#mobile-more-toggle, " +
             "#mobile-more-button, " +
             ".mobile-more-button",
 
         mobileMoreMenu:
             "#mobile-more-menu, " +
             ".mobile-more-menu",
+
+        mobileMoreBackdrop:
+            "#mobile-more-backdrop, " +
+            ".mobile-more-backdrop",
 
         mobileMoreClose:
             "#mobile-more-close, " +
@@ -59,6 +66,7 @@
             ".toast-container"
     };
 
+
     const state = {
         initialized: false,
 
@@ -73,6 +81,14 @@
     };
 
 
+    let historyNavigationQueued = false;
+
+    let lastFocusedElement = null;
+
+    let bodyScrollLocked = false;
+    let previousBodyOverflow = "";
+
+
     /* =====================================================
        2. DOM HELPERS
        ===================================================== */
@@ -81,11 +97,13 @@
         return parent.querySelector(selector);
     }
 
+
     function $$(selector, parent = document) {
         return Array.from(
             parent.querySelectorAll(selector)
         );
     }
+
 
     function createElement(tag, className, text) {
         const element = document.createElement(tag);
@@ -101,11 +119,28 @@
         return element;
     }
 
+
     function safeFocus(element) {
-        if (element instanceof HTMLElement) {
-            element.focus();
+        if (
+            element &&
+            typeof element.focus === "function" &&
+            element.isConnected
+        ) {
+            try {
+                element.focus({
+                    preventScroll: true
+                });
+            } catch (error) {
+                element.focus();
+            }
         }
     }
+
+
+    function isElement(value) {
+        return value instanceof Element;
+    }
+
 
     function emitEvent(name, detail = {}) {
         document.dispatchEvent(
@@ -115,18 +150,67 @@
         );
     }
 
-    function isElement(value) {
-        return value instanceof Element;
+
+    function isMobileLayout() {
+        return (
+            window.matchMedia &&
+            (
+                window.matchMedia("(max-width: 900px)").matches ||
+                window.matchMedia(
+                    "(hover: none) and (pointer: coarse)"
+                ).matches
+            )
+        );
     }
 
 
     /* =====================================================
-       3. STORAGE MANAGEMENT
+       3. BODY SCROLL MANAGEMENT
+       ===================================================== */
+
+    function shouldLockBodyScroll() {
+        return (
+            state.mobileMenuOpen ||
+            (
+                state.sidebarOpen &&
+                isMobileLayout()
+            ) ||
+            state.modalOpen
+        );
+    }
+
+
+    function updateBodyScrollLock() {
+        const shouldLock = shouldLockBodyScroll();
+
+        if (shouldLock && !bodyScrollLocked) {
+            previousBodyOverflow =
+                document.body.style.overflow;
+
+            document.body.style.overflow = "hidden";
+
+            bodyScrollLocked = true;
+
+            return;
+        }
+
+        if (!shouldLock && bodyScrollLocked) {
+            document.body.style.overflow =
+                previousBodyOverflow;
+
+            bodyScrollLocked = false;
+        }
+    }
+
+
+    /* =====================================================
+       4. STORAGE MANAGEMENT
        ===================================================== */
 
     function getStorage() {
         return window.FocuslyStorage || null;
     }
+
 
     function getSavedSettings() {
         const storage = getStorage();
@@ -146,6 +230,7 @@
             return {};
         }
     }
+
 
     function saveSetting(key, value) {
         const storage = getStorage();
@@ -170,6 +255,7 @@
         }
     }
 
+
     function initializeStorage() {
         const storage = getStorage();
 
@@ -193,7 +279,7 @@
 
 
     /* =====================================================
-       4. APPLICATION INITIALIZATION
+       5. APPLICATION INITIALIZATION
        ===================================================== */
 
     function initializeApplication() {
@@ -230,6 +316,8 @@
             "app-ready"
         );
 
+        updateBodyScrollLock();
+
         emitEvent("ready", {
             version: APP_CONFIG.version
         });
@@ -242,7 +330,7 @@
 
 
     /* =====================================================
-       5. PAGE NAVIGATION
+       6. PAGE NAVIGATION
        ===================================================== */
 
     function normalizePageName(pageName) {
@@ -253,6 +341,7 @@
             .replace(/-page$/, "")
             .toLowerCase();
     }
+
 
     function getPageElement(pageName) {
         const page = normalizePageName(pageName);
@@ -265,18 +354,26 @@
             document.getElementById("page-" + page) ||
             document.getElementById(page + "-page") ||
             $('[data-section="' + page + '"]') ||
+            $('[data-page-section="' + page + '"]') ||
             $('[data-page-content="' + page + '"]') ||
             $('.page[data-page="' + page + '"]') ||
             $('.app-page[data-page="' + page + '"]')
         );
     }
 
+
     function getAllPageElements() {
+        const primaryPages = $$(".page-section");
+
+        if (primaryPages.length) {
+            return primaryPages;
+        }
+
         const elements = new Set();
 
         const selectors = [
-            ".page-section",
             "[data-section]",
+            "[data-page-section]",
             "[data-page-content]",
             ".page[id^='page-']",
             ".app-page"
@@ -290,6 +387,7 @@
 
         return Array.from(elements);
     }
+
 
     function navigateTo(pageName, options = {}) {
         const targetPage = normalizePageName(pageName);
@@ -316,7 +414,10 @@
 
         const previousPage = state.currentPage;
 
-        if (previousPage !== targetPage) {
+        const pageChanged =
+            previousPage !== targetPage;
+
+        if (pageChanged) {
             state.previousPage = previousPage;
             state.currentPage = targetPage;
         }
@@ -324,9 +425,20 @@
         getAllPageElements().forEach(function (page) {
             const active = page === targetElement;
 
-            page.classList.toggle("active", active);
-            page.classList.toggle("is-active", active);
-            page.classList.toggle("page-active", active);
+            page.classList.toggle(
+                "active",
+                active
+            );
+
+            page.classList.toggle(
+                "is-active",
+                active
+            );
+
+            page.classList.toggle(
+                "page-active",
+                active
+            );
 
             page.hidden = !active;
 
@@ -349,13 +461,17 @@
                 try {
                     if (options.replaceHistory) {
                         window.history.replaceState(
-                            { page: targetPage },
+                            {
+                                page: targetPage
+                            },
                             "",
                             hash
                         );
                     } else {
                         window.history.pushState(
-                            { page: targetPage },
+                            {
+                                page: targetPage
+                            },
                             "",
                             hash
                         );
@@ -369,12 +485,16 @@
         closeSidebar();
         closeMobileMenu();
 
-        window.scrollTo({
-            top: 0,
-            behavior: "auto"
-        });
+        try {
+            window.scrollTo({
+                top: 0,
+                behavior: "auto"
+            });
+        } catch (error) {
+            window.scrollTo(0, 0);
+        }
 
-        if (previousPage !== targetPage) {
+        if (pageChanged) {
             emitEvent("page-changed", {
                 page: targetPage,
                 previousPage: previousPage
@@ -384,13 +504,21 @@
         return true;
     }
 
+
     function updateNavigationState(pageName) {
         $$(SELECTORS.navigation).forEach(function (item) {
             const active =
                 normalizePageName(item.dataset.page) === pageName;
 
-            item.classList.toggle("active", active);
-            item.classList.toggle("is-active", active);
+            item.classList.toggle(
+                "active",
+                active
+            );
+
+            item.classList.toggle(
+                "is-active",
+                active
+            );
 
             if (active) {
                 item.setAttribute(
@@ -403,57 +531,89 @@
         });
 
         $$(".mobile-nav-item").forEach(function (item) {
+            const active =
+                normalizePageName(item.dataset.page) === pageName;
+
             item.classList.toggle(
                 "active",
-                normalizePageName(item.dataset.page) === pageName
+                active
             );
+
+            if (active) {
+                item.setAttribute(
+                    "aria-current",
+                    "page"
+                );
+            } else {
+                item.removeAttribute("aria-current");
+            }
         });
     }
 
+
     function initializeNavigation() {
-        document.addEventListener("click", function (event) {
-            const target = event.target;
+        document.addEventListener(
+            "click",
+            function (event) {
+                const target = event.target;
 
-            if (!isElement(target)) {
-                return;
+                if (!isElement(target)) {
+                    return;
+                }
+
+                const item = target.closest(
+                    SELECTORS.navigation
+                );
+
+                if (!item) {
+                    return;
+                }
+
+                if (
+                    item.matches(SELECTORS.mobileMoreButton) ||
+                    item.matches(SELECTORS.sidebarToggle)
+                ) {
+                    return;
+                }
+
+                const page = item.dataset.page;
+
+                if (!page || !getPageElement(page)) {
+                    return;
+                }
+
+                event.preventDefault();
+
+                navigateTo(page);
             }
-
-            const item = target.closest(
-                SELECTORS.navigation
-            );
-
-            if (!item) {
-                return;
-            }
-
-            if (
-                item.matches(SELECTORS.mobileMoreButton) ||
-                item.matches(SELECTORS.sidebarToggle)
-            ) {
-                return;
-            }
-
-            const page = item.dataset.page;
-
-            if (!page || !getPageElement(page)) {
-                return;
-            }
-
-            event.preventDefault();
-
-            navigateTo(page);
-        });
+        );
 
         window.addEventListener(
             "popstate",
-            handleHistoryNavigation
+            queueHistoryNavigation
         );
 
         window.addEventListener(
             "hashchange",
-            handleHistoryNavigation
+            queueHistoryNavigation
         );
     }
+
+
+    function queueHistoryNavigation() {
+        if (historyNavigationQueued) {
+            return;
+        }
+
+        historyNavigationQueued = true;
+
+        window.setTimeout(function () {
+            historyNavigationQueued = false;
+
+            handleHistoryNavigation();
+        }, 0);
+    }
+
 
     function handleHistoryNavigation() {
         const page = normalizePageName(
@@ -469,6 +629,7 @@
             }
         );
     }
+
 
     function initializeCurrentPage() {
         const requested = normalizePageName(
@@ -487,6 +648,7 @@
         });
     }
 
+
     function hideApplicationLoader() {
         const loader = document.getElementById(
             "app-loader"
@@ -504,23 +666,52 @@
         );
 
         window.setTimeout(function () {
-            loader.remove();
+            if (loader.isConnected) {
+                loader.remove();
+            }
         }, 500);
     }
 
 
     /* =====================================================
-       6. SIDEBAR MANAGEMENT
+       7. SIDEBAR MANAGEMENT
        ===================================================== */
 
+    function getSidebar() {
+        return $(SELECTORS.sidebar);
+    }
+
+
+    function getSidebarOverlay() {
+        return $(".sidebar-overlay");
+    }
+
+
+    function updateSidebarControls(isOpen) {
+        $$(SELECTORS.sidebarToggle).forEach(function (button) {
+            button.setAttribute(
+                "aria-expanded",
+                String(isOpen)
+            );
+
+            button.setAttribute(
+                "aria-label",
+                isOpen
+                    ? "Close navigation"
+                    : "Open navigation"
+            );
+        });
+    }
+
+
     function initializeSidebar() {
-        const sidebar = $(SELECTORS.sidebar);
+        const sidebar = getSidebar();
 
         if (!sidebar) {
             return;
         }
 
-        let overlay = $(".sidebar-overlay");
+        let overlay = getSidebarOverlay();
 
         if (!overlay) {
             overlay = createElement(
@@ -559,17 +750,23 @@
             function (button) {
                 button.addEventListener(
                     "click",
-                    closeSidebar
+                    function (event) {
+                        event.preventDefault();
+                        closeSidebar();
+                    }
                 );
             }
         );
+
+        updateSidebarControls(false);
     }
 
-    function openSidebar() {
-        const sidebar = $(SELECTORS.sidebar);
-        const overlay = $(".sidebar-overlay");
 
-        if (!sidebar) {
+    function openSidebar() {
+        const sidebar = getSidebar();
+        const overlay = getSidebarOverlay();
+
+        if (!sidebar || state.sidebarOpen) {
             return;
         }
 
@@ -583,6 +780,7 @@
 
         if (overlay) {
             overlay.classList.add("active");
+
             overlay.setAttribute(
                 "aria-hidden",
                 "false"
@@ -595,21 +793,18 @@
 
         state.sidebarOpen = true;
 
-        $$(SELECTORS.sidebarToggle).forEach(
-            function (button) {
-                button.setAttribute(
-                    "aria-expanded",
-                    "true"
-                );
-            }
-        );
+        updateSidebarControls(true);
+        updateBodyScrollLock();
 
         emitEvent("sidebar-opened");
     }
 
+
     function closeSidebar() {
-        const sidebar = $(SELECTORS.sidebar);
-        const overlay = $(".sidebar-overlay");
+        const sidebar = getSidebar();
+        const overlay = getSidebarOverlay();
+
+        const wasOpen = state.sidebarOpen;
 
         if (sidebar) {
             sidebar.classList.remove(
@@ -634,17 +829,14 @@
 
         state.sidebarOpen = false;
 
-        $$(SELECTORS.sidebarToggle).forEach(
-            function (button) {
-                button.setAttribute(
-                    "aria-expanded",
-                    "false"
-                );
-            }
-        );
+        updateSidebarControls(false);
+        updateBodyScrollLock();
 
-        emitEvent("sidebar-closed");
+        if (wasOpen) {
+            emitEvent("sidebar-closed");
+        }
     }
+
 
     function toggleSidebar() {
         if (state.sidebarOpen) {
@@ -656,7 +848,7 @@
 
 
     /* =====================================================
-       7. MOBILE MORE MENU
+       8. MOBILE MORE MENU
        ===================================================== */
 
     function createMobileMoreMenu() {
@@ -666,6 +858,13 @@
             return menu;
         }
 
+        /*
+         * Compatibility fallback:
+         * The current index.html already provides
+         * #mobile-more-menu, so this is only used
+         * when the menu wrapper is missing.
+         */
+
         menu = createElement(
             "div",
             "mobile-more-menu hidden"
@@ -674,57 +873,127 @@
         menu.id = "mobile-more-menu";
 
         menu.setAttribute(
-            "aria-label",
-            "More navigation"
-        );
-
-        menu.setAttribute(
             "aria-hidden",
             "true"
         );
 
+        menu.setAttribute(
+            "aria-label",
+            "More navigation"
+        );
+
+        const backdrop = createElement(
+            "div",
+            "mobile-more-backdrop"
+        );
+
+        backdrop.id = "mobile-more-backdrop";
+
+        const sheet = createElement(
+            "section",
+            "mobile-more-sheet"
+        );
+
+        sheet.setAttribute(
+            "role",
+            "dialog"
+        );
+
+        sheet.setAttribute(
+            "aria-modal",
+            "true"
+        );
+
+        sheet.setAttribute(
+            "aria-label",
+            "More navigation"
+        );
+
+        const closeButton = createElement(
+            "button",
+            "icon-button",
+            "×"
+        );
+
+        closeButton.type = "button";
+        closeButton.id = "mobile-more-close";
+
+        closeButton.setAttribute(
+            "aria-label",
+            "Close menu"
+        );
+
+        sheet.appendChild(closeButton);
+
+        const grid = createElement(
+            "div",
+            "mobile-more-grid"
+        );
+
         const seenPages = new Set();
 
-        $$(".sidebar [data-page]").forEach(
-            function (item) {
-                const page = normalizePageName(
-                    item.dataset.page
-                );
+        $$(".sidebar [data-page]").forEach(function (item) {
+            const page = normalizePageName(
+                item.dataset.page
+            );
 
-                if (!page || seenPages.has(page)) {
-                    return;
-                }
-
-                seenPages.add(page);
-
-                const label = (
-                    item.querySelector("span")?.textContent ||
-                    item.textContent ||
-                    page
-                ).replace(/\s+/g, " ").trim();
-
-                const button = createElement(
-                    "button",
-                    "mobile-more-menu-item",
-                    label
-                );
-
-                button.type = "button";
-                button.dataset.page = page;
-
-                menu.appendChild(button);
+            if (!page || seenPages.has(page)) {
+                return;
             }
-        );
+
+            seenPages.add(page);
+
+            const label = (
+                item.querySelector("span")?.textContent ||
+                item.textContent ||
+                page
+            ).replace(/\s+/g, " ").trim();
+
+            const button = createElement(
+                "button",
+                "more-feature-card"
+            );
+
+            button.type = "button";
+            button.dataset.page = page;
+
+            const copy = createElement(
+                "span",
+                "more-feature-copy"
+            );
+
+            const title = createElement(
+                "strong",
+                "",
+                label
+            );
+
+            copy.appendChild(title);
+            button.appendChild(copy);
+
+            grid.appendChild(button);
+        });
+
+        sheet.appendChild(grid);
+
+        menu.appendChild(backdrop);
+        menu.appendChild(sheet);
 
         document.body.appendChild(menu);
 
         return menu;
     }
 
+
     function initializeMobileNavigation() {
         const button = $(SELECTORS.mobileMoreButton);
 
         if (button) {
+            button.setAttribute(
+                "aria-expanded",
+                "false"
+            );
+
             button.addEventListener(
                 "click",
                 function (event) {
@@ -733,11 +1002,6 @@
 
                     toggleMobileMenu();
                 }
-            );
-
-            button.setAttribute(
-                "aria-expanded",
-                "false"
             );
         }
 
@@ -748,39 +1012,45 @@
             menu
         );
 
+        const backdrop = $(
+            SELECTORS.mobileMoreBackdrop,
+            menu
+        );
+
         if (closeButton) {
             closeButton.addEventListener(
                 "click",
                 function (event) {
                     event.preventDefault();
+
                     closeMobileMenu();
                 }
             );
         }
 
-        menu.addEventListener(
-            "click",
-            function (event) {
-                if (!isElement(event.target)) {
-                    return;
-                }
+        /*
+         * Backdrop is inside the menu wrapper.
+         * A direct listener is necessary because the
+         * outside-click handler cannot detect it as outside.
+         */
 
-                const item = event.target.closest(
-                    "[data-page]"
-                );
-
-                if (!item) {
-                    return;
-                }
-
-                const page = item.dataset.page;
-
-                if (page && getPageElement(page)) {
+        if (backdrop) {
+            backdrop.addEventListener(
+                "click",
+                function (event) {
                     event.preventDefault();
-                    navigateTo(page);
+
+                    closeMobileMenu();
                 }
-            }
-        );
+            );
+        }
+
+        /*
+         * Navigation clicks are handled only once by
+         * initializeNavigation().
+         * No second menu-level navigation listener
+         * is attached here.
+         */
 
         document.addEventListener(
             "click",
@@ -793,13 +1063,19 @@
                     return;
                 }
 
-                if (
-                    !event.target.closest(
+                const clickedInsideMenu =
+                    event.target.closest(
                         SELECTORS.mobileMoreMenu
-                    ) &&
-                    !event.target.closest(
+                    );
+
+                const clickedMenuButton =
+                    event.target.closest(
                         SELECTORS.mobileMoreButton
-                    )
+                    );
+
+                if (
+                    !clickedInsideMenu &&
+                    !clickedMenuButton
                 ) {
                     closeMobileMenu();
                 }
@@ -807,8 +1083,16 @@
         );
     }
 
+
     function openMobileMenu() {
         const menu = createMobileMoreMenu();
+
+        if (state.mobileMenuOpen) {
+            return;
+        }
+
+        lastFocusedElement =
+            document.activeElement;
 
         closeSidebar();
 
@@ -835,11 +1119,23 @@
 
         state.mobileMenuOpen = true;
 
+        updateBodyScrollLock();
+
+        safeFocus(
+            $(
+                SELECTORS.mobileMoreClose,
+                menu
+            )
+        );
+
         emitEvent("mobile-menu-opened");
     }
 
+
     function closeMobileMenu() {
         const menu = $(SELECTORS.mobileMoreMenu);
+
+        const wasOpen = state.mobileMenuOpen;
 
         if (menu) {
             menu.classList.remove("active");
@@ -866,8 +1162,22 @@
 
         state.mobileMenuOpen = false;
 
-        emitEvent("mobile-menu-closed");
+        updateBodyScrollLock();
+
+        if (wasOpen) {
+            if (
+                lastFocusedElement &&
+                lastFocusedElement.isConnected
+            ) {
+                safeFocus(lastFocusedElement);
+            }
+
+            lastFocusedElement = null;
+
+            emitEvent("mobile-menu-closed");
+        }
     }
+
 
     function toggleMobileMenu() {
         if (state.mobileMenuOpen) {
@@ -879,7 +1189,7 @@
 
 
     /* =====================================================
-       8. THEME MANAGEMENT
+       9. THEME MANAGEMENT
        ===================================================== */
 
     function getThemeControls() {
@@ -892,57 +1202,57 @@
         );
     }
 
+
     function updateThemeControls(theme) {
         const isDark = theme === "dark";
 
-        getThemeControls().forEach(
-            function (control) {
-                if (control.dataset.themeOption) {
-                    const active =
-                        control.dataset.themeOption === theme;
+        getThemeControls().forEach(function (control) {
+            if (control.dataset.themeOption) {
+                const active =
+                    control.dataset.themeOption === theme;
 
-                    control.classList.toggle(
-                        "active",
-                        active
-                    );
+                control.classList.toggle(
+                    "active",
+                    active
+                );
 
-                    control.setAttribute(
-                        "aria-pressed",
-                        String(active)
-                    );
-                }
-
-                if (
-                    control instanceof HTMLInputElement &&
-                    control.type === "checkbox"
-                ) {
-                    control.checked = isDark;
-                }
-
-                if (
-                    control instanceof HTMLButtonElement ||
-                    control.getAttribute("role") === "switch"
-                ) {
-                    control.setAttribute(
-                        "aria-checked",
-                        String(isDark)
-                    );
-
-                    control.setAttribute(
-                        "aria-pressed",
-                        String(isDark)
-                    );
-
-                    control.classList.toggle(
-                        "active",
-                        isDark
-                    );
-                }
-
-                control.dataset.currentTheme = theme;
+                control.setAttribute(
+                    "aria-pressed",
+                    String(active)
+                );
             }
-        );
+
+            if (
+                control instanceof HTMLInputElement &&
+                control.type === "checkbox"
+            ) {
+                control.checked = isDark;
+            }
+
+            if (
+                control instanceof HTMLButtonElement ||
+                control.getAttribute("role") === "switch"
+            ) {
+                control.setAttribute(
+                    "aria-checked",
+                    String(isDark)
+                );
+
+                control.setAttribute(
+                    "aria-pressed",
+                    String(isDark)
+                );
+
+                control.classList.toggle(
+                    "active",
+                    isDark
+                );
+            }
+
+            control.dataset.currentTheme = theme;
+        });
     }
+
 
     function initializeTheme() {
         const settings = getSavedSettings();
@@ -954,49 +1264,49 @@
 
         applyTheme(savedTheme, false);
 
-        getThemeControls().forEach(
-            function (control) {
-                if (control.dataset.themeOption) {
-                    control.addEventListener(
-                        "click",
-                        function () {
-                            setTheme(
-                                control.dataset.themeOption
-                            );
-                        }
-                    );
-
-                    return;
-                }
-
-                if (
-                    control instanceof HTMLInputElement &&
-                    control.type === "checkbox"
-                ) {
-                    control.addEventListener(
-                        "change",
-                        function () {
-                            setTheme(
-                                control.checked
-                                    ? "dark"
-                                    : "light"
-                            );
-                        }
-                    );
-
-                    return;
-                }
-
+        getThemeControls().forEach(function (control) {
+            if (control.dataset.themeOption) {
                 control.addEventListener(
                     "click",
-                    function (event) {
-                        event.preventDefault();
-                        toggleTheme();
+                    function () {
+                        setTheme(
+                            control.dataset.themeOption
+                        );
                     }
                 );
+
+                return;
             }
-        );
+
+            if (
+                control instanceof HTMLInputElement &&
+                control.type === "checkbox"
+            ) {
+                control.addEventListener(
+                    "change",
+                    function () {
+                        setTheme(
+                            control.checked
+                                ? "dark"
+                                : "light"
+                        );
+                    }
+                );
+
+                return;
+            }
+
+            control.addEventListener(
+                "click",
+                function (event) {
+                    event.preventDefault();
+
+                    toggleTheme();
+                }
+            );
+        });
     }
+
 
     function applyTheme(theme, shouldSave = true) {
         const selectedTheme =
@@ -1036,7 +1346,10 @@
         updateThemeControls(selectedTheme);
 
         if (shouldSave) {
-            saveSetting("theme", selectedTheme);
+            saveSetting(
+                "theme",
+                selectedTheme
+            );
         }
 
         emitEvent("theme-changed", {
@@ -1044,9 +1357,11 @@
         });
     }
 
+
     function setTheme(theme) {
         applyTheme(theme, true);
     }
+
 
     function toggleTheme() {
         setTheme(
@@ -1058,7 +1373,7 @@
 
 
     /* =====================================================
-       9. MODAL MANAGEMENT
+       10. MODAL MANAGEMENT
        ===================================================== */
 
     function initializeModal() {
@@ -1098,6 +1413,7 @@
         );
     }
 
+
     function openModal(modalId) {
         const safeId = modalId
             ? String(modalId).replace(
@@ -1114,8 +1430,15 @@
             return false;
         }
 
+        lastFocusedElement =
+            document.activeElement;
+
         modal.classList.remove("hidden");
-        modal.classList.add("active", "open");
+
+        modal.classList.add(
+            "active",
+            "open"
+        );
 
         modal.setAttribute(
             "aria-hidden",
@@ -1128,6 +1451,15 @@
 
         state.modalOpen = true;
 
+        updateBodyScrollLock();
+
+        const focusable = $(
+            'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+            modal
+        );
+
+        safeFocus(focusable);
+
         emitEvent("modal-opened", {
             modalId: modal.id || null
         });
@@ -1135,15 +1467,22 @@
         return true;
     }
 
+
     function closeModal() {
-        $$( 
+        const activeModals = $$(
             ".modal.active, " +
             ".modal.open, " +
             ".global-modal.active, " +
             ".global-modal.open, " +
             "#global-modal.active, " +
             "#global-modal.open"
-        ).forEach(function (modal) {
+        );
+
+        if (!activeModals.length && !state.modalOpen) {
+            return;
+        }
+
+        activeModals.forEach(function (modal) {
             modal.classList.remove(
                 "active",
                 "open"
@@ -1163,12 +1502,23 @@
 
         state.modalOpen = false;
 
+        updateBodyScrollLock();
+
+        if (
+            lastFocusedElement &&
+            lastFocusedElement.isConnected
+        ) {
+            safeFocus(lastFocusedElement);
+        }
+
+        lastFocusedElement = null;
+
         emitEvent("modal-closed");
     }
 
 
     /* =====================================================
-       10. TOAST NOTIFICATIONS
+       11. TOAST NOTIFICATIONS
        ===================================================== */
 
     function getToastContainer() {
@@ -1198,6 +1548,7 @@
         return container;
     }
 
+
     function showToast(
         message,
         type = "success",
@@ -1221,7 +1572,9 @@
 
         toast.setAttribute(
             "role",
-            "status"
+            toastType === "error"
+                ? "alert"
+                : "status"
         );
 
         const content = createElement(
@@ -1255,9 +1608,17 @@
 
         getToastContainer().appendChild(toast);
 
-        requestAnimationFrame(function () {
-            toast.classList.add("show");
-        });
+        const show = function () {
+            if (toast.isConnected) {
+                toast.classList.add("show");
+            }
+        };
+
+        if (window.requestAnimationFrame) {
+            window.requestAnimationFrame(show);
+        } else {
+            window.setTimeout(show, 20);
+        }
 
         const timer = window.setTimeout(
             function () {
@@ -1274,33 +1635,45 @@
         return toast;
     }
 
+
     function removeToast(toast) {
         if (!(toast instanceof HTMLElement)) {
             return;
         }
+
+        if (toast.dataset.removing === "true") {
+            return;
+        }
+
+        toast.dataset.removing = "true";
 
         const timer = Number(
             toast.dataset.timeout
         );
 
         if (timer) {
-            clearTimeout(timer);
+            window.clearTimeout(timer);
         }
 
         toast.classList.remove("show");
 
         window.setTimeout(function () {
-            toast.remove();
+            if (toast.isConnected) {
+                toast.remove();
+            }
         }, 250);
     }
 
 
     /* =====================================================
-       11. CONFIRMATION DIALOG
+       12. CONFIRMATION DIALOG
        ===================================================== */
 
     function confirmAction(options = {}) {
         return new Promise(function (resolve) {
+            const previousFocus =
+                document.activeElement;
+
             const overlay = createElement(
                 "div",
                 "confirmation-overlay"
@@ -1309,6 +1682,16 @@
             const dialog = createElement(
                 "div",
                 "confirmation-dialog"
+            );
+
+            dialog.setAttribute(
+                "role",
+                "alertdialog"
+            );
+
+            dialog.setAttribute(
+                "aria-modal",
+                "true"
             );
 
             const title = createElement(
@@ -1344,6 +1727,19 @@
             cancel.type = "button";
             confirm.type = "button";
 
+            dialog.setAttribute(
+                "aria-labelledby",
+                "focusly-confirm-title"
+            );
+
+            dialog.setAttribute(
+                "aria-describedby",
+                "focusly-confirm-message"
+            );
+
+            title.id = "focusly-confirm-title";
+            message.id = "focusly-confirm-message";
+
             actions.appendChild(cancel);
             actions.appendChild(confirm);
 
@@ -1371,14 +1767,34 @@
                     onKeyDown
                 );
 
+                if (
+                    previousFocus &&
+                    previousFocus.isConnected
+                ) {
+                    safeFocus(previousFocus);
+                }
+
                 resolve(result);
             }
 
+
             function onKeyDown(event) {
                 if (event.key === "Escape") {
+                    event.preventDefault();
                     finish(false);
                 }
+
+                if (event.key === "Tab") {
+                    event.preventDefault();
+
+                    safeFocus(
+                        event.shiftKey
+                            ? cancel
+                            : confirm
+                    );
+                }
             }
+
 
             cancel.addEventListener(
                 "click",
@@ -1387,12 +1803,14 @@
                 }
             );
 
+
             confirm.addEventListener(
                 "click",
                 function () {
                     finish(true);
                 }
             );
+
 
             overlay.addEventListener(
                 "click",
@@ -1402,6 +1820,7 @@
                     }
                 }
             );
+
 
             document.addEventListener(
                 "keydown",
@@ -1414,7 +1833,7 @@
 
 
     /* =====================================================
-       12. KEYBOARD SHORTCUTS
+       13. KEYBOARD SHORTCUTS
        ===================================================== */
 
     function initializeKeyboardShortcuts() {
@@ -1426,13 +1845,21 @@
                 const isTyping =
                     target instanceof HTMLInputElement ||
                     target instanceof HTMLTextAreaElement ||
-                    target?.isContentEditable ||
-                    target instanceof HTMLSelectElement;
+                    target instanceof HTMLSelectElement ||
+                    target?.isContentEditable;
 
                 if (event.key === "Escape") {
-                    closeModal();
-                    closeSidebar();
-                    closeMobileMenu();
+                    if (state.modalOpen) {
+                        closeModal();
+                    }
+
+                    if (state.mobileMenuOpen) {
+                        closeMobileMenu();
+                    }
+
+                    if (state.sidebarOpen) {
+                        closeSidebar();
+                    }
 
                     return;
                 }
@@ -1443,12 +1870,18 @@
                     event.key.toLowerCase() === "d"
                 ) {
                     event.preventDefault();
+
                     toggleTheme();
 
                     return;
                 }
 
-                if (isTyping || event.altKey) {
+                if (
+                    isTyping ||
+                    event.altKey ||
+                    event.ctrlKey ||
+                    event.metaKey
+                ) {
                     return;
                 }
 
@@ -1459,11 +1892,9 @@
                     "4": "tasks"
                 };
 
-                if (
-                    shortcuts[event.key] &&
-                    !event.ctrlKey &&
-                    !event.metaKey
-                ) {
+                if (shortcuts[event.key]) {
+                    event.preventDefault();
+
                     navigateTo(
                         shortcuts[event.key]
                     );
@@ -1474,7 +1905,7 @@
 
 
     /* =====================================================
-       13. GLOBAL EVENTS
+       14. GLOBAL EVENTS
        ===================================================== */
 
     function initializeGlobalEvents() {
@@ -1488,6 +1919,7 @@
             }
         );
 
+
         window.addEventListener(
             "offline",
             function () {
@@ -1497,6 +1929,7 @@
                 );
             }
         );
+
 
         window.addEventListener(
             "storage",
@@ -1526,6 +1959,7 @@
             }
         );
 
+
         document.addEventListener(
             "click",
             function (event) {
@@ -1548,6 +1982,7 @@
             }
         );
 
+
         window.addEventListener(
             "focusly:storage-updated",
             function (event) {
@@ -1556,7 +1991,46 @@
                 });
             }
         );
+
+
+        /*
+         * Support dynamically created modal controls.
+         */
+
+        document.addEventListener(
+            "click",
+            function (event) {
+                if (!isElement(event.target)) {
+                    return;
+                }
+
+                const openButton = event.target.closest(
+                    "[data-modal-open]"
+                );
+
+                if (openButton) {
+                    event.preventDefault();
+
+                    openModal(
+                        openButton.dataset.modalOpen
+                    );
+
+                    return;
+                }
+
+                const closeButton = event.target.closest(
+                    "[data-modal-close]"
+                );
+
+                if (closeButton) {
+                    event.preventDefault();
+
+                    closeModal();
+                }
+            }
+        );
     }
+
 
     function handleGlobalAction(action, element) {
         switch (action) {
@@ -1612,7 +2086,7 @@
 
 
     /* =====================================================
-       14. PAGE TITLE MANAGEMENT
+       15. PAGE TITLE MANAGEMENT
        ===================================================== */
 
     function getPageTitle(pageName) {
@@ -1654,6 +2128,7 @@
         );
     }
 
+
     function setPageTitle(title) {
         if (!title) {
             return;
@@ -1677,7 +2152,7 @@
 
 
     /* =====================================================
-       15. VISIBILITY EVENTS
+       16. VISIBILITY EVENTS
        ===================================================== */
 
     document.addEventListener(
@@ -1693,7 +2168,7 @@
 
 
     /* =====================================================
-       16. PUBLIC API
+       17. PUBLIC API
        ===================================================== */
 
     const FocuslyApp = {
@@ -1732,23 +2207,27 @@
         setPageTitle: setPageTitle,
 
         getState: function () {
-            return { ...state };
+            return {
+                ...state
+            };
         },
 
         emitEvent: emitEvent
     };
 
+
     window.FocuslyApp = FocuslyApp;
 
 
     /* =====================================================
-       17. APPLICATION STARTUP
+       18. APPLICATION STARTUP
        ===================================================== */
 
     const loaderFallbackTimer = window.setTimeout(
         hideApplicationLoader,
         7000
     );
+
 
     window.addEventListener(
         "load",
@@ -1767,6 +2246,7 @@
         }
     );
 
+
     if (document.readyState === "loading") {
         document.addEventListener(
             "DOMContentLoaded",
@@ -1778,5 +2258,6 @@
     } else {
         initializeApplication();
     }
+
 
 })(window, document);
