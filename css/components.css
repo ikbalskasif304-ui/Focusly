@@ -4,10 +4,7 @@
    Responsive • Accessible • Theme-aware
 ========================================================= */
 
-/* =========================
-   1. COMPONENT TOKENS
-========================= */
-
+/* 1. COMPONENT TOKENS */
 :root {
     --bg-secondary: var(--surface-soft);
     --bg-primary: var(--background);
@@ -17,7 +14,6 @@
     --secondary-color: var(--secondary);
     --text-color: var(--text-primary);
     --muted-color: var(--text-muted);
-    --border-color: var(--border);
 
     --component-radius-sm: 9px;
     --component-radius-md: 13px;
@@ -25,19 +21,18 @@
     --component-transition: .22s ease;
 }
 
-/* =========================
-   2. BUTTONS
-========================= */
-
+/* 2. BUTTONS */
 .btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 9px;
     min-height: 42px;
+    min-width: 0;
     padding: 10px 17px;
     border: 1px solid transparent;
     border-radius: 12px;
+    color: var(--text-primary);
     font-family: inherit;
     font-size: 13px;
     font-weight: 700;
@@ -69,16 +64,14 @@
     color: #fff;
     background: var(--primary);
     border-color: var(--primary);
-    box-shadow:
-        0 5px 14px color-mix(in srgb, var(--primary) 20%, transparent);
+    box-shadow: 0 5px 14px color-mix(in srgb, var(--primary) 20%, transparent);
 }
 
 .btn-primary:hover:not(:disabled) {
     color: #fff;
     background: color-mix(in srgb, var(--primary) 88%, #000);
     border-color: color-mix(in srgb, var(--primary) 88%, #000);
-    box-shadow:
-        0 7px 18px color-mix(in srgb, var(--primary) 28%, transparent);
+    box-shadow: 0 7px 18px color-mix(in srgb, var(--primary) 28%, transparent);
     transform: translateY(-2px);
 }
 
@@ -185,10 +178,7 @@
     transform: scale(.94);
 }
 
-/* =========================
-   3. BADGES
-========================= */
-
+/* 3. BADGES */
 .badge {
     display: inline-flex;
     align-items: center;
@@ -236,10 +226,7 @@
     background: currentColor;
 }
 
-/* =========================
-   4. FORMS
-========================= */
-
+/* 4. FORMS */
 .form-group {
     display: flex;
     flex-direction: column;
@@ -295,8 +282,7 @@
 
 .form-control:focus {
     border-color: var(--primary);
-    box-shadow:
-        0 0 0 3px color-mix(in srgb, var(--primary) 13%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 13%, transparent);
 }
 
 .form-control:disabled {
@@ -364,10 +350,7 @@ select.form-control option {
     cursor: pointer;
 }
 
-/* =========================
-   5. SUBJECT CARDS
-========================= */
-
+/* 5. SUBJECT CARDS */
 .subject-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -424,8 +407,7 @@ select.form-control option {
     flex-shrink: 0;
     border-radius: 13px;
     color: var(--subject-color, var(--primary));
-    background:
-        color-mix(in srgb, var(--subject-color, var(--primary)) 12%, transparent);
+    background: color-mix(in srgb, var(--subject-color, var(--primary)) 12%, transparent);
     font-size: 20px;
 }
 
@@ -480,10 +462,7 @@ select.form-control option {
     transition: width .5s ease;
 }
 
-/* =========================
-   6. CHAPTERS
-========================= */
-
+/* 6. CHAPTERS */
 .chapter-list {
     display: flex;
     flex-direction: column;
@@ -547,10 +526,7 @@ select.form-control option {
     flex-shrink: 0;
 }
 
-/* =========================
-   7. TASKS
-========================= */
-
+/* 7. TASKS */
 .task-list {
     display: flex;
     flex-direction: column;
@@ -633,10 +609,7 @@ select.form-control option {
     color: var(--success);
 }
 
-/* =========================
-   8. NOTEBOOK CARDS
-========================= */
-
+/* 8. NOTEBOOK CARDS */
 .notebook-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -708,10 +681,7 @@ select.form-control option {
     font-size: 10px;
 }
 
-/* =========================
-   9. FLASHCARDS
-========================= */
-
+/* 9. FLASHCARDS */
 .flashcard {
     position: relative;
     display: flex;
@@ -730,9 +700,11 @@ select.form-control option {
 }
 
 .flashcard-inner {
+    position: relative;
     width: 100%;
-    transition: transform .45s ease;
+    min-height: 160px;
     transform-style: preserve-3d;
+    transition: transform .45s ease;
 }
 
 .flashcard.flipped .flashcard-inner {
@@ -741,11 +713,15 @@ select.form-control option {
 
 .flashcard-front,
 .flashcard-back {
+    position: absolute;
+    inset: 0;
     display: flex;
     align-items: center;
     justify-content: center;
     min-height: 160px;
+    padding: 12px;
     backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
     color: var(--text-primary);
     font-size: 18px;
     font-weight: 800;
@@ -767,10 +743,7 @@ select.form-control option {
     text-align: center;
 }
 
-/* =========================
-   10. CALENDAR
-========================= */
-
+/* 10. CALENDAR */
 .calendar-container {
     min-width: 0;
     padding: 18px;
@@ -864,10 +837,7 @@ select.form-control option {
     background: var(--accent);
 }
 
-/* =========================
-   11. ACHIEVEMENTS
-========================= */
-
+/* 11. ACHIEVEMENTS */
 .achievement-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -927,10 +897,7 @@ select.form-control option {
     line-height: 1.5;
 }
 
-/* =========================
-   12. NOTIFICATIONS
-========================= */
-
+/* 12. NOTIFICATIONS */
 .notification-list {
     display: flex;
     flex-direction: column;
@@ -993,10 +960,7 @@ select.form-control option {
     font-size: 9px;
 }
 
-/* =========================
-   13. LIBRARY
-========================= */
-
+/* 13. LIBRARY */
 .library-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1058,10 +1022,7 @@ select.form-control option {
     font-size: 10px;
 }
 
-/* =========================
-   14. MODALS
-========================= */
-
+/* 14. MODALS */
 .modal-content {
     width: min(520px, calc(100% - 30px));
     max-height: min(85vh, 750px);
@@ -1115,10 +1076,7 @@ select.form-control option {
     border-top: 1px solid var(--border);
 }
 
-/* =========================
-   15. EMPTY STATES
-========================= */
-
+/* 15. EMPTY STATES */
 .empty-state {
     display: flex;
     flex-direction: column;
@@ -1162,10 +1120,7 @@ select.form-control option {
     margin-top: 17px;
 }
 
-/* =========================
-   16. TOOLTIPS
-========================= */
-
+/* 16. TOOLTIPS */
 [data-tooltip] {
     position: relative;
 }
@@ -1201,10 +1156,7 @@ select.form-control option {
     transform: translate(-50%, 0);
 }
 
-/* =========================
-   17. AVATARS
-========================= */
-
+/* 17. AVATARS */
 .avatar {
     display: inline-flex;
     align-items: center;
@@ -1239,10 +1191,7 @@ select.form-control option {
     font-size: 17px;
 }
 
-/* =========================
-   18. DIVIDERS & UTILITIES
-========================= */
-
+/* 18. DIVIDERS & UTILITIES */
 .divider {
     width: 100%;
     height: 1px;
@@ -1335,10 +1284,7 @@ select.form-control option {
     display: none !important;
 }
 
-/* =========================
-   19. DARK THEME
-========================= */
-
+/* 19. DARK THEME */
 [data-theme="dark"] .notebook-card {
     background:
         repeating-linear-gradient(
@@ -1389,10 +1335,7 @@ select.form-control option {
     background: rgba(255, 180, 91, .14);
 }
 
-/* =========================
-   20. ACCESSIBILITY
-========================= */
-
+/* 20. ACCESSIBILITY */
 .btn:focus-visible,
 .icon-btn:focus-visible,
 .form-control:focus-visible,
@@ -1420,10 +1363,7 @@ select.form-control option {
     outline-color: color-mix(in srgb, var(--primary) 65%, transparent);
 }
 
-/* =========================
-   21. RESPONSIVE — TABLET
-========================= */
-
+/* 21. RESPONSIVE — TABLET */
 @media (max-width: 1024px) {
     .subject-grid,
     .notebook-grid,
@@ -1436,10 +1376,7 @@ select.form-control option {
     }
 }
 
-/* =========================
-   22. RESPONSIVE — MOBILE
-========================= */
-
+/* 22. RESPONSIVE — MOBILE */
 @media (max-width: 600px) {
     .subject-grid,
     .notebook-grid,
@@ -1501,10 +1438,7 @@ select.form-control option {
     }
 }
 
-/* =========================
-   23. SMALL MOBILE
-========================= */
-
+/* 23. SMALL MOBILE */
 @media (max-width: 360px) {
     .btn {
         gap: 6px;
@@ -1532,10 +1466,7 @@ select.form-control option {
     }
 }
 
-/* =========================
-   24. TOUCH DEVICES
-========================= */
-
+/* 24. TOUCH DEVICES */
 @media (hover: none) {
     .subject-card:hover,
     .notebook-card:hover,
@@ -1551,10 +1482,7 @@ select.form-control option {
     }
 }
 
-/* =========================
-   25. REDUCED MOTION
-========================= */
-
+/* 25. REDUCED MOTION */
 @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
