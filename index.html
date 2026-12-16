@@ -17,6 +17,45 @@
   <link rel="stylesheet" href="css/premium-ui.css">
   <link rel="stylesheet" href="css/focusly-enhancements.css">
 
+  <style>
+    .live-clock {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      min-width: 150px;
+      margin: 0 auto;
+      padding: 7px 14px;
+      border: 1px solid var(--border-color, #e4e8ef);
+      border-radius: 14px;
+      background: var(--card-bg, rgba(255,255,255,.72));
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+    .live-clock-time {
+      font-family: "Plus Jakarta Sans", sans-serif;
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: .04em;
+      font-variant-numeric: tabular-nums;
+    }
+    .live-clock-date {
+      font-size: 11px;
+      color: var(--text-muted, #718096);
+      font-weight: 600;
+    }
+    @media (max-width: 760px) {
+      .live-clock { min-width: 0; margin: 0 8px 0 auto; padding: 6px 9px; }
+      .live-clock-time { font-size: 14px; }
+      .live-clock-date { font-size: 9px; }
+      .topbar { gap: 8px; }
+    }
+    @media (max-width: 390px) {
+      .live-clock-date { display: none; }
+      .live-clock-time { font-size: 13px; }
+    }
+  </style>
   <script src="https://unpkg.com/lucide@latest"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
@@ -29,7 +68,7 @@
       </a>
 
       <div class="sidebar-section-label">WORKSPACE</div>
-      <nav class="sidebar-nav" aria-label="Main navigation">
+      <nav class="sidebar-nav sidebar-navigation" aria-label="Main navigation">
         <a class="nav-link active" href="#dashboard" data-page="dashboard"><i data-lucide="layout-dashboard"></i><span>Dashboard</span></a>
         <a class="nav-link" href="#subjects" data-page="subjects"><i data-lucide="book-open"></i><span>My Subjects</span></a>
         <a class="nav-link" href="#timer" data-page="timer"><i data-lucide="timer"></i><span>Focus Timer</span></a>
@@ -42,7 +81,7 @@
       </nav>
 
       <div class="sidebar-section-label">LEARNING TOOLS</div>
-      <nav class="sidebar-nav" aria-label="Learning tools">
+      <nav class="sidebar-nav sidebar-navigation" aria-label="Learning tools">
         <a class="nav-link" href="#flashcards" data-page="flashcards"><i data-lucide="layers"></i><span>Flashcards</span></a>
         <a class="nav-link" href="#library" data-page="library"><i data-lucide="library"></i><span>Study Library</span></a>
         <a class="nav-link" href="#assistant" data-page="assistant"><i data-lucide="sparkles"></i><span>Study Assistant</span></a>
@@ -51,7 +90,7 @@
       </nav>
 
       <div class="sidebar-section-label">PROGRESS</div>
-      <nav class="sidebar-nav" aria-label="Progress">
+      <nav class="sidebar-nav sidebar-navigation" aria-label="Progress">
         <a class="nav-link" href="#achievements" data-page="achievements"><i data-lucide="trophy"></i><span>Achievements</span></a>
         <a class="nav-link" href="#notifications" data-page="notifications"><i data-lucide="bell"></i><span>Notifications</span></a>
         <a class="nav-link" href="#settings" data-page="settings"><i data-lucide="settings-2"></i><span>Settings</span></a>
@@ -69,6 +108,10 @@
       <header class="topbar">
         <button class="icon-button mobile-menu-toggle" id="mobile-menu-toggle" type="button" aria-label="Open navigation"><i data-lucide="menu"></i></button>
         <div class="breadcrumb"><span>Workspace</span><i data-lucide="chevron-right"></i><strong id="current-page-title">Dashboard</strong></div>
+        <div class="live-clock" role="timer" aria-label="Current local time">
+          <time class="live-clock-time" id="live-clock-time">--:--:--</time>
+          <span class="live-clock-date" id="live-clock-date">Loading date…</span>
+        </div>
         <div class="topbar-actions">
           <button class="icon-button" type="button" data-page="notifications" aria-label="Notifications"><i data-lucide="bell"></i><span class="notification-dot"></span></button>
           <button class="icon-button" id="theme-toggle" type="button" aria-label="Toggle theme"><i data-lucide="moon"></i></button>
@@ -98,7 +141,7 @@
           <div class="timer-layout">
             <article class="timer-panel panel">
               <div class="timer-mode-tabs" role="tablist"><button class="active" data-mode="focus" type="button">Focus</button><button data-mode="shortBreak" type="button">Short break</button><button data-mode="longBreak" type="button">Long break</button></div>
-              <div class="timer-display-wrap"><div class="timer-progress-ring"><div class="timer-display" id="timer-display">25:00</div></div><span class="timer-status" id="timer-status">Ready when you are</span></div>
+              <div class="timer-display-wrap"><div class="timer-progress-ring" id="timer-progress-ring"><div class="timer-display" id="timer-display">25:00</div></div><span class="timer-status" id="timer-status">Ready when you are</span></div>
               <div class="timer-controls"><button class="primary-button timer-start" id="timer-start" type="button"><i data-lucide="play"></i> Start</button><button class="secondary-button" id="timer-reset" type="button"><i data-lucide="rotate-ccw"></i> Reset</button><button class="icon-button" id="timer-skip" type="button" aria-label="Skip session"><i data-lucide="skip-forward"></i></button></div>
               <div class="timer-session-meta"><span><i data-lucide="coffee"></i> Stay hydrated and take breaks</span><span id="timer-session-count">Session 1</span></div>
             </article>
@@ -143,7 +186,7 @@
     <button class="mobile-nav-item" data-page="subjects" type="button"><i data-lucide="book-open"></i><span>Subjects</span></button>
     <button class="mobile-nav-item mobile-nav-focus" data-page="timer" type="button"><i data-lucide="timer"></i><span>Focus</span></button>
     <button class="mobile-nav-item" data-page="analytics" type="button"><i data-lucide="chart-no-axes-combined"></i><span>Insights</span></button>
-    <button class="mobile-nav-item" id="mobile-more-toggle" type="button"><i data-lucide="grid-2x2"></i><span>More</span></button>
+    <button class="mobile-nav-item" id="mobile-more-toggle" class="mobile-more-button" type="button"><i data-lucide="grid-2x2"></i><span>More</span></button>
   </nav>
 
   <div class="mobile-more-menu hidden" id="mobile-more-menu" aria-hidden="true">
@@ -193,24 +236,27 @@
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.lucide) window.lucide.createIcons();
-      const title = document.getElementById('current-page-title');
-      const labels = {dashboard:'Dashboard',subjects:'My Subjects',timer:'Focus Timer',analytics:'Analytics Center',notes:'Notes & Notebook',tasks:'Tasks',calendar:'Calendar',exams:'Exam Planner',revision:'Revision Planner',flashcards:'Flashcards',library:'Study Library',assistant:'Study Assistant',habits:'Habits',journal:'Study Journal',achievements:'Achievements',notifications:'Notifications',settings:'Settings'};
-      document.addEventListener('click', event => {
-        const target = event.target.closest('[data-page]');
-        if (!target) return;
-        const page = target.dataset.page;
-        if (title && labels[page]) title.textContent = labels[page];
-        document.querySelectorAll('.nav-link, .mobile-nav-item').forEach(el => el.classList.toggle('active', el.dataset.page === page));
-      });
-      const more = document.getElementById('mobile-more-menu');
-      const openMore = () => { if (more) { more.classList.remove('hidden'); more.classList.add('active'); more.setAttribute('aria-hidden','false'); } };
-      const closeMore = () => { if (more) { more.classList.add('hidden'); more.classList.remove('active'); more.setAttribute('aria-hidden','true'); } };
-      document.getElementById('mobile-more-toggle')?.addEventListener('click', openMore);
-      document.getElementById('mobile-more-close')?.addEventListener('click', closeMore);
-      document.getElementById('mobile-more-backdrop')?.addEventListener('click', closeMore);
-      more?.querySelectorAll('[data-page]').forEach(button => button.addEventListener('click', closeMore));
-      document.getElementById('theme-toggle')?.addEventListener('click', () => document.documentElement.classList.toggle('dark-mode'));
-      document.getElementById('mobile-menu-toggle')?.addEventListener('click', () => document.getElementById('sidebar')?.classList.toggle('open'));
+
+      const timeElement = document.getElementById('live-clock-time');
+      const dateElement = document.getElementById('live-clock-date');
+
+      function updateLiveClock() {
+        const now = new Date();
+        if (timeElement) {
+          timeElement.textContent = new Intl.DateTimeFormat('en-IN', {
+            hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true
+          }).format(now);
+          timeElement.dateTime = now.toISOString();
+        }
+        if (dateElement) {
+          dateElement.textContent = new Intl.DateTimeFormat('en-IN', {
+            weekday: 'long', month: 'short', day: 'numeric', year: 'numeric'
+          }).format(now);
+        }
+      }
+
+      updateLiveClock();
+      window.setInterval(updateLiveClock, 1000);
     });
   </script>
 </body>
