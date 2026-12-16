@@ -1,15 +1,15 @@
 /* ============================================================
    FOCUSLY — REVISION CENTER
    File: js/revision.js
-   Version: 5.0.0
-   Storage key: revision
+   Version: 6.0.0
+   Storage: FocuslyStorage
    ============================================================ */
 
 (function (window, document) {
     "use strict";
 
-    const STORAGE_KEY = "revision";
-    const STYLE_ID = "focusly-revision-styles";
+    const KEY = "revision";
+    const STYLE_ID = "focusly-revision-v6-styles";
 
     const state = {
         revisions: [],
@@ -21,7 +21,7 @@
         editingId: null,
         initialized: false,
         previousFocus: null,
-        previousBodyOverflow: ""
+        previousOverflow: ""
     };
 
     const $ = (selector, root = document) =>
@@ -34,13 +34,13 @@
 
     const uid = () =>
         "revision_" +
-        Date.now() +
+        Date.now().toString(36) +
         "_" +
         Math.random().toString(36).slice(2, 10);
 
-    /* =====================================================
+    /* ========================================================
        UTILITIES
-    ===================================================== */
+    ======================================================== */
 
     function escapeHTML(value) {
         return String(value ?? "").replace(/[&<>"']/g, char => ({
@@ -66,9 +66,7 @@
         if (
             typeof value !== "string" ||
             !/^\d{4}-\d{2}-\d{2}$/.test(value)
-        ) {
-            return null;
-        }
+        ) return null;
 
         const [year, month, day] = value.split("-").map(Number);
         const date = new Date(year, month - 1, day);
@@ -77,9 +75,7 @@
             date.getFullYear() !== year ||
             date.getMonth() !== month - 1 ||
             date.getDate() !== day
-        ) {
-            return null;
-        }
+        ) return null;
 
         return date;
     }
@@ -116,11 +112,11 @@
         try {
             if (!storage()) return [];
 
-            const result = storage().get(key);
-            return result ?? [];
+            const value = storage().get(key);
+            return value ?? [];
 
         } catch (error) {
-            console.error(`[Revision] Could not read ${key}:`, error);
+            console.error("[Revision] Read error:", error);
             return [];
         }
     }
@@ -129,13 +125,10 @@
         try {
             if (!storage()) return false;
 
-            return storage().set(
-                STORAGE_KEY,
-                state.revisions
-            ) !== false;
+            return storage().set(KEY, state.revisions) !== false;
 
         } catch (error) {
-            console.error("[Revision] Save failed:", error);
+            console.error("[Revision] Save error:", error);
             return false;
         }
     }
@@ -154,31 +147,22 @@
         [
             "focusly:revision-updated",
             "focusly:data-changed"
-        ].forEach(eventName => {
+        ].forEach(name => {
             document.dispatchEvent(
-                new CustomEvent(eventName, { detail })
+                new CustomEvent(name, { detail })
             );
         });
     }
 
     function normalizeRevision(item) {
-        if (!item || typeof item !== "object") {
-            return null;
-        }
+        if (!item || typeof item !== "object") return null;
 
         const title = String(item.title || "").trim();
-
         if (!title) return null;
 
         const priority = ["low", "medium", "high"].includes(
             item.priority
-        )
-            ? item.priority
-            : "medium";
-
-        const dueDate = parseDate(item.dueDate)
-            ? item.dueDate
-            : "";
+        ) ? item.priority : "medium";
 
         return {
             ...item,
@@ -190,7 +174,9 @@
             chapterId: item.chapterId == null
                 ? ""
                 : String(item.chapterId),
-            dueDate,
+            dueDate: parseDate(item.dueDate)
+                ? item.dueDate
+                : "",
             priority,
             notes: String(item.notes || "").slice(0, 2000),
             completed: Boolean(item.completed),
@@ -203,14 +189,14 @@
         };
     }
 
-    /* =====================================================
+    /* ========================================================
        DATA
-    ===================================================== */
+    ======================================================== */
 
     function loadData() {
         if (!storage()) return false;
 
-        const revisions = safeGet(STORAGE_KEY);
+        const revisions = safeGet(KEY);
         const subjects = safeGet("subjects");
         const chapters = safeGet("chapters");
 
@@ -233,54 +219,51 @@
         return true;
     }
 
-    function getSubjectName(subjectId) {
-        if (!subjectId) return "General";
+    function getSubjectName(id) {
+        if (!id) return "General";
 
         const subject = state.subjects.find(item =>
-            String(item.id) === String(subjectId)
+            String(item.id) === String(id)
         );
 
         return subject?.name || "General";
     }
 
-    function getChapterName(chapterId) {
-        if (!chapterId) return "";
+    function getChapterName(id) {
+        if (!id) return "";
 
         const chapter = state.chapters.find(item =>
-            String(item.id) === String(chapterId)
+            String(item.id) === String(id)
         );
 
         return chapter?.title || chapter?.name || "";
     }
 
-    function getStatus(revision) {
-        if (revision.completed) return "completed";
-
-        if (!revision.dueDate) return "pending";
+    function getStatus(item) {
+        if (item.completed) return "completed";
+        if (!item.dueDate) return "pending";
 
         const today = todayKey();
 
-        if (revision.dueDate < today) return "overdue";
-        if (revision.dueDate === today) return "today";
+        if (item.dueDate < today) return "overdue";
+        if (item.dueDate === today) return "today";
 
         return "upcoming";
     }
 
     function getStatusLabel(status) {
-        const labels = {
+        return {
             completed: "Completed",
             overdue: "Overdue",
             today: "Due Today",
             upcoming: "Upcoming",
             pending: "Pending"
-        };
-
-        return labels[status] || "Pending";
+        }[status] || "Pending";
     }
 
-    /* =====================================================
+    /* ========================================================
        FILTER AND SORT
-    ===================================================== */
+    ======================================================== */
 
     function getFilteredRevisions() {
         let result = [...state.revisions];
@@ -320,21 +303,15 @@
             );
 
         } else if (state.sort === "priority") {
-            const order = {
-                high: 0,
-                medium: 1,
-                low: 2
-            };
+            const order = { high: 0, medium: 1, low: 2 };
 
             result.sort((a, b) =>
-                (order[a.priority] ?? 3) -
-                (order[b.priority] ?? 3)
+                order[a.priority] - order[b.priority]
             );
 
         } else if (state.sort === "newest") {
             result.sort((a, b) =>
-                Number(b.createdAt || 0) -
-                Number(a.createdAt || 0)
+                b.createdAt - a.createdAt
             );
 
         } else if (state.sort === "name") {
@@ -346,13 +323,48 @@
         return result;
     }
 
-    /* =====================================================
+    /* ========================================================
+       STATISTICS
+    ======================================================== */
+
+    function getStats() {
+        const total = state.revisions.length;
+
+        const completed = state.revisions.filter(
+            item => getStatus(item) === "completed"
+        ).length;
+
+        const today = state.revisions.filter(
+            item => getStatus(item) === "today"
+        ).length;
+
+        const overdue = state.revisions.filter(
+            item => getStatus(item) === "overdue"
+        ).length;
+
+        const upcoming = state.revisions.filter(
+            item => getStatus(item) === "upcoming"
+        ).length;
+
+        return {
+            total,
+            completed,
+            today,
+            overdue,
+            upcoming,
+            pending: total - completed,
+            percentage: total
+                ? Math.round(completed / total * 100)
+                : 0
+        };
+    }
+
+    /* ========================================================
        INTERFACE
-    ===================================================== */
+    ======================================================== */
 
     function createInterface() {
         const page = $("#page-revision");
-
         if (!page) return false;
 
         let container = $("#revision-container", page);
@@ -380,11 +392,9 @@
                         </p>
                     </div>
 
-                    <button
-                        type="button"
+                    <button type="button"
                         class="fr-primary-btn"
-                        id="fr-add"
-                    >
+                        id="fr-add">
                         ＋ Add Revision
                     </button>
                 </header>
@@ -424,22 +434,19 @@
                             <span class="fr-eyebrow">
                                 YOUR PROGRESS
                             </span>
-
                             <h3>Revision Completion</h3>
                         </div>
 
                         <strong id="fr-percentage">0%</strong>
                     </div>
 
-                    <div
-                        class="fr-progress-track"
+                    <div class="fr-progress-track"
+                        id="fr-progress-bar"
                         role="progressbar"
                         aria-label="Revision completion"
                         aria-valuemin="0"
                         aria-valuemax="100"
-                        aria-valuenow="0"
-                        id="fr-progress-bar"
-                    >
+                        aria-valuenow="0">
                         <div id="fr-progress-fill"></div>
                     </div>
 
@@ -452,17 +459,16 @@
                 <div class="fr-toolbar">
 
                     <div class="fr-search">
-                        <span aria-hidden="true">⌕</span>
+                        <span>⌕</span>
 
-                        <input
-                            type="search"
+                        <input type="search"
                             id="fr-search"
                             placeholder="Search topics, subjects..."
-                            aria-label="Search revisions"
-                        >
+                            aria-label="Search revisions">
                     </div>
 
-                    <select id="fr-sort" aria-label="Sort revisions">
+                    <select id="fr-sort"
+                        aria-label="Sort revisions">
                         <option value="dueDate">Sort by due date</option>
                         <option value="priority">Sort by priority</option>
                         <option value="newest">Newest first</option>
@@ -471,11 +477,10 @@
 
                 </div>
 
-                <div
-                    class="fr-filters"
+                <div class="fr-filters"
                     role="group"
-                    aria-label="Filter revisions"
-                >
+                    aria-label="Filter revisions">
+
                     <button class="active"
                         data-filter="all"
                         aria-pressed="true">All</button>
@@ -494,24 +499,23 @@
 
                     <button data-filter="completed"
                         aria-pressed="false">Completed</button>
+
                 </div>
 
-                <div
-                    id="fr-list"
+                <div id="fr-list"
                     class="fr-list"
-                    aria-live="polite"
-                ></div>
+                    aria-live="polite"></div>
 
-                <div class="fr-modal" id="fr-modal" hidden>
+                <div class="fr-modal"
+                    id="fr-modal"
+                    hidden>
 
                     <div class="fr-backdrop" data-close></div>
 
-                    <div
-                        class="fr-modal-box"
+                    <div class="fr-modal-box"
                         role="dialog"
                         aria-modal="true"
-                        aria-labelledby="fr-modal-title"
-                    >
+                        aria-labelledby="fr-modal-title">
 
                         <div class="fr-modal-heading">
                             <div>
@@ -524,12 +528,10 @@
                                 </h3>
                             </div>
 
-                            <button
-                                type="button"
+                            <button type="button"
                                 class="fr-close"
                                 data-close
-                                aria-label="Close dialog"
-                            >×</button>
+                                aria-label="Close dialog">×</button>
                         </div>
 
                         <form id="fr-form">
@@ -537,13 +539,11 @@
                             <label>
                                 Topic Name *
 
-                                <input
-                                    type="text"
+                                <input type="text"
                                     id="fr-title"
                                     maxlength="120"
                                     placeholder="e.g. Algebra — Linear Equations"
-                                    required
-                                >
+                                    required>
                             </label>
 
                             <div class="fr-form-grid">
@@ -571,11 +571,9 @@
                                 <label>
                                     Revision Date *
 
-                                    <input
-                                        type="date"
+                                    <input type="date"
                                         id="fr-date"
-                                        required
-                                    >
+                                        required>
                                 </label>
 
                                 <label>
@@ -595,29 +593,23 @@
                             <label>
                                 Study Notes
 
-                                <textarea
-                                    id="fr-notes"
+                                <textarea id="fr-notes"
                                     rows="4"
                                     maxlength="2000"
-                                    placeholder="Important points to remember..."
-                                ></textarea>
+                                    placeholder="Important points to remember..."></textarea>
                             </label>
 
                             <div class="fr-form-actions">
 
-                                <button
-                                    type="button"
+                                <button type="button"
                                     class="fr-secondary-btn"
-                                    data-close
-                                >
+                                    data-close>
                                     Cancel
                                 </button>
 
-                                <button
-                                    type="submit"
+                                <button type="submit"
                                     class="fr-primary-btn"
-                                    id="fr-save"
-                                >
+                                    id="fr-save">
                                     Save Revision
                                 </button>
 
@@ -636,9 +628,9 @@
         return true;
     }
 
-    /* =====================================================
-       COMPONENT STYLES
-    ===================================================== */
+    /* ========================================================
+       STYLES
+    ======================================================== */
 
     function injectStyles() {
         if ($("#" + STYLE_ID)) return;
@@ -648,546 +640,546 @@
 
         style.textContent = `
             .fr-wrapper {
-                padding: 8px 0 32px;
-                color: var(--text-primary, #243047);
+                padding:8px 0 32px;
+                color:var(--text-primary,#243047);
             }
 
             .fr-wrapper *,
             .fr-wrapper *::before,
             .fr-wrapper *::after {
-                box-sizing: border-box;
+                box-sizing:border-box;
             }
 
             .fr-heading {
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-                gap: 16px;
-                margin-bottom: 22px;
+                display:flex;
+                justify-content:space-between;
+                align-items:center;
+                gap:16px;
+                margin-bottom:22px;
             }
 
             .fr-eyebrow {
-                display: block;
-                margin-bottom: 7px;
-                color: #6558df;
-                font-size: 10px;
-                font-weight: 800;
-                letter-spacing: 1.3px;
+                display:block;
+                margin-bottom:7px;
+                color:#6558df;
+                font-size:10px;
+                font-weight:800;
+                letter-spacing:1.3px;
             }
 
             .fr-heading h2 {
-                margin: 0 0 7px;
-                font-size: clamp(22px, 3vw, 30px);
-                font-weight: 800;
+                margin:0 0 7px;
+                font-size:clamp(22px,3vw,30px);
+                font-weight:800;
             }
 
             .fr-heading p {
-                margin: 0;
-                color: var(--text-muted, #8490a3);
-                font-size: 13px;
-                line-height: 1.6;
+                margin:0;
+                color:var(--text-muted,#8490a3);
+                font-size:13px;
+                line-height:1.6;
             }
 
             .fr-primary-btn,
             .fr-secondary-btn {
-                display: inline-flex;
-                align-items: center;
-                justify-content: center;
-                min-height: 40px;
-                padding: 11px 16px;
-                border: 0;
-                border-radius: 10px;
-                font: inherit;
-                font-size: 12px;
-                font-weight: 750;
-                cursor: pointer;
-                transition: transform .2s, box-shadow .2s;
+                display:inline-flex;
+                align-items:center;
+                justify-content:center;
+                min-height:40px;
+                padding:11px 16px;
+                border:0;
+                border-radius:10px;
+                font:inherit;
+                font-size:12px;
+                font-weight:750;
+                cursor:pointer;
+                transition:transform .2s,box-shadow .2s;
             }
 
             .fr-primary-btn {
-                color: #fff;
-                background: linear-gradient(135deg, #6658e8, #5146d5);
-                box-shadow: 0 5px 14px rgba(81,70,213,.16);
+                color:#fff;
+                background:linear-gradient(135deg,#6658e8,#5146d5);
+                box-shadow:0 5px 14px rgba(81,70,213,.16);
             }
 
             .fr-primary-btn:hover {
-                transform: translateY(-2px);
-                box-shadow: 0 8px 18px rgba(81,70,213,.22);
+                transform:translateY(-2px);
+                box-shadow:0 8px 18px rgba(81,70,213,.22);
             }
 
             .fr-secondary-btn {
-                color: var(--text-primary, #243047);
-                background: var(--bg-secondary, #f0f1f7);
-                border: 1px solid var(--border-color, #e7e9f1);
+                color:var(--text-primary,#243047);
+                background:var(--bg-secondary,#f0f1f7);
+                border:1px solid var(--border-color,#e7e9f1);
             }
 
             .fr-stats {
-                display: grid;
-                grid-template-columns: repeat(4, minmax(0, 1fr));
-                gap: 12px;
-                margin-bottom: 17px;
+                display:grid;
+                grid-template-columns:repeat(4,minmax(0,1fr));
+                gap:12px;
+                margin-bottom:17px;
             }
 
             .fr-stat {
-                display: grid;
-                grid-template-columns: auto 1fr;
-                align-items: center;
-                column-gap: 11px;
-                padding: 15px;
-                border: 1px solid var(--border-color, #e7e9f1);
-                border-radius: 14px;
-                background: var(--card-bg, var(--surface, #fff));
-                min-width: 0;
+                display:grid;
+                grid-template-columns:auto 1fr;
+                align-items:center;
+                column-gap:11px;
+                padding:15px;
+                border:1px solid var(--border-color,#e7e9f1);
+                border-radius:14px;
+                background:var(--card-bg,var(--surface,#fff));
+                min-width:0;
             }
 
             .fr-stat > span {
-                grid-row: span 2;
-                display: grid;
-                place-items: center;
-                width: 38px;
-                height: 38px;
-                border-radius: 11px;
-                background: rgba(101,88,223,.09);
-                font-size: 19px;
+                grid-row:span 2;
+                display:grid;
+                place-items:center;
+                width:38px;
+                height:38px;
+                border-radius:11px;
+                background:rgba(101,88,223,.09);
+                font-size:19px;
             }
 
             .fr-stat strong {
-                font-size: 21px;
-                font-weight: 850;
+                font-size:21px;
+                font-weight:850;
             }
 
             .fr-stat small {
-                color: var(--text-muted, #8490a3);
-                font-size: 10px;
+                color:var(--text-muted,#8490a3);
+                font-size:10px;
             }
 
             .fr-progress-card {
-                padding: 18px;
-                margin-bottom: 18px;
-                border: 1px solid var(--border-color, #e7e9f1);
-                border-radius: 15px;
-                background: var(--card-bg, var(--surface, #fff));
+                padding:18px;
+                margin-bottom:18px;
+                border:1px solid var(--border-color,#e7e9f1);
+                border-radius:15px;
+                background:var(--card-bg,var(--surface,#fff));
             }
 
             .fr-progress-heading {
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-                gap: 10px;
+                display:flex;
+                justify-content:space-between;
+                align-items:center;
+                gap:10px;
             }
 
             .fr-progress-heading h3 {
-                margin: 0;
-                font-size: 15px;
+                margin:0;
+                font-size:15px;
             }
 
             .fr-progress-heading > strong {
-                color: #6558df;
-                font-size: 23px;
+                color:#6558df;
+                font-size:23px;
             }
 
             .fr-progress-track {
-                height: 9px;
-                margin-top: 16px;
-                overflow: hidden;
-                border-radius: 20px;
-                background: var(--bg-secondary, #eceef5);
+                height:9px;
+                margin-top:16px;
+                overflow:hidden;
+                border-radius:20px;
+                background:var(--bg-secondary,#eceef5);
             }
 
             .fr-progress-track > div {
-                width: 0;
-                height: 100%;
-                border-radius: inherit;
-                background: linear-gradient(90deg, #5146e5, #27b7a5);
-                transition: width .4s ease;
+                width:0;
+                height:100%;
+                border-radius:inherit;
+                background:linear-gradient(90deg,#5146e5,#27b7a5);
+                transition:width .4s ease;
             }
 
             .fr-progress-card > p {
-                margin: 10px 0 0;
-                color: var(--text-muted, #8490a3);
-                font-size: 11px;
+                margin:10px 0 0;
+                color:var(--text-muted,#8490a3);
+                font-size:11px;
             }
 
             .fr-toolbar {
-                display: flex;
-                gap: 12px;
-                margin-bottom: 14px;
+                display:flex;
+                gap:12px;
+                margin-bottom:14px;
             }
 
             .fr-search {
-                display: flex;
-                flex: 1;
-                align-items: center;
-                gap: 9px;
-                min-width: 0;
-                min-height: 43px;
-                padding: 0 12px;
-                border: 1px solid var(--border-color, #e7e9f1);
-                border-radius: 10px;
-                background: var(--card-bg, var(--surface, #fff));
+                display:flex;
+                flex:1;
+                align-items:center;
+                gap:9px;
+                min-width:0;
+                min-height:43px;
+                padding:0 12px;
+                border:1px solid var(--border-color,#e7e9f1);
+                border-radius:10px;
+                background:var(--card-bg,var(--surface,#fff));
             }
 
             .fr-search span {
-                color: var(--text-muted, #8490a3);
-                font-size: 20px;
+                color:var(--text-muted,#8490a3);
+                font-size:20px;
             }
 
             .fr-search input {
-                width: 100%;
-                min-width: 0;
-                border: 0;
-                outline: 0;
-                background: transparent;
-                color: inherit;
-                font: inherit;
-                font-size: 12px;
+                width:100%;
+                min-width:0;
+                border:0;
+                outline:0;
+                background:transparent;
+                color:inherit;
+                font:inherit;
+                font-size:12px;
             }
 
             .fr-toolbar select,
             .fr-modal input,
             .fr-modal select,
             .fr-modal textarea {
-                min-width: 0;
-                padding: 11px;
-                border: 1px solid var(--border-color, #e7e9f1);
-                border-radius: 9px;
-                background: var(--card-bg, var(--surface, #fff));
-                color: inherit;
-                font: inherit;
-                font-size: 12px;
+                min-width:0;
+                padding:11px;
+                border:1px solid var(--border-color,#e7e9f1);
+                border-radius:9px;
+                background:var(--card-bg,var(--surface,#fff));
+                color:inherit;
+                font:inherit;
+                font-size:12px;
             }
 
             .fr-filters {
-                display: flex;
-                flex-wrap: wrap;
-                gap: 8px;
-                margin-bottom: 17px;
+                display:flex;
+                flex-wrap:wrap;
+                gap:8px;
+                margin-bottom:17px;
             }
 
             .fr-filters button {
-                min-height: 33px;
-                padding: 8px 12px;
-                border: 1px solid var(--border-color, #e7e9f1);
-                border-radius: 20px;
-                background: var(--card-bg, var(--surface, #fff));
-                color: var(--text-muted, #8490a3);
-                font-size: 11px;
-                font-weight: 700;
-                cursor: pointer;
+                min-height:33px;
+                padding:8px 12px;
+                border:1px solid var(--border-color,#e7e9f1);
+                border-radius:20px;
+                background:var(--card-bg,var(--surface,#fff));
+                color:var(--text-muted,#8490a3);
+                font-size:11px;
+                font-weight:700;
+                cursor:pointer;
             }
 
             .fr-filters button.active {
-                color: white;
-                background: #5146e5;
-                border-color: #5146e5;
+                color:white;
+                background:#5146e5;
+                border-color:#5146e5;
             }
 
             .fr-list {
-                display: grid;
-                gap: 12px;
+                display:grid;
+                gap:12px;
             }
 
             .fr-card {
-                min-width: 0;
-                padding: 16px;
-                border: 1px solid var(--border-color, #e7e9f1);
-                border-radius: 14px;
-                background: var(--card-bg, var(--surface, #fff));
-                transition: transform .2s, box-shadow .2s;
+                min-width:0;
+                padding:16px;
+                border:1px solid var(--border-color,#e7e9f1);
+                border-radius:14px;
+                background:var(--card-bg,var(--surface,#fff));
+                transition:transform .2s,box-shadow .2s;
             }
 
             .fr-card:hover {
-                transform: translateY(-2px);
-                box-shadow: 0 7px 20px rgba(30,40,70,.06);
+                transform:translateY(-2px);
+                box-shadow:0 7px 20px rgba(30,40,70,.06);
             }
 
             .fr-card-top {
-                display: flex;
-                justify-content: space-between;
-                align-items: flex-start;
-                gap: 12px;
+                display:flex;
+                justify-content:space-between;
+                align-items:flex-start;
+                gap:12px;
             }
 
             .fr-card h3 {
-                margin: 0 0 7px;
-                font-size: 15px;
-                overflow-wrap: anywhere;
+                margin:0 0 7px;
+                font-size:15px;
+                overflow-wrap:anywhere;
             }
 
             .fr-card-subtitle {
-                color: var(--text-muted, #8490a3);
-                font-size: 11px;
+                color:var(--text-muted,#8490a3);
+                font-size:11px;
             }
 
             .fr-status,
             .fr-priority {
-                display: inline-block;
-                padding: 6px 9px;
-                border-radius: 20px;
-                font-size: 10px;
-                font-weight: 750;
-                white-space: nowrap;
+                display:inline-block;
+                padding:6px 9px;
+                border-radius:20px;
+                font-size:10px;
+                font-weight:750;
+                white-space:nowrap;
             }
 
             .fr-status.completed,
             .fr-priority.low {
-                color: #16866b;
-                background: #e4f7ef;
+                color:#16866b;
+                background:#e4f7ef;
             }
 
             .fr-status.today,
             .fr-priority.medium {
-                color: #a16d13;
-                background: #fff3d8;
+                color:#a16d13;
+                background:#fff3d8;
             }
 
             .fr-status.overdue,
             .fr-priority.high {
-                color: #c34d52;
-                background: #ffebec;
+                color:#c34d52;
+                background:#ffebec;
             }
 
             .fr-status.upcoming,
             .fr-status.pending {
-                color: #3c65cb;
-                background: #eaf0ff;
+                color:#3c65cb;
+                background:#eaf0ff;
             }
 
             .fr-card-meta {
-                display: flex;
-                flex-wrap: wrap;
-                gap: 8px;
-                margin-top: 13px;
+                display:flex;
+                flex-wrap:wrap;
+                gap:8px;
+                margin-top:13px;
             }
 
             .fr-meta-item {
-                padding: 6px 9px;
-                border-radius: 8px;
-                background: var(--bg-secondary, #f0f1f7);
-                color: var(--text-muted, #687386);
-                font-size: 10px;
+                padding:6px 9px;
+                border-radius:8px;
+                background:var(--bg-secondary,#f0f1f7);
+                color:var(--text-muted,#687386);
+                font-size:10px;
             }
 
             .fr-card-notes {
-                margin: 12px 0 0;
-                color: var(--text-muted, #8490a3);
-                font-size: 12px;
-                line-height: 1.6;
-                white-space: pre-wrap;
-                overflow-wrap: anywhere;
+                margin:12px 0 0;
+                color:var(--text-muted,#8490a3);
+                font-size:12px;
+                line-height:1.6;
+                white-space:pre-wrap;
+                overflow-wrap:anywhere;
             }
 
             .fr-card-footer {
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-                gap: 10px;
-                margin-top: 14px;
-                padding-top: 12px;
-                border-top: 1px solid var(--border-color, #e7e9f1);
+                display:flex;
+                justify-content:space-between;
+                align-items:center;
+                gap:10px;
+                margin-top:14px;
+                padding-top:12px;
+                border-top:1px solid var(--border-color,#e7e9f1);
             }
 
             .fr-card-actions {
-                display: flex;
-                flex-wrap: wrap;
-                gap: 6px;
+                display:flex;
+                flex-wrap:wrap;
+                gap:6px;
             }
 
             .fr-card-actions button {
-                min-height: 30px;
-                padding: 7px 10px;
-                border: 0;
-                border-radius: 7px;
-                background: var(--bg-secondary, #f0f1f7);
-                color: inherit;
-                font-size: 10px;
-                font-weight: 700;
-                cursor: pointer;
+                min-height:30px;
+                padding:7px 10px;
+                border:0;
+                border-radius:7px;
+                background:var(--bg-secondary,#f0f1f7);
+                color:inherit;
+                font-size:10px;
+                font-weight:700;
+                cursor:pointer;
             }
 
             .fr-card-actions button[data-delete] {
-                color: #d65b69;
+                color:#d65b69;
             }
 
             .fr-empty {
-                padding: 40px 15px;
-                border: 1px dashed var(--border-color, #dfe2eb);
-                border-radius: 14px;
-                color: var(--text-muted, #8490a3);
-                text-align: center;
-                font-size: 12px;
-                line-height: 1.6;
+                padding:40px 15px;
+                border:1px dashed var(--border-color,#dfe2eb);
+                border-radius:14px;
+                color:var(--text-muted,#8490a3);
+                text-align:center;
+                font-size:12px;
+                line-height:1.6;
             }
 
             .fr-empty strong {
-                display: block;
-                margin: 9px 0 5px;
-                color: var(--text-primary, #243047);
-                font-size: 14px;
+                display:block;
+                margin:9px 0 5px;
+                color:var(--text-primary,#243047);
+                font-size:14px;
             }
 
             .fr-modal[hidden] {
-                display: none !important;
+                display:none!important;
             }
 
             .fr-modal {
-                position: fixed;
-                inset: 0;
-                z-index: 9999;
-                display: grid;
-                place-items: center;
-                padding: 15px;
+                position:fixed;
+                inset:0;
+                z-index:9999;
+                display:grid;
+                place-items:center;
+                padding:15px;
             }
 
             .fr-backdrop {
-                position: absolute;
-                inset: 0;
-                background: rgba(15,20,40,.58);
-                backdrop-filter: blur(4px);
+                position:absolute;
+                inset:0;
+                background:rgba(15,20,40,.58);
+                backdrop-filter:blur(4px);
             }
 
             .fr-modal-box {
-                position: relative;
-                z-index: 1;
-                width: min(100%, 540px);
-                max-height: 90vh;
-                overflow-y: auto;
-                padding: 23px;
-                border: 1px solid var(--border-color, #e7e9f1);
-                border-radius: 18px;
-                background: var(--card-bg, var(--surface, #fff));
-                color: var(--text-primary, #243047);
-                box-shadow: 0 20px 70px rgba(0,0,0,.2);
+                position:relative;
+                z-index:1;
+                width:min(100%,540px);
+                max-height:90vh;
+                overflow-y:auto;
+                padding:23px;
+                border:1px solid var(--border-color,#e7e9f1);
+                border-radius:18px;
+                background:var(--card-bg,var(--surface,#fff));
+                color:var(--text-primary,#243047);
+                box-shadow:0 20px 70px rgba(0,0,0,.2);
             }
 
             .fr-modal-heading {
-                display: flex;
-                justify-content: space-between;
-                align-items: flex-start;
-                gap: 12px;
-                margin-bottom: 19px;
+                display:flex;
+                justify-content:space-between;
+                align-items:flex-start;
+                gap:12px;
+                margin-bottom:19px;
             }
 
             .fr-modal-heading h3 {
-                margin: 0;
-                font-size: 20px;
+                margin:0;
+                font-size:20px;
             }
 
             .fr-close {
-                width: 34px;
-                height: 34px;
-                border: 0;
-                border-radius: 9px;
-                background: var(--bg-secondary, #f0f1f7);
-                color: inherit;
-                font-size: 22px;
-                cursor: pointer;
+                width:34px;
+                height:34px;
+                border:0;
+                border-radius:9px;
+                background:var(--bg-secondary,#f0f1f7);
+                color:inherit;
+                font-size:22px;
+                cursor:pointer;
             }
 
             .fr-modal form {
-                display: grid;
-                gap: 13px;
+                display:grid;
+                gap:13px;
             }
 
             .fr-modal label {
-                display: grid;
-                gap: 7px;
-                min-width: 0;
-                font-size: 12px;
-                font-weight: 700;
+                display:grid;
+                gap:7px;
+                min-width:0;
+                font-size:12px;
+                font-weight:700;
             }
 
             .fr-modal input,
             .fr-modal select,
             .fr-modal textarea {
-                width: 100%;
+                width:100%;
             }
 
             .fr-modal textarea {
-                min-height: 85px;
-                resize: vertical;
+                min-height:85px;
+                resize:vertical;
             }
 
             .fr-form-grid {
-                display: grid;
-                grid-template-columns: repeat(2, minmax(0, 1fr));
-                gap: 12px;
+                display:grid;
+                grid-template-columns:repeat(2,minmax(0,1fr));
+                gap:12px;
             }
 
             .fr-form-actions {
-                display: flex;
-                justify-content: flex-end;
-                flex-wrap: wrap;
-                gap: 9px;
-                margin-top: 8px;
+                display:flex;
+                justify-content:flex-end;
+                flex-wrap:wrap;
+                gap:9px;
+                margin-top:8px;
             }
 
             .fr-wrapper button:focus-visible,
             .fr-wrapper input:focus-visible,
             .fr-wrapper select:focus-visible,
             .fr-wrapper textarea:focus-visible {
-                outline: 2px solid #6558df;
-                outline-offset: 3px;
+                outline:2px solid #6558df;
+                outline-offset:3px;
             }
 
-            @media(max-width: 800px) {
+            @media(max-width:800px) {
                 .fr-stats {
-                    grid-template-columns: repeat(2, minmax(0, 1fr));
+                    grid-template-columns:repeat(2,minmax(0,1fr));
                 }
             }
 
-            @media(max-width: 600px) {
+            @media(max-width:600px) {
                 .fr-heading {
-                    align-items: flex-start;
-                    flex-direction: column;
+                    align-items:flex-start;
+                    flex-direction:column;
                 }
 
                 .fr-toolbar {
-                    flex-direction: column;
+                    flex-direction:column;
                 }
 
                 .fr-toolbar select {
-                    width: 100%;
+                    width:100%;
                 }
             }
 
-            @media(max-width: 430px) {
+            @media(max-width:430px) {
                 .fr-stat {
-                    padding: 11px;
-                    column-gap: 8px;
+                    padding:11px;
+                    column-gap:8px;
                 }
 
                 .fr-stat > span {
-                    width: 32px;
-                    height: 32px;
-                    font-size: 16px;
+                    width:32px;
+                    height:32px;
+                    font-size:16px;
                 }
 
                 .fr-stat strong {
-                    font-size: 18px;
+                    font-size:18px;
                 }
 
                 .fr-card-top,
                 .fr-card-footer {
-                    align-items: flex-start;
-                    flex-direction: column;
+                    align-items:flex-start;
+                    flex-direction:column;
                 }
 
                 .fr-form-grid {
-                    grid-template-columns: 1fr;
+                    grid-template-columns:1fr;
                 }
 
                 .fr-modal-box {
-                    padding: 17px;
+                    padding:17px;
                 }
             }
 
-            @media(prefers-reduced-motion: reduce) {
+            @media(prefers-reduced-motion:reduce) {
                 .fr-wrapper *,
                 .fr-wrapper *::before,
                 .fr-wrapper *::after {
-                    animation-duration: .01ms !important;
-                    transition-duration: .01ms !important;
+                    animation-duration:.01ms!important;
+                    transition-duration:.01ms!important;
                 }
             }
         `;
@@ -1195,13 +1187,12 @@
         document.head.appendChild(style);
     }
 
-    /* =====================================================
+    /* ========================================================
        SUBJECT AND CHAPTER SELECTORS
-    ===================================================== */
+    ======================================================== */
 
     function populateSubjects(selectedSubject = "") {
         const select = $("#fr-subject");
-
         if (!select) return;
 
         select.innerHTML =
@@ -1213,7 +1204,6 @@
             `).join("");
 
         select.value = String(selectedSubject || "");
-
         populateChapters();
     }
 
@@ -1242,9 +1232,9 @@
         select.value = String(selectedChapter || "");
     }
 
-    /* =====================================================
+    /* ========================================================
        MODAL
-    ===================================================== */
+    ======================================================== */
 
     function openModal(revision = null) {
         const modal = $("#fr-modal");
@@ -1253,7 +1243,7 @@
         if (!modal || !form) return;
 
         state.previousFocus = document.activeElement;
-        state.previousBodyOverflow = document.body.style.overflow;
+        state.previousOverflow = document.body.style.overflow;
         state.editingId = revision ? String(revision.id) : null;
 
         form.reset();
@@ -1286,9 +1276,7 @@
         modal.hidden = false;
         document.body.style.overflow = "hidden";
 
-        window.setTimeout(() => {
-            $("#fr-title")?.focus();
-        }, 40);
+        window.setTimeout(() => $("#fr-title")?.focus(), 40);
     }
 
     function closeModal() {
@@ -1297,16 +1285,13 @@
         if (!modal || modal.hidden) return;
 
         modal.hidden = true;
-
-        document.body.style.overflow =
-            state.previousBodyOverflow;
-
+        document.body.style.overflow = state.previousOverflow;
         state.editingId = null;
 
         if (
             state.previousFocus &&
-            typeof state.previousFocus.focus === "function" &&
-            document.contains(state.previousFocus)
+            document.contains(state.previousFocus) &&
+            typeof state.previousFocus.focus === "function"
         ) {
             state.previousFocus.focus();
         }
@@ -1316,13 +1301,11 @@
 
     function trapModalFocus(event) {
         const modal = $("#fr-modal");
-
         if (!modal || modal.hidden) return;
 
         const focusable = $$(
-            'button:not([disabled]), input:not([disabled]), ' +
-            'select:not([disabled]), textarea:not([disabled]), ' +
-            '[tabindex]:not([tabindex="-1"])',
+            'button:not([disabled]),input:not([disabled]),' +
+            'select:not([disabled]),textarea:not([disabled])',
             modal
         ).filter(element => element.offsetParent !== null);
 
@@ -1331,10 +1314,7 @@
         const first = focusable[0];
         const last = focusable[focusable.length - 1];
 
-        if (
-            event.shiftKey &&
-            document.activeElement === first
-        ) {
+        if (event.shiftKey && document.activeElement === first) {
             event.preventDefault();
             last.focus();
 
@@ -1347,9 +1327,9 @@
         }
     }
 
-    /* =====================================================
+    /* ========================================================
        ADD AND EDIT
-    ===================================================== */
+    ======================================================== */
 
     function saveRevision(event) {
         event.preventDefault();
@@ -1380,12 +1360,12 @@
         const chapterId = $("#fr-chapter")?.value || "";
 
         if (chapterId) {
-            const chapterExists = state.chapters.some(chapter =>
+            const validChapter = state.chapters.some(chapter =>
                 String(chapter.id) === String(chapterId) &&
                 String(chapter.subjectId || "") === String(subjectId)
             );
 
-            if (!chapterExists) {
+            if (!validChapter) {
                 notify(
                     "Please select a valid chapter for this subject.",
                     "error"
@@ -1413,11 +1393,11 @@
             history: [...(item.history || [])]
         }));
 
-        const wasEditing = Boolean(state.editingId);
+        const editing = Boolean(state.editingId);
 
-        if (wasEditing) {
-            const index = state.revisions.findIndex(
-                item => String(item.id) === String(state.editingId)
+        if (editing) {
+            const index = state.revisions.findIndex(item =>
+                String(item.id) === String(state.editingId)
             );
 
             if (index === -1) {
@@ -1443,32 +1423,28 @@
 
         if (!saveData()) {
             state.revisions = previous;
-
-            notify(
-                "Could not save revision. Please check available storage.",
-                "error"
-            );
+            notify("Could not save revision. Please try again.", "error");
             return;
         }
 
         closeModal();
         render();
-        emitUpdate(wasEditing ? "updated" : "created");
+        emitUpdate(editing ? "updated" : "created");
 
         notify(
-            wasEditing
+            editing
                 ? "Revision updated successfully."
                 : "Revision added successfully."
         );
     }
 
-    /* =====================================================
+    /* ========================================================
        COMPLETE / REOPEN
-    ===================================================== */
+    ======================================================== */
 
     function toggleComplete(id) {
-        const index = state.revisions.findIndex(
-            item => String(item.id) === String(id)
+        const index = state.revisions.findIndex(item =>
+            String(item.id) === String(id)
         );
 
         if (index === -1) return;
@@ -1498,7 +1474,6 @@
 
         if (!saveData()) {
             state.revisions = previous;
-
             notify("Could not update revision.", "error");
             return;
         }
@@ -1513,75 +1488,39 @@
         );
     }
 
-    /* =====================================================
+    /* ========================================================
        DELETE
-    ===================================================== */
+    ======================================================== */
 
     function deleteRevision(id) {
-        const revision = state.revisions.find(
-            item => String(item.id) === String(id)
+        const revision = state.revisions.find(item =>
+            String(item.id) === String(id)
         );
 
         if (!revision) return;
 
-        if (!window.confirm(`Delete "${revision.title}"?`)) {
-            return;
-        }
+        if (!window.confirm(`Delete "${revision.title}"?`)) return;
 
         const previous = [...state.revisions];
 
-        state.revisions = state.revisions.filter(
-            item => String(item.id) !== String(id)
+        state.revisions = state.revisions.filter(item =>
+            String(item.id) !== String(id)
         );
 
         if (!saveData()) {
             state.revisions = previous;
-
             notify("Could not delete revision.", "error");
             return;
         }
 
         render();
         emitUpdate("deleted");
-
         notify("Revision deleted.");
     }
 
-    /* =====================================================
-       STATISTICS
-    ===================================================== */
-
-    function getStats() {
-        const total = state.revisions.length;
-
-        const completed = state.revisions.filter(
-            item => getStatus(item) === "completed"
-        ).length;
-
-        const today = state.revisions.filter(
-            item => getStatus(item) === "today"
-        ).length;
-
-        const overdue = state.revisions.filter(
-            item => getStatus(item) === "overdue"
-        ).length;
-
-        const upcoming = state.revisions.filter(
-            item => getStatus(item) === "upcoming"
-        ).length;
-
-        return {
-            total,
-            completed,
-            today,
-            overdue,
-            upcoming,
-            pending: total - completed,
-            percentage: total
-                ? Math.round(completed / total * 100)
-                : 0
-        };
-    }
+    /* ========================================================
+       RENDER STATISTICS
+    ======================================================== */
 
     function renderStats() {
         const stats = getStats();
@@ -1597,9 +1536,7 @@
         Object.entries(values).forEach(([id, value]) => {
             const element = document.getElementById(id);
 
-            if (element) {
-                element.textContent = value;
-            }
+            if (element) element.textContent = value;
         });
 
         const fill = $("#fr-progress-fill");
@@ -1625,13 +1562,12 @@
         }
     }
 
-    /* =====================================================
-       RENDER REVISION LIST
-    ===================================================== */
+    /* ========================================================
+       RENDER LIST
+    ======================================================== */
 
     function renderRevisions() {
         const container = $("#fr-list");
-
         if (!container) return;
 
         const revisions = getFilteredRevisions();
@@ -1641,9 +1577,7 @@
                 <div class="fr-empty">
                     <div style="font-size:34px">📖</div>
                     <strong>No revision topics found</strong>
-                    <span>
-                        Add a topic or change your filters.
-                    </span>
+                    <span>Add a topic or change your filters.</span>
                 </div>
             `;
             return;
@@ -1664,17 +1598,10 @@
                 )
                 : "";
 
-            const priority = ["low", "medium", "high"].includes(
-                revision.priority
-            )
-                ? revision.priority
-                : "medium";
-
             return `
                 <article class="fr-card">
 
                     <div class="fr-card-top">
-
                         <div>
                             <h3>${escapeHTML(revision.title)}</h3>
 
@@ -1682,7 +1609,6 @@
                                 ${escapeHTML(
                                     getSubjectName(revision.subjectId)
                                 )}
-
                                 ${chapterName
                                     ? " · " + escapeHTML(chapterName)
                                     : ""}
@@ -1692,7 +1618,6 @@
                         <span class="fr-status ${status}">
                             ${getStatusLabel(status)}
                         </span>
-
                     </div>
 
                     <div class="fr-card-meta">
@@ -1701,8 +1626,8 @@
                             📅 ${formatDate(revision.dueDate)}
                         </span>
 
-                        <span class="fr-priority ${priority}">
-                            ${priority.toUpperCase()} PRIORITY
+                        <span class="fr-priority ${revision.priority}">
+                            ${revision.priority.toUpperCase()} PRIORITY
                         </span>
 
                     </div>
@@ -1723,34 +1648,27 @@
 
                         <div class="fr-card-actions">
 
-                            <button
-                                type="button"
+                            <button type="button"
                                 data-complete="${escapeHTML(revision.id)}"
                                 aria-label="${
                                     revision.completed
                                         ? "Reopen revision"
                                         : "Complete revision"
-                                }"
-                            >
+                                }">
                                 ${revision.completed ? "Reopen" : "Complete"}
                             </button>
 
-                            <button
-                                type="button"
-                                data-edit="${escapeHTML(revision.id)}"
-                            >
+                            <button type="button"
+                                data-edit="${escapeHTML(revision.id)}">
                                 Edit
                             </button>
 
-                            <button
-                                type="button"
-                                data-delete="${escapeHTML(revision.id)}"
-                            >
+                            <button type="button"
+                                data-delete="${escapeHTML(revision.id)}">
                                 Delete
                             </button>
 
                         </div>
-
                     </div>
 
                 </article>
@@ -1763,9 +1681,9 @@
         renderRevisions();
     }
 
-    /* =====================================================
+    /* ========================================================
        EVENT HANDLING
-    ===================================================== */
+    ======================================================== */
 
     function bindEvents() {
         const container = $("#revision-container");
@@ -1800,10 +1718,7 @@
                     const active = button === filterButton;
 
                     button.classList.toggle("active", active);
-                    button.setAttribute(
-                        "aria-pressed",
-                        String(active)
-                    );
+                    button.setAttribute("aria-pressed", String(active));
                 });
 
                 renderRevisions();
@@ -1820,9 +1735,8 @@
             const editButton = target.closest("[data-edit]");
 
             if (editButton) {
-                const revision = state.revisions.find(
-                    item => String(item.id) ===
-                        String(editButton.dataset.edit)
+                const revision = state.revisions.find(item =>
+                    String(item.id) === String(editButton.dataset.edit)
                 );
 
                 if (revision) openModal(revision);
@@ -1875,7 +1789,6 @@
 
     function handleModalKeydown(event) {
         const modal = $("#fr-modal");
-
         if (!modal || modal.hidden) return;
 
         if (event.key === "Escape") {
@@ -1889,14 +1802,12 @@
         }
     }
 
-    /* =====================================================
+    /* ========================================================
        REFRESH
-    ===================================================== */
+    ======================================================== */
 
     function refresh() {
-        if (!state.initialized) {
-            return init();
-        }
+        if (!state.initialized) return init();
 
         loadData();
 
@@ -1908,9 +1819,9 @@
         return true;
     }
 
-    /* =====================================================
+    /* ========================================================
        INITIALIZATION
-    ===================================================== */
+    ======================================================== */
 
     function init() {
         if (state.initialized) return true;
@@ -1922,10 +1833,7 @@
             return false;
         }
 
-        if (!$("#page-revision")) {
-            return false;
-        }
-
+        if (!$("#page-revision")) return false;
         if (!loadData()) return false;
         if (!createInterface()) return false;
 
@@ -1939,9 +1847,9 @@
         return true;
     }
 
-    /* =====================================================
+    /* ========================================================
        PUBLIC API
-    ===================================================== */
+    ======================================================== */
 
     window.FocuslyRevision = {
         init,
@@ -1965,9 +1873,9 @@
                 .map(item => ({ ...item }))
     };
 
-    /* =====================================================
+    /* ========================================================
        STARTUP
-    ===================================================== */
+    ======================================================== */
 
     function initializeRevision() {
         if (init()) return;
@@ -1993,9 +1901,9 @@
         initializeRevision();
     }
 
-    /* =====================================================
+    /* ========================================================
        PAGE AND SUBJECT SYNCHRONIZATION
-    ===================================================== */
+    ======================================================== */
 
     document.addEventListener(
         "focusly:page-changed",
