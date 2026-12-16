@@ -1,19 +1,12 @@
 /* =========================================================
    FOCUSLY — PREMIUM ANIMATION SYSTEM
    File: css/animations.css
+   Smooth • Responsive • Accessible • Performance Optimized
+========================================================= */
 
-   Motion principles:
-   • Smooth and purposeful transitions
-   • Consistent animation timing
-   • Subtle interaction feedback
-   • Performance-conscious animations
-   • Reduced-motion accessibility
-   ========================================================= */
-
-
-/* =========================================================
+/* =========================
    1. MOTION DESIGN TOKENS
-   ========================================================= */
+========================= */
 
 :root {
     --animation-instant: 100ms;
@@ -29,23 +22,22 @@
     --ease-accelerate: cubic-bezier(.4, 0, 1, 1);
 }
 
-
-/* =========================================================
+/* =========================
    2. PAGE TRANSITIONS
-   ========================================================= */
+========================= */
 
 .page {
-    animation: focuslyPageEnter .38s var(--ease-smooth) both;
+    animation: focuslyPageEnter .32s var(--ease-smooth) both;
 }
 
 .page-enter {
-    animation: focuslyPageSlide .42s var(--ease-smooth) both;
+    animation: focuslyPageSlide .38s var(--ease-smooth) both;
 }
 
 @keyframes focuslyPageEnter {
     from {
         opacity: 0;
-        transform: translateY(9px);
+        transform: translateY(7px);
     }
 
     to {
@@ -57,7 +49,7 @@
 @keyframes focuslyPageSlide {
     from {
         opacity: 0;
-        transform: translateX(13px);
+        transform: translateX(11px);
     }
 
     to {
@@ -66,10 +58,9 @@
     }
 }
 
-
-/* =========================================================
+/* =========================
    3. CARD INTERACTIONS
-   ========================================================= */
+========================= */
 
 .card,
 .stat-card,
@@ -86,7 +77,6 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-
     .card:hover,
     .stat-card:hover,
     .dashboard-card:hover {
@@ -105,13 +95,13 @@
 }
 
 .card-enter {
-    animation: focuslyCardEnter .48s var(--ease-smooth) both;
+    animation: focuslyCardEnter .42s var(--ease-smooth) both;
 }
 
 @keyframes focuslyCardEnter {
     from {
         opacity: 0;
-        transform: translateY(15px) scale(.985);
+        transform: translateY(13px) scale(.99);
     }
 
     to {
@@ -120,13 +110,12 @@
     }
 }
 
-
-/* =========================================================
+/* =========================
    4. STAGGERED ANIMATION
-   ========================================================= */
+========================= */
 
 .stagger-item {
-    animation: focuslyStaggerEnter .42s var(--ease-smooth) both;
+    animation: focuslyStaggerEnter .4s var(--ease-smooth) both;
 }
 
 .stagger-item:nth-child(1) {
@@ -156,7 +145,7 @@
 @keyframes focuslyStaggerEnter {
     from {
         opacity: 0;
-        transform: translateY(12px);
+        transform: translateY(10px);
     }
 
     to {
@@ -165,10 +154,9 @@
     }
 }
 
-
-/* =========================================================
+/* =========================
    5. BUTTON INTERACTIONS
-   ========================================================= */
+========================= */
 
 .btn,
 .icon-btn {
@@ -199,11 +187,11 @@
     pointer-events: none;
 }
 
-.btn:active {
+.btn:active:not(:disabled) {
     transform: scale(.975);
 }
 
-.btn:active::after {
+.btn:active:not(:disabled)::after {
     width: 220px;
     height: 220px;
 }
@@ -228,10 +216,9 @@
     }
 }
 
-
-/* =========================================================
+/* =========================
    6. TIMER ANIMATIONS
-   ========================================================= */
+========================= */
 
 .timer-ring {
     transform: rotate(-90deg);
@@ -259,8 +246,8 @@
 
     50% {
         filter: drop-shadow(
-            0 0 8px
-            color-mix(in srgb, var(--primary) 26%, transparent)
+            0 0 7px
+            color-mix(in srgb, var(--primary) 24%, transparent)
         );
     }
 }
@@ -290,11 +277,11 @@
     }
 
     45% {
-        transform: scale(1.07);
+        transform: scale(1.06);
     }
 
     75% {
-        transform: scale(.97);
+        transform: scale(.98);
     }
 
     100% {
@@ -302,10 +289,9 @@
     }
 }
 
-
-/* =========================================================
+/* =========================
    7. PROGRESS ANIMATIONS
-   ========================================================= */
+========================= */
 
 .progress-fill,
 .progress-bar-fill {
@@ -342,10 +328,9 @@
     }
 }
 
-
-/* =========================================================
+/* =========================
    8. NOTIFICATION ANIMATIONS
-   ========================================================= */
+========================= */
 
 .notification-enter {
     animation: focuslyNotificationEnter .36s var(--ease-smooth) both;
@@ -354,7 +339,7 @@
 @keyframes focuslyNotificationEnter {
     from {
         opacity: 0;
-        transform: translateX(14px);
+        transform: translateX(12px);
     }
 
     to {
@@ -375,15 +360,14 @@
     }
 
     50% {
-        opacity: .45;
-        transform: scale(.82);
+        opacity: .5;
+        transform: scale(.85);
     }
 }
 
-
-/* =========================================================
+/* =========================
    9. ACHIEVEMENT ANIMATIONS
-   ========================================================= */
+========================= */
 
 .achievement-unlocked {
     animation: focuslyAchievementUnlock .7s var(--ease-emphasized) both;
@@ -392,12 +376,12 @@
 @keyframes focuslyAchievementUnlock {
     0% {
         opacity: 0;
-        transform: scale(.72) rotate(-5deg);
+        transform: scale(.75) rotate(-4deg);
     }
 
     65% {
         opacity: 1;
-        transform: scale(1.08) rotate(2deg);
+        transform: scale(1.06) rotate(2deg);
     }
 
     100% {
@@ -411,7 +395,7 @@
 
 @media (hover: hover) and (pointer: fine) {
     .achievement-card:hover .achievement-icon {
-        transform: rotate(-7deg) scale(1.08);
+        transform: rotate(-6deg) scale(1.07);
     }
 }
 
@@ -444,10 +428,9 @@
     }
 }
 
-
-/* =========================================================
+/* =========================
    10. FLOATING ANIMATIONS
-   ========================================================= */
+========================= */
 
 .float-animation {
     animation: focuslyFloating 4s ease-in-out infinite;
@@ -468,14 +451,13 @@
     }
 
     50% {
-        transform: translateY(-6px);
+        transform: translateY(-5px);
     }
 }
 
-
-/* =========================================================
-   11. LOADING ANIMATIONS
-   ========================================================= */
+/* =========================
+   11. LOADING INDICATORS
+========================= */
 
 .spinner {
     width: 22px;
@@ -529,10 +511,9 @@
     }
 }
 
-
-/* =========================================================
+/* =========================
    12. SKELETON LOADING
-   ========================================================= */
+========================= */
 
 .skeleton {
     position: relative;
@@ -562,10 +543,9 @@
     }
 }
 
-
-/* =========================================================
+/* =========================
    13. MODAL ANIMATIONS
-   ========================================================= */
+========================= */
 
 .modal {
     transition:
@@ -580,7 +560,7 @@
 @keyframes focuslyModalEnter {
     from {
         opacity: 0;
-        transform: translateY(17px) scale(.97);
+        transform: translateY(15px) scale(.98);
     }
 
     to {
@@ -589,10 +569,9 @@
     }
 }
 
-
-/* =========================================================
+/* =========================
    14. TOAST ANIMATIONS
-   ========================================================= */
+========================= */
 
 .toast {
     animation: focuslyToastEnter .32s var(--ease-smooth) both;
@@ -605,7 +584,7 @@
 @keyframes focuslyToastEnter {
     from {
         opacity: 0;
-        transform: translateY(10px);
+        transform: translateY(9px);
     }
 
     to {
@@ -617,14 +596,13 @@
 @keyframes focuslyToastExit {
     to {
         opacity: 0;
-        transform: translateY(8px);
+        transform: translateY(7px);
     }
 }
 
-
-/* =========================================================
+/* =========================
    15. SEARCH ANIMATIONS
-   ========================================================= */
+========================= */
 
 .search-overlay {
     transition:
@@ -639,7 +617,7 @@
 @keyframes focuslySearchEnter {
     from {
         opacity: 0;
-        transform: translateY(-10px) scale(.985);
+        transform: translateY(-9px) scale(.99);
     }
 
     to {
@@ -648,10 +626,9 @@
     }
 }
 
-
-/* =========================================================
+/* =========================
    16. NOTEBOOK ANIMATIONS
-   ========================================================= */
+========================= */
 
 .notebook-card {
     transition:
@@ -679,10 +656,9 @@
     }
 }
 
-
-/* =========================================================
+/* =========================
    17. FLASHCARD ANIMATIONS
-   ========================================================= */
+========================= */
 
 .flashcard {
     transition:
@@ -696,10 +672,9 @@
     }
 }
 
-
-/* =========================================================
+/* =========================
    18. CALENDAR INTERACTIONS
-   ========================================================= */
+========================= */
 
 .calendar-day {
     transition:
@@ -713,10 +688,9 @@
     transform: scale(.94);
 }
 
-
-/* =========================================================
-   19. SIDEBAR AND NAVIGATION
-   ========================================================= */
+/* =========================
+   19. SIDEBAR & NAVIGATION
+========================= */
 
 .sidebar {
     transition:
@@ -736,10 +710,9 @@
     transform: scale(.975);
 }
 
-
-/* =========================================================
-   20. MOBILE NAVIGATION FEEDBACK
-   ========================================================= */
+/* =========================
+   20. MOBILE NAVIGATION
+========================= */
 
 .mobile-nav-item {
     transition:
@@ -770,10 +743,12 @@
     transform: scale(.97);
 }
 
+/* =========================
+   21. THEME TRANSITIONS
+========================= */
 
-/* =========================================================
-   21. LIGHT / DARK THEME TRANSITIONS
-   ========================================================= */
+/* Limit theme transitions to visual properties.
+   Avoid animating layout and geometry on every element. */
 
 body,
 .app-container,
@@ -797,13 +772,11 @@ body,
         box-shadow .25s ease;
 }
 
-
-/* =========================================================
-   22. MOBILE MOTION OPTIMIZATION
-   ========================================================= */
+/* =========================
+   22. MOBILE MOTION
+========================= */
 
 @media (max-width: 768px) {
-
     .card-enter {
         animation-duration: .34s;
     }
@@ -825,13 +798,11 @@ body,
     }
 }
 
-
-/* =========================================================
+/* =========================
    23. TOUCH DEVICE OPTIMIZATION
-   ========================================================= */
+========================= */
 
 @media (hover: none) and (pointer: coarse) {
-
     .card:hover,
     .stat-card:hover,
     .dashboard-card:hover,
@@ -853,13 +824,11 @@ body,
     }
 }
 
-
-/* =========================================================
+/* =========================
    24. ACCESSIBILITY — REDUCED MOTION
-   ========================================================= */
+========================= */
 
 @media (prefers-reduced-motion: reduce) {
-
     html {
         scroll-behavior: auto !important;
     }
