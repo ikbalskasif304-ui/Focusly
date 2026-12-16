@@ -1,10 +1,11 @@
 /* ============================================================
    FOCUSLY — ACHIEVEMENTS & REWARDS CENTER
    File: js/achievements.js
-   Complete Achievement System
+   Version: 5.0.0
+   Storage: LocalStorage through FocuslyStorage
    ============================================================ */
 
-(function () {
+(function (window, document) {
     "use strict";
 
     const STORAGE_KEY = "achievements";
@@ -16,7 +17,8 @@
         subjects: [],
         tasks: [],
         revisions: [],
-        activeFilter: "all"
+        activeFilter: "all",
+        retryTimer: null
     };
 
     const definitions = [
@@ -47,16 +49,21 @@
         { id:"revisions_20", title:"Memory Builder", description:"Complete 20 revisions.", icon:"📝", category:"Learning", target:20, type:"revisions", points:75 }
     ];
 
-    const $ = (selector, root = document) => root.querySelector(selector);
+    const $ = (selector, root = document) =>
+        root.querySelector(selector);
 
-    const escapeHTML = value =>
-        String(value ?? "").replace(/[&<>"']/g, char => ({
+    const $$ = (selector, root = document) =>
+        Array.from(root.querySelectorAll(selector));
+
+    function escapeHTML(value) {
+        return String(value ?? "").replace(/[&<>"']/g, char => ({
             "&": "&amp;",
             "<": "&lt;",
             ">": "&gt;",
             '"': "&quot;",
             "'": "&#039;"
         })[char]);
+    }
 
     function notify(message, type = "success") {
         if (window.FocuslyApp?.showToast) {
@@ -69,13 +76,36 @@
         }));
     }
 
+    function getStorage() {
+        return window.FocuslyStorage || null;
+    }
+
     function getArray(key) {
         try {
-            const value = window.FocuslyStorage.get(key);
+            const storage = getStorage();
+            if (!storage) return [];
+
+            const value = storage.get(key);
             return Array.isArray(value) ? value : [];
         } catch (error) {
-            console.warn("Achievement data could not be loaded:", key, error);
+            console.error(`[Achievements] Failed to load ${key}:`, error);
             return [];
+        }
+    }
+
+    function saveData() {
+        try {
+            const storage = getStorage();
+            if (!storage) return false;
+
+            return storage.set(
+                STORAGE_KEY,
+                state.achievements
+            ) !== false;
+        } catch (error) {
+            console.error("[Achievements] Save failed:", error);
+            notify("Unable to save achievements.", "error");
+            return false;
         }
     }
 
@@ -87,47 +117,45 @@
         state.achievements = getArray(STORAGE_KEY);
     }
 
-    function saveData() {
-        try {
-            return window.FocuslyStorage.set(
-                STORAGE_KEY,
-                state.achievements
-            ) !== false;
-        } catch (error) {
-            console.error("Achievement save error:", error);
-            notify("Unable to save achievements.", "error");
-            return false;
-        }
-    }
+    /* ========================================================
+       DATE UTILITIES
+    ======================================================== */
 
-    function getSessionDuration(session) {
-        const seconds = Number(
-            session.durationSeconds ??
-            session.duration ??
-            session.elapsedTime ??
-            0
-        );
-
-        if (Number.isFinite(seconds) && seconds > 0) {
-            return seconds;
-        }
-
-        const minutes = Number(session.studyTime || 0);
-
-        return Number.isFinite(minutes) && minutes > 0
-            ? minutes * 60
-            : 0;
-    }
-
-    function getSessionDate(session) {
-        const value =
-            session.date ||
-            session.startedAt ||
-            session.startTime ||
-            session.createdAt ||
-            session.completedAt;
-
+    function parseDate(value) {
         if (!value) return null;
+
+        if (value instanceof Date) {
+            return Number.isNaN(value.getTime())
+                ? null
+                : new Date(value);
+        }
+
+        if (typeof value === "number") {
+            const date = new Date(value);
+            return Number.isNaN(date.getTime()) ? null : date;
+        }
+
+        if (typeof value !== "string") return null;
+
+        const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+
+        if (match) {
+            const date = new Date(
+                Number(match[1]),
+                Number(match[2]) - 1,
+                Number(match[3])
+            );
+
+            if (
+                date.getFullYear() !== Number(match[1]) ||
+                date.getMonth() !== Number(match[2]) - 1 ||
+                date.getDate() !== Number(match[3])
+            ) {
+                return null;
+            }
+
+            return date;
+        }
 
         const date = new Date(value);
 
@@ -135,16 +163,106 @@
     }
 
     function dateKey(date) {
-        const year = date.getFullYear();
-        const month = String(date.getMonth() + 1).padStart(2, "0");
-        const day = String(date.getDate()).padStart(2, "0");
+        return [
+            date.getFullYear(),
+            String(date.getMonth() + 1).padStart(2, "0"),
+            String(date.getDate()).padStart(2, "0")
+        ].join("-");
+    }
 
-        return `${year}-${month}-${day}`;
+    function getSessionDate(session) {
+        if (!session || typeof session !== "object") return null;
+
+        const candidates = [
+            session.completedAt,
+            session.endedAt,
+            session.date,
+            session.startedAt,
+            session.startTime,
+            session.createdAt
+        ];
+
+        for (const value of candidates) {
+            const date = parseDate(value);
+            if (date) return date;
+        }
+
+        return null;
+    }
+
+    /* ========================================================
+       STUDY SESSION CALCULATIONS
+    ======================================================== */
+
+    function getSessionDuration(session) {
+        if (!session || typeof session !== "object") return 0;
+
+        // Current Focusly timer format.
+        const minuteFields = [
+            session.durationMinutes,
+            session.studyMinutes,
+            session.minutes
+        ];
+
+        for (const value of minuteFields) {
+            if (
+                typeof value === "number" &&
+                Number.isFinite(value) &&
+                value >= 0
+            ) {
+                return value * 60;
+            }
+        }
+
+        // Legacy formats stored in seconds.
+        const secondFields = [
+            session.durationSeconds,
+            session.elapsedSeconds,
+            session.duration,
+            session.elapsedTime
+        ];
+
+        for (const value of secondFields) {
+            if (
+                typeof value === "number" &&
+                Number.isFinite(value) &&
+                value >= 0
+            ) {
+                return value;
+            }
+        }
+
+        // Older studyTime field represented minutes.
+        if (
+            typeof session.studyTime === "number" &&
+            Number.isFinite(session.studyTime) &&
+            session.studyTime >= 0
+        ) {
+            return session.studyTime * 60;
+        }
+
+        // Calculate from timestamps when available.
+        const start = parseDate(session.startedAt);
+        const end = parseDate(session.endedAt);
+
+        if (start && end && end >= start) {
+            return Math.floor((end - start) / 1000);
+        }
+
+        return 0;
+    }
+
+    function getStudyTime() {
+        return state.sessions.reduce(
+            (total, session) => total + getSessionDuration(session),
+            0
+        );
     }
 
     function getStudyDays() {
         return new Set(
             state.sessions
+                .filter(session => getSessionDuration(session) > 0)
                 .map(session => {
                     const date = getSessionDate(session);
                     return date ? dateKey(date) : null;
@@ -173,32 +291,56 @@
         return streak;
     }
 
-    function getCompletedTasks() {
-        return state.tasks.filter(task =>
-            task.completed === true ||
-            task.status === "completed" ||
-            task.status === "done" ||
-            Boolean(task.completedAt)
-        ).length;
-    }
+    /* ========================================================
+       TASKS AND REVISIONS
+    ======================================================== */
 
-    function getCompletedRevisions() {
-        return state.revisions.filter(revision =>
-            revision.completed === true ||
-            revision.status === "completed" ||
-            revision.status === "done" ||
-            Boolean(revision.completedAt)
-        ).length;
-    }
+    function isCompleted(item) {
+        if (!item || typeof item !== "object") return false;
 
-    function getStudyTime() {
-        return state.sessions.reduce(
-            (total, session) => total + getSessionDuration(session),
-            0
+        return (
+            item.completed === true ||
+            item.status === "completed" ||
+            item.status === "done" ||
+            Boolean(item.completedAt)
         );
     }
 
+    function getCompletedTasks() {
+        return state.tasks.filter(isCompleted).length;
+    }
+
+    function getCompletedRevisions() {
+        return state.revisions.filter(isCompleted).length;
+    }
+
+    function getActiveSubjects() {
+        return state.subjects.filter(subject =>
+            subject &&
+            subject.archived !== true &&
+            subject.deleted !== true
+        ).length;
+    }
+
+    /* ========================================================
+       ACHIEVEMENT PROGRESS
+    ======================================================== */
+
+    function getUnlockedRecord(id) {
+        return state.achievements.find(item =>
+            item &&
+            item.id === id &&
+            item.unlocked === true
+        );
+    }
+
+    function isUnlocked(id) {
+        return Boolean(getUnlockedRecord(id));
+    }
+
     function getProgress(definition) {
+        if (!definition) return 0;
+
         switch (definition.type) {
             case "sessions":
                 return state.sessions.length;
@@ -213,9 +355,7 @@
                 return getCompletedTasks();
 
             case "subjects":
-                return state.subjects.filter(
-                    subject => subject.archived !== true
-                ).length;
+                return getActiveSubjects();
 
             case "revisions":
                 return getCompletedRevisions();
@@ -225,15 +365,46 @@
         }
     }
 
-    function getUnlockedRecord(id) {
-        return state.achievements.find(item =>
-            item.id === id && item.unlocked === true
-        );
+    function getUnlockedCount() {
+        return definitions.filter(item =>
+            isUnlocked(item.id)
+        ).length;
     }
 
-    function isUnlocked(id) {
-        return Boolean(getUnlockedRecord(id));
+    function getTotalPoints() {
+        return definitions.reduce((total, definition) => {
+            return total + (
+                isUnlocked(definition.id)
+                    ? definition.points
+                    : 0
+            );
+        }, 0);
     }
+
+    function getCompletionPercentage() {
+        return definitions.length
+            ? Math.round(
+                getUnlockedCount() / definitions.length * 100
+            )
+            : 0;
+    }
+
+    function formatTime(seconds) {
+        const totalMinutes = Math.floor(
+            Math.max(0, seconds) / 60
+        );
+
+        const hours = Math.floor(totalMinutes / 60);
+        const minutes = totalMinutes % 60;
+
+        return hours
+            ? `${hours}h ${minutes}m`
+            : `${minutes}m`;
+    }
+
+    /* ========================================================
+       UNLOCK SYSTEM
+    ======================================================== */
 
     function checkAchievements() {
         const newlyUnlocked = [];
@@ -256,51 +427,42 @@
             }
         });
 
-        if (newlyUnlocked.length) {
-            if (!saveData()) {
-                state.achievements = previous;
-                return;
-            }
+        if (!newlyUnlocked.length) return [];
 
-            showNewAchievements(newlyUnlocked);
+        if (!saveData()) {
+            state.achievements = previous;
+            return [];
         }
+
+        showNewAchievements(newlyUnlocked);
+
+        document.dispatchEvent(new CustomEvent(
+            "focusly:achievements-updated",
+            {
+                detail: {
+                    unlocked: newlyUnlocked.map(item => item.id),
+                    totalUnlocked: getUnlockedCount(),
+                    totalPoints: getTotalPoints()
+                }
+            }
+        ));
+
+        return newlyUnlocked;
     }
 
     function showNewAchievements(items) {
         items.forEach((item, index) => {
-            setTimeout(() => {
-                notify(`🏆 Achievement unlocked: ${item.title}`);
-            }, index * 650);
+            window.setTimeout(() => {
+                notify(
+                    `🏆 Achievement unlocked: ${item.title}`
+                );
+            }, index * 700);
         });
     }
 
-    function getUnlockedCount() {
-        return definitions.filter(item => isUnlocked(item.id)).length;
-    }
-
-    function getTotalPoints() {
-        return definitions.reduce((total, item) => {
-            return total + (isUnlocked(item.id) ? item.points : 0);
-        }, 0);
-    }
-
-    function getCompletionPercentage() {
-        if (!definitions.length) return 0;
-
-        return Math.round(
-            (getUnlockedCount() / definitions.length) * 100
-        );
-    }
-
-    function formatTime(seconds) {
-        const hours = Math.floor(seconds / 3600);
-        const minutes = Math.floor((seconds % 3600) / 60);
-
-        if (hours) return `${hours}h ${minutes}m`;
-        return `${minutes}m`;
-    }
-
-    /* INTERFACE */
+    /* ========================================================
+       INTERFACE
+    ======================================================== */
 
     function createInterface() {
         const page = $("#page-achievements");
@@ -323,6 +485,10 @@
                         <h2>Achievements</h2>
                         <p>Every small step brings you closer to your goals.</p>
                     </div>
+
+                    <button type="button" id="ach-refresh">
+                        ↻ Refresh
+                    </button>
                 </header>
 
                 <div class="ach-hero">
@@ -336,10 +502,12 @@
                                 <strong id="ach-unlocked">0</strong>
                                 <span>Unlocked</span>
                             </div>
+
                             <div>
                                 <strong id="ach-total">0</strong>
                                 <span>Total Badges</span>
                             </div>
+
                             <div>
                                 <strong id="ach-points">0</strong>
                                 <span>Points</span>
@@ -356,6 +524,7 @@
                             <strong>Achievement Progress</strong>
                             <span>Complete milestones to collect badges.</span>
                         </div>
+
                         <strong id="ach-progress-percent">0%</strong>
                     </div>
 
@@ -371,15 +540,17 @@
                     </div>
                 </div>
 
-                <div class="ach-filters">
-                    <button class="active" data-filter="all">All</button>
-                    <button data-filter="unlocked">Unlocked</button>
-                    <button data-filter="locked">Locked</button>
-                    <button data-filter="Study">Study</button>
-                    <button data-filter="Time">Time</button>
-                    <button data-filter="Consistency">Consistency</button>
-                    <button data-filter="Productivity">Productivity</button>
-                    <button data-filter="Learning">Learning</button>
+                <div class="ach-filters" role="group"
+                    aria-label="Achievement filters">
+
+                    <button class="active" data-filter="all" aria-pressed="true">All</button>
+                    <button data-filter="unlocked" aria-pressed="false">Unlocked</button>
+                    <button data-filter="locked" aria-pressed="false">Locked</button>
+                    <button data-filter="Study" aria-pressed="false">Study</button>
+                    <button data-filter="Time" aria-pressed="false">Time</button>
+                    <button data-filter="Consistency" aria-pressed="false">Consistency</button>
+                    <button data-filter="Productivity" aria-pressed="false">Productivity</button>
+                    <button data-filter="Learning" aria-pressed="false">Learning</button>
                 </div>
 
                 <div id="ach-badge-grid" class="ach-badge-grid"></div>
@@ -396,6 +567,7 @@
                 <div class="ach-footer">
                     Your achievements are stored locally on this device.
                 </div>
+
             </section>
         `;
 
@@ -403,7 +575,9 @@
         return true;
     }
 
-    /* STYLES */
+    /* ========================================================
+       COMPONENT STYLES
+    ======================================================== */
 
     function injectStyles() {
         if ($("#focusly-achievements-styles")) return;
@@ -417,15 +591,18 @@
                 color:var(--text-primary,#243047);
             }
 
-            .ach-header { margin-bottom:20px; }
+            .ach-wrapper *,
+            .ach-wrapper *::before,
+            .ach-wrapper *::after {
+                box-sizing:border-box;
+            }
 
-            .ach-eyebrow {
-                display:block;
-                margin-bottom:7px;
-                color:#6558df;
-                font-size:10px;
-                font-weight:800;
-                letter-spacing:1.3px;
+            .ach-header {
+                display:flex;
+                justify-content:space-between;
+                align-items:flex-start;
+                gap:15px;
+                margin-bottom:20px;
             }
 
             .ach-header h2 {
@@ -439,6 +616,26 @@
                 color:var(--text-muted,#8490a3);
                 font-size:13px;
                 line-height:1.5;
+            }
+
+            .ach-eyebrow {
+                display:block;
+                margin-bottom:7px;
+                color:#6558df;
+                font-size:10px;
+                font-weight:800;
+                letter-spacing:1.3px;
+            }
+
+            #ach-refresh {
+                padding:10px 13px;
+                border:1px solid var(--border-color,#e7e9f1);
+                border-radius:10px;
+                background:var(--card-bg,var(--surface,#fff));
+                color:inherit;
+                font-size:11px;
+                font-weight:700;
+                cursor:pointer;
             }
 
             .ach-hero {
@@ -455,9 +652,14 @@
                 position:relative;
             }
 
-            .ach-hero-content { position:relative;z-index:1; }
+            .ach-hero-content {
+                position:relative;
+                z-index:1;
+            }
 
-            .ach-hero .ach-eyebrow { color:#ddd9ff; }
+            .ach-hero .ach-eyebrow {
+                color:#ddd9ff;
+            }
 
             .ach-hero h3 {
                 margin:0 0 9px;
@@ -484,8 +686,14 @@
                 gap:4px;
             }
 
-            .ach-hero-stats strong { font-size:23px; }
-            .ach-hero-stats span { color:#e1deff;font-size:10px; }
+            .ach-hero-stats strong {
+                font-size:23px;
+            }
+
+            .ach-hero-stats span {
+                color:#e1deff;
+                font-size:10px;
+            }
 
             .ach-trophy {
                 flex-shrink:0;
@@ -521,7 +729,9 @@
                 gap:5px;
             }
 
-            .ach-progress-heading strong { font-size:13px; }
+            .ach-progress-heading strong {
+                font-size:13px;
+            }
 
             .ach-progress-heading span {
                 color:var(--text-muted,#8490a3);
@@ -548,7 +758,9 @@
                 transition:width .4s ease;
             }
 
-            .ach-section-heading { margin-bottom:15px; }
+            .ach-section-heading {
+                margin-bottom:15px;
+            }
 
             .ach-section-heading h3 {
                 margin:0;
@@ -601,7 +813,9 @@
                 box-shadow:0 8px 22px rgba(40,45,80,.08);
             }
 
-            .ach-badge-card.locked { opacity:.72; }
+            .ach-badge-card.locked {
+                opacity:.78;
+            }
 
             .ach-badge-icon {
                 display:grid;
@@ -655,9 +869,14 @@
                 font-weight:700;
             }
 
-            .ach-recent-heading { margin-top:30px; }
+            .ach-recent-heading {
+                margin-top:30px;
+            }
 
-            .ach-recent-list { display:grid;gap:9px; }
+            .ach-recent-list {
+                display:grid;
+                gap:9px;
+            }
 
             .ach-recent-item {
                 display:flex;
@@ -720,29 +939,54 @@
             }
 
             @media(max-width:600px) {
-                .ach-hero { padding:19px; }
+                .ach-hero {
+                    padding:19px;
+                }
+
                 .ach-trophy {
                     width:80px;
                     height:80px;
                     font-size:42px;
                 }
-                .ach-hero-stats { gap:17px; }
-                .ach-hero-stats strong { font-size:19px; }
+
+                .ach-hero-stats {
+                    gap:17px;
+                }
+
+                .ach-hero-stats strong {
+                    font-size:19px;
+                }
+
                 .ach-badge-grid {
                     grid-template-columns:repeat(2,minmax(0,1fr));
                     gap:9px;
                 }
-                .ach-badge-card { padding:15px 9px; }
+
+                .ach-badge-card {
+                    padding:15px 9px;
+                }
+
+                .ach-header {
+                    flex-direction:column;
+                }
             }
 
             @media(max-width:360px) {
-                .ach-trophy { display:none; }
-                .ach-hero-stats { gap:14px; }
+                .ach-trophy {
+                    display:none;
+                }
+
+                .ach-hero-stats {
+                    gap:14px;
+                }
             }
 
             @media(prefers-reduced-motion:reduce) {
-                .ach-badge-card,#ach-progress-fill {
-                    transition:none;
+                .ach-wrapper *,
+                .ach-wrapper *::before,
+                .ach-wrapper *::after {
+                    transition:none !important;
+                    animation:none !important;
                 }
             }
         `;
@@ -750,7 +994,9 @@
         document.head.appendChild(style);
     }
 
-    /* RENDER */
+    /* ========================================================
+       RENDER STATS
+    ======================================================== */
 
     function renderStats() {
         const unlocked = $("#ach-unlocked");
@@ -759,7 +1005,9 @@
         const percent = $("#ach-progress-percent");
         const fill = $("#ach-progress-fill");
 
-        if (!unlocked || !total || !points || !percent || !fill) return;
+        if (!unlocked || !total || !points || !percent || !fill) {
+            return;
+        }
 
         const completion = getCompletionPercentage();
 
@@ -770,9 +1018,28 @@
         fill.style.width = `${completion}%`;
     }
 
+    /* ========================================================
+       RENDER BADGES
+    ======================================================== */
+
     function renderBadges(filter = state.activeFilter) {
         const container = $("#ach-badge-grid");
         if (!container) return;
+
+        const allowedFilters = [
+            "all",
+            "unlocked",
+            "locked",
+            "Study",
+            "Time",
+            "Consistency",
+            "Productivity",
+            "Learning"
+        ];
+
+        if (!allowedFilters.includes(filter)) {
+            filter = "all";
+        }
 
         state.activeFilter = filter;
 
@@ -783,7 +1050,9 @@
         } else if (filter === "locked") {
             items = items.filter(item => !isUnlocked(item.id));
         } else if (filter !== "all") {
-            items = items.filter(item => item.category === filter);
+            items = items.filter(item =>
+                item.category === filter
+            );
         }
 
         if (!items.length) {
@@ -792,59 +1061,73 @@
                     No achievements found in this category.
                 </div>
             `;
-            return;
+        } else {
+            container.innerHTML = items.map(item => {
+                const unlocked = isUnlocked(item.id);
+
+                const progress = Math.min(
+                    getProgress(item),
+                    item.target
+                );
+
+                const progressText = item.type === "studyTime"
+                    ? `${formatTime(progress)} / ${formatTime(item.target)}`
+                    : `${progress} / ${item.target}`;
+
+                return `
+                    <article class="ach-badge-card ${unlocked ? "unlocked" : "locked"}">
+
+                        <div class="ach-badge-icon">
+                            ${unlocked ? item.icon : "🔒"}
+                        </div>
+
+                        <h4>${escapeHTML(item.title)}</h4>
+
+                        <p>${escapeHTML(item.description)}</p>
+
+                        <span class="ach-badge-status">
+                            ${unlocked ? "✓ Unlocked" : "Locked"}
+                        </span>
+
+                        <span class="ach-badge-points">
+                            ${unlocked ? "Earned" : escapeHTML(progressText)}
+                            · ${item.points} Points
+                        </span>
+
+                    </article>
+                `;
+            }).join("");
         }
 
-        container.innerHTML = items.map(item => {
-            const unlocked = isUnlocked(item.id);
-            const progress = Math.min(
-                getProgress(item),
-                item.target
-            );
-
-            const progressText = item.type === "studyTime"
-                ? `${formatTime(progress)} / ${formatTime(item.target)}`
-                : `${progress} / ${item.target}`;
-
-            return `
-                <article class="ach-badge-card ${unlocked ? "unlocked" : "locked"}">
-                    <div class="ach-badge-icon">
-                        ${unlocked ? item.icon : "🔒"}
-                    </div>
-
-                    <h4>${escapeHTML(item.title)}</h4>
-                    <p>${escapeHTML(item.description)}</p>
-
-                    <span class="ach-badge-status">
-                        ${unlocked ? "✓ Unlocked" : "Locked"}
-                    </span>
-
-                    <span class="ach-badge-points">
-                        ${unlocked ? "Earned" : progressText}
-                        · ${item.points} Points
-                    </span>
-                </article>
-            `;
-        }).join("");
-
         $$(".ach-filters button").forEach(button => {
-            button.classList.toggle(
-                "active",
-                button.dataset.filter === filter
-            );
+            const active = button.dataset.filter === filter;
+
+            button.classList.toggle("active", active);
+            button.setAttribute("aria-pressed", String(active));
         });
     }
+
+    /* ========================================================
+       RECENT ACHIEVEMENTS
+    ======================================================== */
 
     function renderRecent() {
         const container = $("#ach-recent-list");
         if (!container) return;
 
         const recent = state.achievements
-            .filter(item => item.unlocked === true)
-            .sort((a, b) =>
-                new Date(b.unlockedAt || 0) -
-                new Date(a.unlockedAt || 0)
+            .filter(item =>
+                item &&
+                item.unlocked === true &&
+                definitions.some(definition =>
+                    definition.id === item.id
+                )
             )
+            .sort((a, b) => {
+                const first = parseDate(a.unlockedAt)?.getTime() || 0;
+                const second = parseDate(b.unlockedAt)?.getTime() || 0;
+                return second - first;
+            })
             .slice(0, 5);
 
         if (!recent.length) {
@@ -863,23 +1146,28 @@
 
             if (!definition) return "";
 
-            const date = new Date(record.unlockedAt);
+            const date = parseDate(record.unlockedAt);
 
-            const dateText = Number.isNaN(date.getTime())
-                ? "Recently unlocked"
-                : date.toLocaleDateString(undefined, {
+            const dateText = date
+                ? date.toLocaleDateString(undefined, {
                     day:"numeric",
                     month:"short",
                     year:"numeric"
-                });
+                })
+                : "Recently unlocked";
 
             return `
                 <div class="ach-recent-item">
-                    <div class="ach-recent-icon">${definition.icon}</div>
+
+                    <div class="ach-recent-icon">
+                        ${definition.icon}
+                    </div>
+
                     <div>
                         <strong>${escapeHTML(definition.title)}</strong>
-                        <span>Unlocked on ${dateText}</span>
+                        <span>Unlocked on ${escapeHTML(dateText)}</span>
                     </div>
+
                 </div>
             `;
         }).join("");
@@ -891,7 +1179,9 @@
         renderRecent();
     }
 
-    /* EVENTS */
+    /* ========================================================
+       EVENTS
+    ======================================================== */
 
     function bindEvents() {
         const container = $("#achievements-container");
@@ -903,23 +1193,50 @@
         container.dataset.eventsBound = "true";
 
         container.addEventListener("click", event => {
-            const button = event.target.closest("[data-filter]");
+            const target = event.target;
 
-            if (!button || !container.contains(button)) return;
+            if (!(target instanceof Element)) return;
 
-            renderBadges(button.dataset.filter);
+            const button = target.closest("[data-filter]");
+
+            if (button && container.contains(button)) {
+                renderBadges(button.dataset.filter);
+                return;
+            }
+
+            if (target.closest("#ach-refresh")) {
+                refresh();
+            }
+        });
+
+        [
+            "focusly:data-changed",
+            "focusly:tasks-updated",
+            "focusly:subjects-updated",
+            "focusly:revision-updated"
+        ].forEach(eventName => {
+            document.addEventListener(eventName, handleDataChange);
         });
     }
 
-    /* INITIALIZATION */
+    function handleDataChange() {
+        if (!state.initialized) return;
+
+        loadData();
+        checkAchievements();
+        render();
+    }
+
+    /* ========================================================
+       INITIALIZATION
+    ======================================================== */
 
     function init() {
         if (state.initialized) {
-            refresh();
-            return true;
+            return refresh();
         }
 
-        if (!window.FocuslyStorage) return false;
+        if (!getStorage()) return false;
 
         if (!createInterface()) return false;
 
@@ -930,12 +1247,15 @@
 
         state.initialized = true;
 
-        console.log("Focusly Achievements initialized.");
+        console.log("[Focusly] Achievements Center initialized.");
+
         return true;
     }
 
     function refresh() {
-        if (!state.initialized) return init();
+        if (!state.initialized) {
+            return init();
+        }
 
         loadData();
         checkAchievements();
@@ -944,29 +1264,51 @@
         return true;
     }
 
+    /* ========================================================
+       PUBLIC API
+    ======================================================== */
+
     window.FocuslyAchievements = {
         init,
         refresh,
+        render,
         checkAchievements,
+
         getUnlockedCount,
         getTotalPoints,
         getCompletionPercentage,
         getCurrentStreak,
         getStudyTime,
         getProgress,
+        getCompletedTasks,
+        getCompletedRevisions,
+
+        getDefinitions() {
+            return [...definitions];
+        },
+
+        getAchievements() {
+            return [...state.achievements];
+        },
+
         definitions
     };
+
+    /* ========================================================
+       STARTUP
+    ======================================================== */
 
     function initializeAchievements() {
         if (init()) return;
 
         let attempts = 0;
 
-        const retry = setInterval(() => {
+        state.retryTimer = window.setInterval(() => {
             attempts++;
 
             if (init() || attempts >= 15) {
-                clearInterval(retry);
+                window.clearInterval(state.retryTimer);
+                state.retryTimer = null;
             }
         }, 300);
     }
@@ -987,4 +1329,4 @@
         }
     });
 
-})();
+})(window, document);
