@@ -1,145 +1,302 @@
 /* =========================================================
    FOCUSLY — NAVIGATION + CUSTOM TIMER ENHANCEMENTS
-   Add-on module. Keeps existing Focusly modules intact.
+   File: js/focusly-enhancements.js
+   Version: 2.1.0
 ========================================================= */
+
 (() => {
     "use strict";
 
-    const MODES = [
-        { key: "focus", label: "Focus", selector: "#focus-duration", fallback: 25 },
-        { key: "shortBreak", label: "Short Break", selector: "#short-break-duration", fallback: 5 },
-        { key: "longBreak", label: "Long Break", selector: "#long-break-duration", fallback: 20 }
-    ];
+    /* =====================================================
+       1. CONFIGURATION
+    ===================================================== */
+
+    const TIMER_MODES = {
+        focus: {
+            input: "#focus-duration",
+            fallback: 25
+        },
+
+        shortBreak: {
+            input: "#short-break-duration",
+            fallback: 5
+        },
+
+        longBreak: {
+            input: "#long-break-duration",
+            fallback: 15
+        }
+    };
+
+
+    /* =====================================================
+       2. ANALYTICS NAVIGATION POSITION
+    ===================================================== */
 
     function moveAnalyticsAfterTimer() {
-        const sidebar = document.querySelector(
+        const timerLink = document.querySelector(
             '.sidebar-navigation [data-page="timer"]'
         );
-        const analytics = document.querySelector(
+
+        const analyticsLink = document.querySelector(
             '.sidebar-navigation [data-page="analytics"]'
         );
 
-        if (sidebar && analytics && sidebar.parentElement === analytics.parentElement) {
-            sidebar.insertAdjacentElement("afterend", analytics);
+        if (!timerLink || !analyticsLink) {
+            return;
+        }
+
+        if (
+            timerLink.parentElement ===
+            analyticsLink.parentElement
+        ) {
+            timerLink.insertAdjacentElement(
+                "afterend",
+                analyticsLink
+            );
         }
     }
 
-    function buildCustomDurationEditor() {
-        const page = document.querySelector("#page-timer");
-        const settingsCard = page?.querySelector(".timer-side-panel .dashboard-card");
-        if (!settingsCard || settingsCard.querySelector(".focusly-custom-duration")) return;
 
-        const section = document.createElement("section");
-        section.className = "focusly-custom-duration";
-        section.setAttribute("aria-labelledby", "focusly-custom-duration-title");
-        section.innerHTML = `
-            <div class="focusly-custom-heading">
-                <div>
-                    <span class="focusly-custom-eyebrow">PERSONALIZE YOUR SESSION</span>
-                    <h4 id="focusly-custom-duration-title">Custom Duration</h4>
-                </div>
-                <span class="focusly-custom-badge">Up to 5 hours</span>
-            </div>
-            <label class="focusly-custom-label" for="focusly-duration-mode">Apply to</label>
-            <select id="focusly-duration-mode" class="focusly-custom-input">
-                <option value="focus">Focus</option>
-                <option value="shortBreak">Short Break</option>
-                <option value="longBreak">Long Break</option>
-            </select>
-            <div class="focusly-duration-fields">
-                <label>
-                    <span>Hours</span>
-                    <input id="focusly-duration-hours" class="focusly-custom-input"
-                        type="number" inputmode="numeric" min="0" max="5" value="0">
-                </label>
-                <label>
-                    <span>Minutes</span>
-                    <input id="focusly-duration-minutes" class="focusly-custom-input"
-                        type="number" inputmode="numeric" min="0" max="59" value="25">
-                </label>
-            </div>
-            <p class="focusly-custom-hint">Choose a duration from 1 minute to 5 hours.</p>
-            <button type="button" id="focusly-apply-duration" class="focusly-apply-button">
-                Apply Custom Duration
-            </button>
-            <p id="focusly-duration-feedback" class="focusly-duration-feedback"
-                role="status" aria-live="polite"></p>
-        `;
+    /* =====================================================
+       3. CUSTOM TIMER ELEMENTS
+    ===================================================== */
 
-        settingsCard.appendChild(section);
+    function getCustomTimerElements() {
+        return {
+            mode: document.getElementById(
+                "focusly-custom-mode"
+            ),
 
-        const modeSelect = section.querySelector("#focusly-duration-mode");
-        const hoursInput = section.querySelector("#focusly-duration-hours");
-        const minutesInput = section.querySelector("#focusly-duration-minutes");
-        const feedback = section.querySelector("#focusly-duration-feedback");
+            minutes: document.getElementById(
+                "focusly-custom-minutes"
+            ),
 
-        function loadCurrentDuration() {
-            const mode = modeSelect.value;
-            const modeConfig = MODES.find(item => item.key === mode);
-            const nativeSelect = document.querySelector(modeConfig.selector);
-            const total = Math.max(1, Number(nativeSelect?.value || modeConfig.fallback));
-            hoursInput.value = String(Math.floor(total / 60));
-            minutesInput.value = String(total % 60);
-        }
+            applyButton: document.getElementById(
+                "focusly-apply-duration"
+            ),
 
-        modeSelect.addEventListener("change", loadCurrentDuration);
-        loadCurrentDuration();
-
-        section.querySelector("#focusly-apply-duration").addEventListener("click", () => {
-            const hours = Number(hoursInput.value);
-            const minutes = Number(minutesInput.value);
-
-            if (!Number.isInteger(hours) || !Number.isInteger(minutes) ||
-                hours < 0 || hours > 5 || minutes < 0 || minutes > 59) {
-                feedback.textContent = "Enter valid hours and minutes.";
-                feedback.dataset.state = "error";
-                return;
-            }
-
-            const totalMinutes = hours * 60 + minutes;
-            if (totalMinutes < 1 || totalMinutes > 300) {
-                feedback.textContent = "Duration must be between 1 minute and 5 hours.";
-                feedback.dataset.state = "error";
-                return;
-            }
-
-            const mode = modeSelect.value;
-            const modeConfig = MODES.find(item => item.key === mode);
-            const nativeSelect = document.querySelector(modeConfig.selector);
-
-            // Keep the original select in sync for compatibility with existing settings.
-            if (nativeSelect) {
-                let option = Array.from(nativeSelect.options)
-                    .find(item => Number(item.value) === totalMinutes);
-                if (!option) {
-                    option = new Option(`${totalMinutes} Minutes`, String(totalMinutes));
-                    nativeSelect.add(option);
-                }
-                nativeSelect.value = String(totalMinutes);
-            }
-
-            if (window.FocuslyTimer?.setDuration) {
-                window.FocuslyTimer.setDuration(mode, totalMinutes);
-                feedback.textContent = "Custom duration applied and saved.";
-                feedback.dataset.state = "success";
-            } else {
-                feedback.textContent = "Timer is still loading. Please try again.";
-                feedback.dataset.state = "error";
-            }
-        });
+            feedback: document.getElementById(
+                "focusly-duration-feedback"
+            )
+        };
     }
 
-    function init() {
+
+    /* =====================================================
+       4. LOAD SELECTED MODE DURATION
+    ===================================================== */
+
+    function loadSelectedDuration(elements) {
+        const mode = elements.mode.value;
+
+        const config = TIMER_MODES[mode];
+
+        if (!config) {
+            return;
+        }
+
+        const nativeInput = document.querySelector(
+            config.input
+        );
+
+        if (!nativeInput) {
+            elements.minutes.value = config.fallback;
+            return;
+        }
+
+        const value = Number(nativeInput.value);
+
+        elements.minutes.value = (
+            Number.isInteger(value) &&
+            value >= 1 &&
+            value <= 300
+        )
+            ? String(value)
+            : String(config.fallback);
+    }
+
+
+    /* =====================================================
+       5. FEEDBACK MESSAGE
+    ===================================================== */
+
+    function showFeedback(elements, message, status) {
+        if (!elements.feedback) {
+            return;
+        }
+
+        elements.feedback.textContent = message;
+
+        elements.feedback.dataset.state = status;
+    }
+
+
+    /* =====================================================
+       6. APPLY CUSTOM DURATION
+    ===================================================== */
+
+    function applyCustomDuration(elements) {
+        const mode = elements.mode.value;
+
+        const minutes = Number(
+            elements.minutes.value
+        );
+
+        const config = TIMER_MODES[mode];
+
+        if (!config) {
+            showFeedback(
+                elements,
+                "Please select a valid timer mode.",
+                "error"
+            );
+
+            return;
+        }
+
+        if (
+            !Number.isInteger(minutes) ||
+            minutes < 1 ||
+            minutes > 300
+        ) {
+            showFeedback(
+                elements,
+                "Duration must be between 1 and 300 minutes.",
+                "error"
+            );
+
+            return;
+        }
+
+        const timer = window.FocuslyTimer;
+
+        if (
+            !timer ||
+            typeof timer.setDuration !== "function"
+        ) {
+            showFeedback(
+                elements,
+                "Timer is still loading. Please try again.",
+                "error"
+            );
+
+            return;
+        }
+
+        const nativeInput = document.querySelector(
+            config.input
+        );
+
+        if (nativeInput) {
+            nativeInput.value = String(minutes);
+        }
+
+        timer.setDuration(mode, minutes);
+
+        showFeedback(
+            elements,
+            "Custom duration applied successfully.",
+            "success"
+        );
+    }
+
+
+    /* =====================================================
+       7. INITIALIZE CUSTOM TIMER
+    ===================================================== */
+
+    function initializeCustomTimer() {
+        const elements = getCustomTimerElements();
+
+        if (
+            !elements.mode ||
+            !elements.minutes ||
+            !elements.applyButton
+        ) {
+            console.warn(
+                "[Focusly Enhancements] Custom timer elements not found."
+            );
+
+            return;
+        }
+
+        if (
+            elements.applyButton.dataset.enhancementBound === "true"
+        ) {
+            return;
+        }
+
+        elements.applyButton.dataset.enhancementBound = "true";
+
+        elements.mode.addEventListener(
+            "change",
+            () => {
+                loadSelectedDuration(elements);
+
+                showFeedback(
+                    elements,
+                    "",
+                    ""
+                );
+            }
+        );
+
+        elements.applyButton.addEventListener(
+            "click",
+            () => {
+                applyCustomDuration(elements);
+            }
+        );
+
+        elements.minutes.addEventListener(
+            "input",
+            () => {
+                showFeedback(
+                    elements,
+                    "",
+                    ""
+                );
+            }
+        );
+
+        loadSelectedDuration(elements);
+    }
+
+
+    /* =====================================================
+       8. MAIN INITIALIZATION
+    ===================================================== */
+
+    function initializeEnhancements() {
         moveAnalyticsAfterTimer();
-        buildCustomDurationEditor();
+
+        initializeCustomTimer();
     }
+
+
+    /* =====================================================
+       9. STARTUP
+    ===================================================== */
 
     if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", init, { once: true });
+        document.addEventListener(
+            "DOMContentLoaded",
+            initializeEnhancements,
+            {
+                once: true
+            }
+        );
     } else {
-        init();
+        initializeEnhancements();
     }
 
-    // Focusly's timer module may initialize after this add-on on some deployments.
-    window.addEventListener("load", init, { once: true });
+    window.addEventListener(
+        "load",
+        initializeEnhancements,
+        {
+            once: true
+        }
+    );
+
 })();
