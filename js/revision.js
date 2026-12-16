@@ -1,12 +1,15 @@
 /* ============================================================
    FOCUSLY — REVISION CENTER
-   Complete Revision Management Module
+   File: js/revision.js
+   Version: 5.0.0
+   Storage key: revision
    ============================================================ */
 
 (function (window, document) {
     "use strict";
 
     const STORAGE_KEY = "revision";
+    const STYLE_ID = "focusly-revision-styles";
 
     const state = {
         revisions: [],
@@ -17,7 +20,8 @@
         sort: "dueDate",
         editingId: null,
         initialized: false,
-        previousFocus: null
+        previousFocus: null,
+        previousBodyOverflow: ""
     };
 
     const $ = (selector, root = document) =>
@@ -33,6 +37,10 @@
         Date.now() +
         "_" +
         Math.random().toString(36).slice(2, 10);
+
+    /* =====================================================
+       UTILITIES
+    ===================================================== */
 
     function escapeHTML(value) {
         return String(value ?? "").replace(/[&<>"']/g, char => ({
@@ -106,8 +114,11 @@
 
     function safeGet(key) {
         try {
+            if (!storage()) return [];
+
             const result = storage().get(key);
             return result ?? [];
+
         } catch (error) {
             console.error(`[Revision] Could not read ${key}:`, error);
             return [];
@@ -116,14 +127,80 @@
 
     function saveData() {
         try {
+            if (!storage()) return false;
+
             return storage().set(
                 STORAGE_KEY,
                 state.revisions
             ) !== false;
+
         } catch (error) {
             console.error("[Revision] Save failed:", error);
             return false;
         }
+    }
+
+    function emitUpdate(action) {
+        const detail = {
+            source: "revision",
+            action,
+            total: state.revisions.length,
+            completed: state.revisions.filter(
+                item => item.completed
+            ).length,
+            timestamp: Date.now()
+        };
+
+        [
+            "focusly:revision-updated",
+            "focusly:data-changed"
+        ].forEach(eventName => {
+            document.dispatchEvent(
+                new CustomEvent(eventName, { detail })
+            );
+        });
+    }
+
+    function normalizeRevision(item) {
+        if (!item || typeof item !== "object") {
+            return null;
+        }
+
+        const title = String(item.title || "").trim();
+
+        if (!title) return null;
+
+        const priority = ["low", "medium", "high"].includes(
+            item.priority
+        )
+            ? item.priority
+            : "medium";
+
+        const dueDate = parseDate(item.dueDate)
+            ? item.dueDate
+            : "";
+
+        return {
+            ...item,
+            id: String(item.id || uid()),
+            title: title.slice(0, 120),
+            subjectId: item.subjectId == null
+                ? ""
+                : String(item.subjectId),
+            chapterId: item.chapterId == null
+                ? ""
+                : String(item.chapterId),
+            dueDate,
+            priority,
+            notes: String(item.notes || "").slice(0, 2000),
+            completed: Boolean(item.completed),
+            completedAt: item.completedAt || null,
+            history: Array.isArray(item.history)
+                ? item.history.slice(-100)
+                : [],
+            createdAt: Number(item.createdAt) || Date.now(),
+            updatedAt: Number(item.updatedAt) || null
+        };
     }
 
     /* =====================================================
@@ -138,12 +215,7 @@
         const chapters = safeGet("chapters");
 
         state.revisions = Array.isArray(revisions)
-            ? revisions.filter(item =>
-                item &&
-                typeof item === "object" &&
-                typeof item.id === "string" &&
-                typeof item.title === "string"
-            )
+            ? revisions.map(normalizeRevision).filter(Boolean)
             : [];
 
         state.subjects = Array.isArray(subjects)
@@ -162,6 +234,8 @@
     }
 
     function getSubjectName(subjectId) {
+        if (!subjectId) return "General";
+
         const subject = state.subjects.find(item =>
             String(item.id) === String(subjectId)
         );
@@ -204,6 +278,10 @@
         return labels[status] || "Pending";
     }
 
+    /* =====================================================
+       FILTER AND SORT
+    ===================================================== */
+
     function getFilteredRevisions() {
         let result = [...state.revisions];
 
@@ -240,27 +318,28 @@
                     b.dueDate || "9999-12-31"
                 )
             );
+
         } else if (state.sort === "priority") {
-            const priorityOrder = {
+            const order = {
                 high: 0,
                 medium: 1,
                 low: 2
             };
 
             result.sort((a, b) =>
-                (priorityOrder[a.priority] ?? 3) -
-                (priorityOrder[b.priority] ?? 3)
+                (order[a.priority] ?? 3) -
+                (order[b.priority] ?? 3)
             );
+
         } else if (state.sort === "newest") {
             result.sort((a, b) =>
                 Number(b.createdAt || 0) -
                 Number(a.createdAt || 0)
             );
+
         } else if (state.sort === "name") {
             result.sort((a, b) =>
-                String(a.title || "").localeCompare(
-                    String(b.title || "")
-                )
+                a.title.localeCompare(b.title)
             );
         }
 
@@ -383,10 +462,7 @@
                         >
                     </div>
 
-                    <select
-                        id="fr-sort"
-                        aria-label="Sort revisions"
-                    >
+                    <select id="fr-sort" aria-label="Sort revisions">
                         <option value="dueDate">Sort by due date</option>
                         <option value="priority">Sort by priority</option>
                         <option value="newest">Newest first</option>
@@ -400,7 +476,8 @@
                     role="group"
                     aria-label="Filter revisions"
                 >
-                    <button class="active" data-filter="all"
+                    <button class="active"
+                        data-filter="all"
                         aria-pressed="true">All</button>
 
                     <button data-filter="today"
@@ -452,9 +529,7 @@
                                 class="fr-close"
                                 data-close
                                 aria-label="Close dialog"
-                            >
-                                ×
-                            </button>
+                            >×</button>
                         </div>
 
                         <form id="fr-form">
@@ -562,14 +637,14 @@
     }
 
     /* =====================================================
-       STYLES
+       COMPONENT STYLES
     ===================================================== */
 
     function injectStyles() {
-        if ($("#focusly-revision-styles")) return;
+        if ($("#" + STYLE_ID)) return;
 
         const style = document.createElement("style");
-        style.id = "focusly-revision-styles";
+        style.id = STYLE_ID;
 
         style.textContent = `
             .fr-wrapper {
@@ -1178,7 +1253,8 @@
         if (!modal || !form) return;
 
         state.previousFocus = document.activeElement;
-        state.editingId = revision ? revision.id : null;
+        state.previousBodyOverflow = document.body.style.overflow;
+        state.editingId = revision ? String(revision.id) : null;
 
         form.reset();
 
@@ -1193,6 +1269,7 @@
         if (revision) {
             $("#fr-title").value = revision.title || "";
             $("#fr-date").value = revision.dueDate || "";
+
             $("#fr-priority").value =
                 ["low", "medium", "high"].includes(revision.priority)
                     ? revision.priority
@@ -1201,6 +1278,7 @@
             $("#fr-notes").value = revision.notes || "";
 
             populateChapters(revision.chapterId || "");
+
         } else {
             $("#fr-date").value = todayKey();
         }
@@ -1216,9 +1294,13 @@
     function closeModal() {
         const modal = $("#fr-modal");
 
-        if (modal) modal.hidden = true;
+        if (!modal || modal.hidden) return;
 
-        document.body.style.overflow = "";
+        modal.hidden = true;
+
+        document.body.style.overflow =
+            state.previousBodyOverflow;
+
         state.editingId = null;
 
         if (
@@ -1255,6 +1337,7 @@
         ) {
             event.preventDefault();
             last.focus();
+
         } else if (
             !event.shiftKey &&
             document.activeElement === last
@@ -1274,11 +1357,15 @@
         const title = $("#fr-title")?.value.trim() || "";
         const dueDate = $("#fr-date")?.value || "";
 
-        if (!title || !parseDate(dueDate)) {
-            notify(
-                "Enter a valid topic name and revision date.",
-                "error"
-            );
+        if (!title) {
+            notify("Please enter a revision topic.", "error");
+            $("#fr-title")?.focus();
+            return;
+        }
+
+        if (!parseDate(dueDate)) {
+            notify("Please select a valid revision date.", "error");
+            $("#fr-date")?.focus();
             return;
         }
 
@@ -1289,19 +1376,43 @@
             return;
         }
 
+        const subjectId = $("#fr-subject")?.value || "";
+        const chapterId = $("#fr-chapter")?.value || "";
+
+        if (chapterId) {
+            const chapterExists = state.chapters.some(chapter =>
+                String(chapter.id) === String(chapterId) &&
+                String(chapter.subjectId || "") === String(subjectId)
+            );
+
+            if (!chapterExists) {
+                notify(
+                    "Please select a valid chapter for this subject.",
+                    "error"
+                );
+                return;
+            }
+        }
+
         const now = Date.now();
 
         const data = {
-            title,
-            subjectId: $("#fr-subject")?.value || "",
-            chapterId: $("#fr-chapter")?.value || "",
+            title: title.slice(0, 120),
+            subjectId,
+            chapterId,
             dueDate,
             priority,
-            notes: $("#fr-notes")?.value.trim() || "",
+            notes: ($("#fr-notes")?.value || "")
+                .trim()
+                .slice(0, 2000),
             updatedAt: now
         };
 
-        const previous = state.revisions.map(item => ({ ...item }));
+        const previous = state.revisions.map(item => ({
+            ...item,
+            history: [...(item.history || [])]
+        }));
+
         const wasEditing = Boolean(state.editingId);
 
         if (wasEditing) {
@@ -1318,6 +1429,7 @@
                 ...state.revisions[index],
                 ...data
             };
+
         } else {
             state.revisions.unshift({
                 id: uid(),
@@ -1341,6 +1453,7 @@
 
         closeModal();
         render();
+        emitUpdate(wasEditing ? "updated" : "created");
 
         notify(
             wasEditing
@@ -1362,9 +1475,7 @@
 
         const previous = state.revisions.map(item => ({
             ...item,
-            history: Array.isArray(item.history)
-                ? [...item.history]
-                : []
+            history: [...(item.history || [])]
         }));
 
         const revision = state.revisions[index];
@@ -1383,6 +1494,8 @@
             date: now
         });
 
+        revision.history = revision.history.slice(-100);
+
         if (!saveData()) {
             state.revisions = previous;
 
@@ -1391,6 +1504,7 @@
         }
 
         render();
+        emitUpdate(revision.completed ? "completed" : "reopened");
 
         notify(
             revision.completed
@@ -1428,6 +1542,8 @@
         }
 
         render();
+        emitUpdate("deleted");
+
         notify("Revision deleted.");
     }
 
@@ -1450,11 +1566,17 @@
             item => getStatus(item) === "overdue"
         ).length;
 
+        const upcoming = state.revisions.filter(
+            item => getStatus(item) === "upcoming"
+        ).length;
+
         return {
             total,
             completed,
             today,
             overdue,
+            upcoming,
+            pending: total - completed,
             percentage: total
                 ? Math.round(completed / total * 100)
                 : 0
@@ -1475,7 +1597,9 @@
         Object.entries(values).forEach(([id, value]) => {
             const element = document.getElementById(id);
 
-            if (element) element.textContent = value;
+            if (element) {
+                element.textContent = value;
+            }
         });
 
         const fill = $("#fr-progress-fill");
@@ -1540,6 +1664,12 @@
                 )
                 : "";
 
+            const priority = ["low", "medium", "high"].includes(
+                revision.priority
+            )
+                ? revision.priority
+                : "medium";
+
             return `
                 <article class="fr-card">
 
@@ -1571,16 +1701,8 @@
                             📅 ${formatDate(revision.dueDate)}
                         </span>
 
-                        <span class="fr-priority ${
-                            ["low", "medium", "high"].includes(
-                                revision.priority
-                            )
-                                ? revision.priority
-                                : "medium"
-                        }">
-                            ${escapeHTML(
-                                String(revision.priority || "medium").toUpperCase()
-                            )} PRIORITY
+                        <span class="fr-priority ${priority}">
+                            ${priority.toUpperCase()} PRIORITY
                         </span>
 
                     </div>
@@ -1604,6 +1726,11 @@
                             <button
                                 type="button"
                                 data-complete="${escapeHTML(revision.id)}"
+                                aria-label="${
+                                    revision.completed
+                                        ? "Reopen revision"
+                                        : "Complete revision"
+                                }"
                             >
                                 ${revision.completed ? "Reopen" : "Complete"}
                             </button>
@@ -1634,13 +1761,6 @@
     function render() {
         renderStats();
         renderRevisions();
-
-        if (
-            window.lucide &&
-            typeof window.lucide.createIcons === "function"
-        ) {
-            window.lucide.createIcons();
-        }
     }
 
     /* =====================================================
@@ -1658,6 +1778,8 @@
 
         container.addEventListener("click", event => {
             const target = event.target;
+
+            if (!(target instanceof Element)) return;
 
             if (target.closest("#fr-add")) {
                 openModal();
@@ -1716,14 +1838,24 @@
 
         container.addEventListener("input", event => {
             if (event.target.id === "fr-search") {
-                state.search = event.target.value.trim();
+                state.search = event.target.value.trim().toLowerCase();
                 renderRevisions();
             }
         });
 
         container.addEventListener("change", event => {
             if (event.target.id === "fr-sort") {
-                state.sort = event.target.value;
+                const allowed = [
+                    "dueDate",
+                    "priority",
+                    "newest",
+                    "name"
+                ];
+
+                state.sort = allowed.includes(event.target.value)
+                    ? event.target.value
+                    : "dueDate";
+
                 renderRevisions();
             }
 
@@ -1738,19 +1870,23 @@
             }
         });
 
-        document.addEventListener("keydown", event => {
-            const modal = $("#fr-modal");
+        document.addEventListener("keydown", handleModalKeydown);
+    }
 
-            if (!modal || modal.hidden) return;
+    function handleModalKeydown(event) {
+        const modal = $("#fr-modal");
 
-            if (event.key === "Escape") {
-                closeModal();
-            }
+        if (!modal || modal.hidden) return;
 
-            if (event.key === "Tab") {
-                trapModalFocus(event);
-            }
-        });
+        if (event.key === "Escape") {
+            event.preventDefault();
+            closeModal();
+            return;
+        }
+
+        if (event.key === "Tab") {
+            trapModalFocus(event);
+        }
     }
 
     /* =====================================================
@@ -1763,7 +1899,10 @@
         }
 
         loadData();
-        populateSubjects($("#fr-subject")?.value || "");
+
+        const selectedSubject = $("#fr-subject")?.value || "";
+
+        populateSubjects(selectedSubject);
         render();
 
         return true;
@@ -1788,7 +1927,6 @@
         }
 
         if (!loadData()) return false;
-
         if (!createInterface()) return false;
 
         bindEvents();
@@ -1809,19 +1947,22 @@
         init,
         refresh,
 
-        getAll: () => [...state.revisions],
+        getAll: () => state.revisions.map(item => ({
+            ...item,
+            history: [...(item.history || [])]
+        })),
 
         getStats,
 
         getPending: () =>
-            state.revisions.filter(
-                item => !item.completed
-            ),
+            state.revisions
+                .filter(item => !item.completed)
+                .map(item => ({ ...item })),
 
         getCompleted: () =>
-            state.revisions.filter(
-                item => item.completed
-            )
+            state.revisions
+                .filter(item => item.completed)
+                .map(item => ({ ...item }))
     };
 
     /* =====================================================
@@ -1851,6 +1992,10 @@
     } else {
         initializeRevision();
     }
+
+    /* =====================================================
+       PAGE AND SUBJECT SYNCHRONIZATION
+    ===================================================== */
 
     document.addEventListener(
         "focusly:page-changed",
