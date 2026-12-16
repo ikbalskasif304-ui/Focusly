@@ -1,15 +1,20 @@
 /* =========================================================
    FOCUSLY — PREMIUM ENHANCEMENTS
-   Dashboard, Live Clock, Navigation and Mobile UI
+   File: css/focusly-enhancements.css
+   Version: 2.0
+   Purpose:
+   Dashboard, Live Clock, Navigation, Mobile UI,
+   Custom Timer, Responsive Layout and Accessibility.
    ========================================================= */
 
-/* ---------------------------------------------------------
-   1. ANALYTICS NAVIGATION
---------------------------------------------------------- */
+
+/* =========================================================
+   01. ANALYTICS NAVIGATION
+   ========================================================= */
 
 .sidebar-navigation .nav-link[data-page="analytics"] {
-    margin-top: 5px;
     position: relative;
+    margin-top: 5px;
 }
 
 .sidebar-navigation .nav-link[data-page="analytics"]::before {
@@ -31,9 +36,9 @@
 }
 
 
-/* ---------------------------------------------------------
-   2. HAMBURGER MENU
---------------------------------------------------------- */
+/* =========================================================
+   02. MOBILE MENU BUTTON
+   ========================================================= */
 
 .mobile-menu-toggle,
 #mobile-menu-toggle {
@@ -49,7 +54,10 @@
     color: var(--text-primary);
     box-shadow: var(--shadow-sm);
     cursor: pointer;
-    transition: background .2s ease, transform .2s ease;
+    transition:
+        background .2s ease,
+        color .2s ease,
+        transform .2s ease;
 }
 
 .mobile-menu-toggle i,
@@ -70,17 +78,10 @@
     transform: scale(.95);
 }
 
-@media (max-width: 900px) {
-    .mobile-menu-toggle,
-    #mobile-menu-toggle {
-        display: inline-flex;
-    }
-}
 
-
-/* ---------------------------------------------------------
-   3. LIVE CLOCK — TOPBAR
---------------------------------------------------------- */
+/* =========================================================
+   03. TOPBAR
+   ========================================================= */
 
 .topbar {
     position: sticky;
@@ -137,11 +138,17 @@
     box-shadow: var(--shadow-sm);
     line-height: 1.2;
     white-space: nowrap;
-    transition: border-color .2s ease, background .2s ease;
+    transition:
+        border-color .2s ease,
+        background .2s ease;
 }
 
 .live-clock:hover {
-    border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+    border-color: color-mix(
+        in srgb,
+        var(--primary) 35%,
+        var(--border)
+    );
 }
 
 .live-clock-time {
@@ -178,11 +185,14 @@
     background: var(--surface);
     color: var(--text-secondary);
     box-shadow: var(--shadow-sm);
+    cursor: pointer;
+    transition: .2s ease;
 }
 
 .topbar-actions .icon-button:hover {
     color: var(--primary);
     background: var(--primary-light);
+    border-color: var(--primary);
 }
 
 .topbar-avatar {
@@ -190,7 +200,11 @@
     height: 40px;
     display: grid;
     place-items: center;
-    border: 1px solid color-mix(in srgb, var(--primary) 20%, var(--border));
+    border: 1px solid color-mix(
+        in srgb,
+        var(--primary) 20%,
+        var(--border)
+    );
     border-radius: 13px;
     background: var(--primary-light);
     color: var(--primary);
@@ -199,12 +213,13 @@
 }
 
 
-/* ---------------------------------------------------------
-   4. DASHBOARD LAYOUT
---------------------------------------------------------- */
+/* =========================================================
+   04. DASHBOARD BASE
+   ========================================================= */
 
 #page-dashboard {
     width: 100%;
+    min-width: 0;
 }
 
 #page-dashboard > .page-heading {
@@ -250,9 +265,9 @@
 }
 
 
-/* ---------------------------------------------------------
-   5. DASHBOARD WELCOME CARD
---------------------------------------------------------- */
+/* =========================================================
+   05. WELCOME CARD
+   ========================================================= */
 
 #page-dashboard .welcome-card {
     position: relative;
@@ -381,9 +396,9 @@
 }
 
 
-/* ---------------------------------------------------------
-   6. DASHBOARD STATISTICS
---------------------------------------------------------- */
+/* =========================================================
+   06. DASHBOARD STATISTICS
+   ========================================================= */
 
 #page-dashboard .stat-card {
     min-width: 0;
@@ -400,12 +415,19 @@
     border-radius: 18px;
     background: var(--surface);
     box-shadow: var(--shadow-sm);
-    transition: transform .22s ease, box-shadow .22s ease, border-color .22s ease;
+    transition:
+        transform .22s ease,
+        box-shadow .22s ease,
+        border-color .22s ease;
 }
 
 #page-dashboard .stat-card:hover {
     transform: translateY(-3px);
-    border-color: color-mix(in srgb, var(--primary) 25%, var(--border));
+    border-color: color-mix(
+        in srgb,
+        var(--primary) 25%,
+        var(--border)
+    );
     box-shadow: var(--shadow-md);
 }
 
@@ -464,9 +486,9 @@
 }
 
 
-/* ---------------------------------------------------------
-   7. DASHBOARD CONTENT PANELS
---------------------------------------------------------- */
+/* =========================================================
+   07. DASHBOARD CONTENT PANELS
+   ========================================================= */
 
 #page-dashboard .content-grid {
     display: grid;
@@ -524,7 +546,11 @@
     text-align: left;
     font-size: 11px;
     font-weight: 700;
-    transition: border-color .2s ease, background .2s ease, transform .2s ease;
+    cursor: pointer;
+    transition:
+        border-color .2s ease,
+        background .2s ease,
+        transform .2s ease;
 }
 
 #page-dashboard .quick-links button:hover {
@@ -546,9 +572,220 @@
 }
 
 
-/* ---------------------------------------------------------
-   8. MOBILE BOTTOM NAVIGATION
---------------------------------------------------------- */
+/* =========================================================
+   08. DASHBOARD SUBJECTS
+   ========================================================= */
+
+#dashboard-subjects-list {
+    display: grid;
+    gap: 12px;
+}
+
+.dashboard-subject-card {
+    min-width: 0;
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface-soft);
+    cursor: pointer;
+    transition: .2s ease;
+}
+
+.dashboard-subject-card:hover {
+    border-color: var(--primary);
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-sm);
+}
+
+.dashboard-subject-title {
+    color: var(--text-primary);
+    font-size: 13px;
+    font-weight: 800;
+    overflow-wrap: anywhere;
+}
+
+.dashboard-subject-description {
+    margin-top: 4px;
+    color: var(--text-muted);
+    font-size: 10px;
+}
+
+.dashboard-subject-progress {
+    height: 7px;
+    overflow: hidden;
+    margin-top: 12px;
+    border-radius: 20px;
+    background: var(--surface-secondary);
+}
+
+.dashboard-subject-progress-bar {
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(
+        90deg,
+        var(--primary),
+        var(--secondary)
+    );
+    transition: width .5s ease;
+}
+
+.dashboard-subject-progress-text {
+    display: block;
+    margin-top: 7px;
+    color: var(--text-secondary);
+    text-align: right;
+    font-size: 10px;
+    font-weight: 800;
+}
+
+
+/* =========================================================
+   09. DASHBOARD TASKS
+   ========================================================= */
+
+#dashboard-tasks-list {
+    display: grid;
+    gap: 10px;
+}
+
+.dashboard-task-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 13px;
+    border: 1px solid var(--border);
+    border-radius: 13px;
+    background: var(--surface-soft);
+    cursor: pointer;
+    transition: .2s ease;
+}
+
+.dashboard-task-card:hover {
+    border-color: var(--primary);
+    transform: translateY(-2px);
+}
+
+.dashboard-task-content {
+    min-width: 0;
+    display: grid;
+    gap: 5px;
+}
+
+.dashboard-task-title {
+    color: var(--text-primary);
+    font-size: 12px;
+    font-weight: 750;
+    overflow-wrap: anywhere;
+}
+
+.dashboard-task-due {
+    color: var(--text-muted);
+    font-size: 10px;
+}
+
+.dashboard-task-priority {
+    flex: 0 0 auto;
+    padding: 5px 8px;
+    border-radius: 20px;
+    background: var(--primary-light);
+    color: var(--primary);
+    font-size: 9px;
+    font-weight: 800;
+}
+
+.dashboard-task-card.is-overdue {
+    border-color: rgba(239, 68, 68, .35);
+}
+
+.dashboard-task-due.is-overdue {
+    color: var(--red, #ef4444);
+    font-weight: 800;
+}
+
+
+/* =========================================================
+   10. DASHBOARD EVENTS
+   ========================================================= */
+
+#dashboard-upcoming-list {
+    display: grid;
+    gap: 10px;
+}
+
+.dashboard-event-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 13px;
+    border: 1px solid var(--border);
+    border-radius: 13px;
+    background: var(--surface-soft);
+    cursor: pointer;
+    transition: .2s ease;
+}
+
+.dashboard-event-card:hover {
+    border-color: var(--primary);
+    transform: translateY(-2px);
+}
+
+.dashboard-event-title {
+    color: var(--text-primary);
+    font-size: 12px;
+    font-weight: 750;
+    overflow-wrap: anywhere;
+}
+
+.dashboard-event-date {
+    flex: 0 0 auto;
+    color: var(--primary);
+    font-size: 10px;
+    font-weight: 800;
+}
+
+
+/* =========================================================
+   11. EMPTY STATES
+   ========================================================= */
+
+#page-dashboard .empty-state.compact {
+    padding: 22px 14px;
+    border: 1px dashed var(--border);
+    border-radius: 14px;
+    background: var(--surface-soft);
+    text-align: center;
+}
+
+#page-dashboard .empty-state.compact i {
+    width: 26px;
+    height: 26px;
+    margin-bottom: 8px;
+    color: var(--text-muted);
+}
+
+#page-dashboard .empty-state.compact p {
+    color: var(--text-secondary);
+    font-size: 11px;
+}
+
+#page-dashboard .empty-state.compact .text-button {
+    margin-top: 10px;
+    padding: 7px 11px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--primary-light);
+    color: var(--primary);
+    font-size: 11px;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+
+/* =========================================================
+   12. MOBILE BOTTOM NAVIGATION
+   ========================================================= */
 
 .mobile-bottom-nav {
     padding: 8px 10px max(8px, env(safe-area-inset-bottom));
@@ -561,7 +798,10 @@
 .mobile-nav-item {
     min-height: 54px;
     border-radius: 15px;
-    transition: background .2s ease, color .2s ease, transform .2s ease;
+    transition:
+        background .2s ease,
+        color .2s ease,
+        transform .2s ease;
 }
 
 .mobile-nav-item:active {
@@ -574,13 +814,17 @@
 }
 
 .mobile-nav-main .mobile-nav-main-icon {
-    box-shadow: 0 7px 18px color-mix(in srgb, var(--primary) 28%, transparent);
+    box-shadow: 0 7px 18px color-mix(
+        in srgb,
+        var(--primary) 28%,
+        transparent
+    );
 }
 
 
-/* ---------------------------------------------------------
-   9. MOBILE MORE MENU
---------------------------------------------------------- */
+/* =========================================================
+   13. MOBILE MORE MENU
+   ========================================================= */
 
 .mobile-more-menu {
     border: 1px solid var(--border);
@@ -597,6 +841,7 @@
 }
 
 .mobile-more-header h3 {
+    color: var(--text-primary);
     font-size: 17px;
     font-weight: 800;
     letter-spacing: -.3px;
@@ -621,8 +866,12 @@
     font: inherit;
     font-size: 11px;
     font-weight: 700;
-    transition: transform .2s ease, border-color .2s ease,
-        background .2s ease, box-shadow .2s ease;
+    cursor: pointer;
+    transition:
+        transform .2s ease,
+        border-color .2s ease,
+        background .2s ease,
+        box-shadow .2s ease;
 }
 
 .mobile-more-grid button i {
@@ -633,23 +882,31 @@
 
 .mobile-more-grid button:hover,
 .mobile-more-grid button:focus-visible {
-    border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+    border-color: color-mix(
+        in srgb,
+        var(--primary) 45%,
+        var(--border)
+    );
     background: var(--primary-light);
     box-shadow: var(--shadow-sm);
     transform: translateY(-2px);
 }
 
 
-/* ---------------------------------------------------------
-   10. CUSTOM TIMER
---------------------------------------------------------- */
+/* =========================================================
+   14. CUSTOM TIMER
+   ========================================================= */
 
 .focusly-custom-duration {
     margin-top: 17px;
     padding: 18px;
     border: 1px solid var(--border);
     border-radius: 18px;
-    background: linear-gradient(145deg, var(--surface), var(--surface-soft));
+    background: linear-gradient(
+        145deg,
+        var(--surface),
+        var(--surface-soft)
+    );
 }
 
 .focusly-custom-heading {
@@ -704,11 +961,16 @@
     background: var(--surface);
     font: inherit;
     font-size: 13px;
+    transition: border-color .2s ease, box-shadow .2s ease;
 }
 
 .focusly-custom-input:focus {
     border-color: var(--primary);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 13%, transparent);
+    box-shadow: 0 0 0 3px color-mix(
+        in srgb,
+        var(--primary) 13%,
+        transparent
+    );
 }
 
 .focusly-duration-fields {
@@ -741,7 +1003,11 @@
     font-size: 12px;
     font-weight: 800;
     cursor: pointer;
-    box-shadow: 0 7px 17px color-mix(in srgb, var(--primary) 22%, transparent);
+    box-shadow: 0 7px 17px color-mix(
+        in srgb,
+        var(--primary) 22%,
+        transparent
+    );
     transition: transform .2s ease, filter .2s ease;
 }
 
@@ -758,17 +1024,27 @@
 }
 
 .focusly-duration-feedback[data-state="success"] {
-    color: var(--success);
+    color: var(--success, #10b981);
 }
 
 .focusly-duration-feedback[data-state="error"] {
-    color: var(--danger);
+    color: var(--danger, #ef4444);
 }
 
 
-/* ---------------------------------------------------------
-   11. DARK MODE REFINEMENTS
---------------------------------------------------------- */
+/* =========================================================
+   15. DARK MODE
+   ========================================================= */
+
+[data-theme="dark"] .topbar {
+    background: color-mix(in srgb, var(--surface) 94%, transparent);
+    border-color: var(--border);
+}
+
+[data-theme="dark"] .live-clock {
+    background: var(--surface-soft);
+    border-color: var(--border);
+}
 
 [data-theme="dark"] #page-dashboard .welcome-card {
     box-shadow: 0 16px 38px rgba(0, 0, 0, .25);
@@ -789,21 +1065,42 @@
     background: #403222;
 }
 
-[data-theme="dark"] .live-clock {
-    background: var(--surface-soft);
+[data-theme="dark"] .mobile-more-menu {
+    background: var(--surface);
     border-color: var(--border);
 }
 
 [data-theme="dark"] .mobile-more-grid button {
     background: var(--surface-soft);
+    color: var(--text-primary);
+}
+
+[data-theme="dark"] .focusly-custom-duration {
+    background: var(--surface);
+    border-color: var(--border);
 }
 
 
-/* ---------------------------------------------------------
-   12. RESPONSIVE DESIGN
---------------------------------------------------------- */
+/* =========================================================
+   16. TABLET RESPONSIVE
+   ========================================================= */
+
+@media (max-width: 1100px) {
+    #page-dashboard .dashboard-grid {
+        gap: 13px;
+    }
+
+    #page-dashboard .stat-card {
+        padding: 15px;
+    }
+}
 
 @media (max-width: 900px) {
+    .mobile-menu-toggle,
+    #mobile-menu-toggle {
+        display: inline-flex;
+    }
+
     .topbar {
         min-height: 70px;
         gap: 11px;
@@ -828,6 +1125,11 @@
         grid-template-columns: 1fr;
     }
 }
+
+
+/* =========================================================
+   17. MOBILE RESPONSIVE
+   ========================================================= */
 
 @media (max-width: 700px) {
     .topbar {
@@ -926,6 +1228,11 @@
     }
 }
 
+
+/* =========================================================
+   18. SMALL MOBILE
+   ========================================================= */
+
 @media (max-width: 480px) {
     .breadcrumb > span,
     .breadcrumb > i {
@@ -1020,6 +1327,11 @@
     }
 }
 
+
+/* =========================================================
+   19. EXTRA SMALL DEVICES
+   ========================================================= */
+
 @media (max-width: 360px) {
     .breadcrumb {
         max-width: 70px;
@@ -1042,19 +1354,56 @@
     #page-dashboard .welcome-art {
         display: none;
     }
+
+    #page-dashboard .dashboard-grid {
+        gap: 8px;
+    }
+
+    #page-dashboard .stat-card {
+        padding: 11px;
+    }
 }
 
 
-/* ---------------------------------------------------------
-   13. ACCESSIBILITY
---------------------------------------------------------- */
+/* =========================================================
+   20. KEYBOARD ACCESSIBILITY
+   ========================================================= */
+
+.mobile-more-grid button:focus-visible,
+#page-dashboard .quick-links button:focus-visible,
+#page-dashboard .text-button:focus-visible,
+.focusly-apply-button:focus-visible {
+    outline: 3px solid color-mix(
+        in srgb,
+        var(--primary) 45%,
+        transparent
+    );
+    outline-offset: 3px;
+}
+
+.dashboard-subject-card:focus-visible,
+.dashboard-task-card:focus-visible,
+.dashboard-event-card:focus-visible {
+    outline: 3px solid var(--primary);
+    outline-offset: 3px;
+}
+
+
+/* =========================================================
+   21. REDUCED MOTION
+   ========================================================= */
 
 @media (prefers-reduced-motion: reduce) {
     .mobile-nav-item,
     .mobile-more-grid button,
     .focusly-apply-button,
     #page-dashboard .stat-card,
-    #page-dashboard .welcome-card .light-button {
+    #page-dashboard .welcome-card .light-button,
+    .dashboard-subject-card,
+    .dashboard-task-card,
+    .dashboard-event-card {
+        scroll-behavior: auto !important;
+        animation: none !important;
         transition: none !important;
     }
 }
