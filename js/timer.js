@@ -1,50 +1,61 @@
 /* =========================================================
-   FOCUSLY — COMPLETE FOCUS TIMER MODULE
+   FOCUSLY — PREMIUM MULTICOLOR TIMER
    File: js/timer.js
-   Version: 3.0.0
+   Version: 4.0.0
 
    Features:
    - Focus / Short Break / Long Break
-   - Start / Pause / Resume
-   - Reset / Skip
+   - Start / Pause / Resume / Reset / Skip
    - Custom duration support
    - Persistent timer state
    - Session statistics
-   - Completion sound and notification
+   - Subject and task tracking
+   - Multicolor animated progress ring
+   - Focus / Break color themes
+   - Final 10 seconds gentle Ting sound
+   - Final 3 seconds countdown sound
+   - Completion alarm
+   - Sound toggle
    - Background timer recovery
-   - Smooth UI animations
+   - Responsive visual enhancements
    - Reduced motion accessibility
    ========================================================= */
 
 (() => {
     "use strict";
 
-    if (window.FocuslyTimer) {
-        return;
-    }
+    if (window.FocuslyTimer) return;
+
+    /* =====================================================
+       1. CONFIGURATION
+       ===================================================== */
 
     const STORAGE_KEY = "focusly_timer_v1";
+    const SOUND_KEY = "focusly_timer_sound_enabled";
 
     const MODE_CONFIG = {
         focus: {
             label: "Focus Session",
             statusLabel: "READY TO FOCUS",
             setting: "focusDuration",
-            fallback: 25
+            fallback: 25,
+            theme: "focus"
         },
 
         shortBreak: {
             label: "Short Break",
             statusLabel: "SHORT BREAK",
             setting: "shortBreakDuration",
-            fallback: 5
+            fallback: 5,
+            theme: "short"
         },
 
         longBreak: {
             label: "Long Break",
             statusLabel: "LONG BREAK",
             setting: "longBreakDuration",
-            fallback: 15
+            fallback: 15,
+            theme: "long"
         }
     };
 
@@ -90,162 +101,12 @@
     let completionHandled = false;
     let notificationRequested = false;
 
-    const CIRCUMFERENCE = 2 * Math.PI * 135;
+    let lastSoundSecond = null;
+    let audioContext = null;
+    let soundEnabled = true;
 
     /* =====================================================
-       ANIMATION STYLES
-       ===================================================== */
-
-    function injectAnimationStyles() {
-        if (document.getElementById("focusly-timer-motion")) {
-            return;
-        }
-
-        const style = document.createElement("style");
-
-        style.id = "focusly-timer-motion";
-
-        style.textContent = `
-            #page-timer .timer-progress-ring {
-                transition:
-                    filter 350ms ease,
-                    transform 350ms ease,
-                    opacity 350ms ease;
-
-                will-change: transform, filter;
-            }
-
-            #page-timer .timer-progress-ring.timer-running {
-                animation: focuslyTimerGlow 3s ease-in-out infinite;
-            }
-
-            #page-timer .timer-progress-ring.timer-paused {
-                animation: focuslyTimerPaused 1.8s ease-in-out infinite;
-            }
-
-            #page-timer .timer-progress-ring.timer-complete {
-                animation: focuslyTimerComplete 650ms ease;
-            }
-
-            #page-timer #timer-display {
-                transition:
-                    transform 250ms ease,
-                    opacity 250ms ease;
-            }
-
-            #page-timer #timer-display.timer-tick {
-                animation: focuslyTimerTick 300ms ease;
-            }
-
-            #page-timer .timer-start {
-                transition:
-                    transform 180ms ease,
-                    filter 180ms ease,
-                    opacity 180ms ease;
-            }
-
-            #page-timer .timer-start:active,
-            #page-timer #timer-reset:active,
-            #page-timer #timer-skip:active {
-                transform: scale(.96);
-            }
-
-            #page-timer .timer-toast {
-                opacity: 0;
-                transform: translateY(8px);
-
-                transition:
-                    opacity 220ms ease,
-                    transform 220ms ease;
-            }
-
-            #page-timer .timer-toast.visible {
-                opacity: 1;
-                transform: translateY(0);
-            }
-
-            @keyframes focuslyTimerGlow {
-                0%, 100% {
-                    filter: drop-shadow(
-                        0 0 2px
-                        color-mix(
-                            in srgb,
-                            var(--primary, #104E5E) 10%,
-                            transparent
-                        )
-                    );
-                }
-
-                50% {
-                    filter: drop-shadow(
-                        0 0 9px
-                        color-mix(
-                            in srgb,
-                            var(--primary, #104E5E) 30%,
-                            transparent
-                        )
-                    );
-                }
-            }
-
-            @keyframes focuslyTimerPaused {
-                0%, 100% {
-                    opacity: 1;
-                }
-
-                50% {
-                    opacity: .72;
-                }
-            }
-
-            @keyframes focuslyTimerComplete {
-                0% {
-                    transform: scale(1);
-                }
-
-                45% {
-                    transform: scale(1.07);
-                }
-
-                75% {
-                    transform: scale(.97);
-                }
-
-                100% {
-                    transform: scale(1);
-                }
-            }
-
-            @keyframes focuslyTimerTick {
-                0% {
-                    transform: scale(1);
-                }
-
-                45% {
-                    transform: scale(1.025);
-                }
-
-                100% {
-                    transform: scale(1);
-                }
-            }
-
-            @media (prefers-reduced-motion: reduce) {
-                #page-timer .timer-progress-ring,
-                #page-timer #timer-display,
-                #page-timer .timer-start,
-                #page-timer .timer-toast {
-                    animation: none !important;
-                    transition: none !important;
-                }
-            }
-        `;
-
-        document.head.appendChild(style);
-    }
-
-    /* =====================================================
-       DOM HELPERS
+       2. DOM HELPERS
        ===================================================== */
 
     function getElement(selector) {
@@ -311,7 +172,6 @@
         }
 
         toast.textContent = message;
-
         toast.classList.add("visible");
 
         clearTimeout(showMessage.timeout);
@@ -322,7 +182,320 @@
     }
 
     /* =====================================================
-       STORAGE
+       3. PREMIUM TIMER DESIGN
+       ===================================================== */
+
+    function injectAnimationStyles() {
+        if (document.getElementById("focusly-premium-timer-style")) {
+            return;
+        }
+
+        const style = document.createElement("style");
+
+        style.id = "focusly-premium-timer-style";
+
+        style.textContent = `
+
+            #page-timer {
+                --timer-color-1: #22D3EE;
+                --timer-color-2: #3B82F6;
+                --timer-color-3: #8B5CF6;
+                --timer-color-4: #EC4899;
+                --timer-glow: rgba(59,130,246,.22);
+            }
+
+            #page-timer[data-timer-mode="focus"] {
+                --timer-color-1: #22D3EE;
+                --timer-color-2: #3B82F6;
+                --timer-color-3: #8B5CF6;
+                --timer-color-4: #EC4899;
+                --timer-glow: rgba(59,130,246,.24);
+            }
+
+            #page-timer[data-timer-mode="short"] {
+                --timer-color-1: #34D399;
+                --timer-color-2: #14B8A6;
+                --timer-color-3: #06B6D4;
+                --timer-color-4: #60A5FA;
+                --timer-glow: rgba(20,184,166,.24);
+            }
+
+            #page-timer[data-timer-mode="long"] {
+                --timer-color-1: #A78BFA;
+                --timer-color-2: #8B5CF6;
+                --timer-color-3: #6366F1;
+                --timer-color-4: #EC4899;
+                --timer-glow: rgba(139,92,246,.24);
+            }
+
+            #page-timer .timer-progress-ring {
+                position: relative;
+                isolation: isolate;
+                border-radius: 50%;
+                transition:
+                    transform .35s ease,
+                    filter .35s ease;
+            }
+
+            #page-timer .timer-progress-ring::before {
+                content: "";
+                position: absolute;
+                inset: 0;
+                z-index: 0;
+                border-radius: inherit;
+
+                background:
+                    conic-gradient(
+                        from -90deg,
+                        var(--timer-color-1) 0%,
+                        var(--timer-color-2) 28%,
+                        var(--timer-color-3) 58%,
+                        var(--timer-color-4) 82%,
+                        var(--timer-color-1) 100%
+                    );
+
+                -webkit-mask:
+                    radial-gradient(
+                        farthest-side,
+                        transparent calc(100% - 12px),
+                        #000 calc(100% - 11px)
+                    );
+
+                mask:
+                    radial-gradient(
+                        farthest-side,
+                        transparent calc(100% - 12px),
+                        #000 calc(100% - 11px)
+                    );
+
+                transform: rotate(0deg);
+                transition: filter .3s ease;
+            }
+
+            #page-timer .timer-progress-ring::after {
+                content: "";
+                position: absolute;
+                inset: 13px;
+                z-index: -1;
+                border-radius: inherit;
+                background: var(--card-bg, var(--surface, #fff));
+            }
+
+            #page-timer .timer-progress-ring.timer-running {
+                animation: focuslyRingFloat 3s ease-in-out infinite;
+                filter: drop-shadow(0 0 12px var(--timer-glow));
+            }
+
+            #page-timer .timer-progress-ring.timer-paused {
+                filter: saturate(.65);
+            }
+
+            #page-timer .timer-progress-ring.timer-complete {
+                animation: focuslyRingCelebration .8s ease;
+                filter: drop-shadow(0 0 18px var(--timer-glow));
+            }
+
+            #page-timer #timer-display {
+                position: relative;
+                z-index: 2;
+                font-variant-numeric: tabular-nums;
+                transition: transform .2s ease;
+            }
+
+            #page-timer #timer-display.timer-tick {
+                animation: focuslyNumberTick .28s ease;
+            }
+
+            #page-timer #timer-display.timer-countdown {
+                animation: focuslyCountdownPulse .55s ease;
+            }
+
+            #page-timer .timer-start {
+                transition:
+                    transform .2s ease,
+                    box-shadow .2s ease,
+                    filter .2s ease;
+            }
+
+            #page-timer .timer-start:active,
+            #page-timer #timer-reset:active,
+            #page-timer #timer-skip:active {
+                transform: scale(.96);
+            }
+
+            #page-timer .timer-start:hover {
+                filter: brightness(1.08);
+            }
+
+            #page-timer .timer-toast {
+                opacity: 0;
+                transform: translateY(8px);
+                transition:
+                    opacity .22s ease,
+                    transform .22s ease;
+            }
+
+            #page-timer .timer-toast.visible {
+                opacity: 1;
+                transform: translateY(0);
+            }
+
+            #page-timer .focusly-timer-audio {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                flex-wrap: wrap;
+                gap: 10px;
+                margin: 14px auto;
+                max-width: 100%;
+            }
+
+            #page-timer .focusly-sound-toggle {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 8px;
+                min-height: 42px;
+                padding: 9px 15px;
+                border: 1px solid var(--border-color, #DCE6EA);
+                border-radius: 999px;
+                background: var(--card-bg, var(--surface, #fff));
+                color: var(--text-color, var(--primaryText, #142F46));
+                font: inherit;
+                font-size: 13px;
+                cursor: pointer;
+                transition: .2s ease;
+            }
+
+            #page-timer .focusly-sound-toggle[aria-pressed="true"] {
+                border-color: var(--timer-color-2);
+                background: color-mix(
+                    in srgb,
+                    var(--timer-color-2) 10%,
+                    transparent
+                );
+            }
+
+            #page-timer .focusly-sound-toggle:focus-visible {
+                outline: 3px solid var(--timer-color-2);
+                outline-offset: 3px;
+            }
+
+            #page-timer .focusly-sound-indicator {
+                width: 8px;
+                height: 8px;
+                border-radius: 50%;
+                background: #9CA3AF;
+            }
+
+            #page-timer .focusly-sound-toggle[aria-pressed="true"]
+            .focusly-sound-indicator {
+                background: #10B981;
+                box-shadow: 0 0 8px rgba(16,185,129,.6);
+            }
+
+            @keyframes focuslyRingFloat {
+                0%, 100% {
+                    transform: scale(1);
+                }
+
+                50% {
+                    transform: scale(1.012);
+                }
+            }
+
+            @keyframes focuslyRingCelebration {
+                0% {
+                    transform: scale(1);
+                }
+
+                35% {
+                    transform: scale(1.07) rotate(4deg);
+                }
+
+                70% {
+                    transform: scale(.97) rotate(-3deg);
+                }
+
+                100% {
+                    transform: scale(1);
+                }
+            }
+
+            @keyframes focuslyNumberTick {
+                0% {
+                    transform: scale(1);
+                }
+
+                45% {
+                    transform: scale(1.035);
+                }
+
+                100% {
+                    transform: scale(1);
+                }
+            }
+
+            @keyframes focuslyCountdownPulse {
+                0% {
+                    transform: scale(1);
+                }
+
+                45% {
+                    transform: scale(1.1);
+                }
+
+                100% {
+                    transform: scale(1);
+                }
+            }
+
+            @media (max-width: 600px) {
+                #page-timer .focusly-timer-audio {
+                    gap: 8px;
+                    margin: 10px auto;
+                }
+
+                #page-timer .focusly-sound-toggle {
+                    min-height: 44px;
+                    padding: 10px 14px;
+                    font-size: 12px;
+                }
+
+                #page-timer .timer-progress-ring::before {
+                    -webkit-mask:
+                        radial-gradient(
+                            farthest-side,
+                            transparent calc(100% - 10px),
+                            #000 calc(100% - 9px)
+                        );
+
+                    mask:
+                        radial-gradient(
+                            farthest-side,
+                            transparent calc(100% - 10px),
+                            #000 calc(100% - 9px)
+                        );
+                }
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                #page-timer .timer-progress-ring,
+                #page-timer #timer-display,
+                #page-timer .timer-start,
+                #page-timer .timer-toast,
+                #page-timer .focusly-sound-toggle {
+                    animation: none !important;
+                    transition: none !important;
+                }
+            }
+        `;
+
+        document.head.appendChild(style);
+    }
+
+    /* =====================================================
+       4. STORAGE
        ===================================================== */
 
     function getStorage() {
@@ -347,9 +520,9 @@
 
         if (!config) return 25 * 60;
 
-        const settings = getSettings();
-
-        const minutes = Number(settings[config.setting]);
+        const minutes = Number(
+            getSettings()[config.setting]
+        );
 
         const safeMinutes =
             Number.isFinite(minutes) &&
@@ -491,9 +664,7 @@
     function saveState() {
         const storage = getStorage();
 
-        if (!storage?.saveTimerState) {
-            return;
-        }
+        if (!storage?.saveTimerState) return;
 
         try {
             storage.saveTimerState({
@@ -533,7 +704,365 @@
     }
 
     /* =====================================================
-       SUBJECT AND TASK
+       5. SOUND SYSTEM
+       ===================================================== */
+
+    function loadSoundPreference() {
+        try {
+            const saved = localStorage.getItem(SOUND_KEY);
+
+            if (saved === "false") {
+                soundEnabled = false;
+            } else if (saved === "true") {
+                soundEnabled = true;
+            } else {
+                soundEnabled =
+                    getSettings().soundEnabled !== false;
+            }
+
+        } catch (error) {
+            soundEnabled =
+                getSettings().soundEnabled !== false;
+        }
+    }
+
+    function saveSoundPreference() {
+        try {
+            localStorage.setItem(
+                SOUND_KEY,
+                String(soundEnabled)
+            );
+        } catch (error) {
+            console.warn(
+                "[Focusly Timer] Sound preference could not be saved.",
+                error
+            );
+        }
+    }
+
+    function updateSoundButton() {
+        const button = document.getElementById(
+            "focusly-sound-toggle"
+        );
+
+        if (!button) return;
+
+        button.setAttribute(
+            "aria-pressed",
+            String(soundEnabled)
+        );
+
+        const label = button.querySelector(
+            ".focusly-sound-label"
+        );
+
+        if (label) {
+            label.textContent = soundEnabled
+                ? "Sound On"
+                : "Sound Off";
+        }
+
+        const icon = button.querySelector(
+            ".focusly-sound-icon"
+        );
+
+        if (icon) {
+            icon.textContent = soundEnabled
+                ? "♪"
+                : "×";
+        }
+    }
+
+    function createSoundControls() {
+        const page = getPage();
+
+        if (!page) return;
+
+        if (
+            document.getElementById(
+                "focusly-timer-audio-controls"
+            )
+        ) {
+            updateSoundButton();
+            return;
+        }
+
+        const container = document.createElement("div");
+
+        container.id = "focusly-timer-audio-controls";
+        container.className = "focusly-timer-audio";
+
+        const button = document.createElement("button");
+
+        button.type = "button";
+        button.id = "focusly-sound-toggle";
+        button.className = "focusly-sound-toggle";
+
+        button.innerHTML = `
+            <span class="focusly-sound-indicator"></span>
+            <span class="focusly-sound-icon" aria-hidden="true">♪</span>
+            <span class="focusly-sound-label">Sound On</span>
+        `;
+
+        button.addEventListener("click", () => {
+            soundEnabled = !soundEnabled;
+
+            saveSoundPreference();
+            updateSoundButton();
+
+            if (!soundEnabled) {
+                stopAudio();
+                showMessage("Timer sounds turned off.");
+            } else {
+                showMessage("Timer sounds turned on.");
+                unlockAudio();
+            }
+        });
+
+        container.appendChild(button);
+
+        const status = getElement(SELECTORS.status);
+        const start = getElement(SELECTORS.start);
+
+        if (status?.parentElement) {
+            status.insertAdjacentElement(
+                "afterend",
+                container
+            );
+        } else if (start?.parentElement) {
+            start.insertAdjacentElement(
+                "beforebegin",
+                container
+            );
+        } else {
+            page.appendChild(container);
+        }
+
+        updateSoundButton();
+    }
+
+    function getAudioContext() {
+        const AudioContextClass =
+            window.AudioContext ||
+            window.webkitAudioContext;
+
+        if (!AudioContextClass) return null;
+
+        if (!audioContext) {
+            audioContext = new AudioContextClass();
+        }
+
+        return audioContext;
+    }
+
+    function unlockAudio() {
+        if (!soundEnabled) return;
+
+        try {
+            const context = getAudioContext();
+
+            if (!context) return;
+
+            if (context.state === "suspended") {
+                context.resume();
+            }
+        } catch (error) {
+            console.warn(
+                "[Focusly Timer] Audio could not be unlocked.",
+                error
+            );
+        }
+    }
+
+    function playTone(
+        frequency = 660,
+        duration = 0.15,
+        volume = 0.12,
+        type = "sine"
+    ) {
+        if (!soundEnabled) return;
+
+        try {
+            const context = getAudioContext();
+
+            if (!context) return;
+
+            if (context.state === "suspended") {
+                context.resume();
+            }
+
+            const oscillator = context.createOscillator();
+            const gain = context.createGain();
+
+            const now = context.currentTime;
+
+            oscillator.type = type;
+            oscillator.frequency.setValueAtTime(
+                frequency,
+                now
+            );
+
+            gain.gain.setValueAtTime(
+                Math.max(0.001, volume),
+                now
+            );
+
+            gain.gain.exponentialRampToValueAtTime(
+                0.001,
+                now + duration
+            );
+
+            oscillator.connect(gain);
+            gain.connect(context.destination);
+
+            oscillator.start(now);
+            oscillator.stop(now + duration);
+
+        } catch (error) {
+            console.warn(
+                "[Focusly Timer] Tone playback failed.",
+                error
+            );
+        }
+    }
+
+    function playTingSound() {
+        playTone(1050, 0.12, 0.055, "sine");
+    }
+
+    function playCountdownSound(number) {
+        const frequencies = {
+            3: 660,
+            2: 780,
+            1: 920
+        };
+
+        playTone(
+            frequencies[number] || 780,
+            0.32,
+            0.11,
+            "triangle"
+        );
+    }
+
+    function playCompletionSound() {
+        if (!soundEnabled) return;
+
+        const context = getAudioContext();
+
+        if (!context) return;
+
+        if (context.state === "suspended") {
+            context.resume();
+        }
+
+        const notes = [
+            { frequency: 660, delay: 0 },
+            { frequency: 830, delay: 0.22 },
+            { frequency: 990, delay: 0.44 }
+        ];
+
+        notes.forEach(note => {
+            try {
+                const oscillator = context.createOscillator();
+                const gain = context.createGain();
+
+                const startAt =
+                    context.currentTime + note.delay;
+
+                oscillator.type = "sine";
+
+                oscillator.frequency.setValueAtTime(
+                    note.frequency,
+                    startAt
+                );
+
+                gain.gain.setValueAtTime(
+                    0.001,
+                    startAt
+                );
+
+                gain.gain.linearRampToValueAtTime(
+                    0.17,
+                    startAt + 0.04
+                );
+
+                gain.gain.exponentialRampToValueAtTime(
+                    0.001,
+                    startAt + 0.65
+                );
+
+                oscillator.connect(gain);
+                gain.connect(context.destination);
+
+                oscillator.start(startAt);
+                oscillator.stop(startAt + 0.68);
+
+            } catch (error) {
+                console.warn(
+                    "[Focusly Timer] Completion tone failed.",
+                    error
+                );
+            }
+        });
+    }
+
+    function stopAudio() {
+        if (!audioContext) return;
+
+        try {
+            if (audioContext.state === "running") {
+                audioContext.suspend();
+            }
+        } catch (error) {
+            console.warn(
+                "[Focusly Timer] Audio suspend failed.",
+                error
+            );
+        }
+    }
+
+    function handleCountdownSound() {
+        if (!soundEnabled) return;
+
+        const remaining = state.remaining;
+
+        if (
+            remaining < 1 ||
+            remaining > 10 ||
+            remaining === lastSoundSecond
+        ) {
+            return;
+        }
+
+        lastSoundSecond = remaining;
+
+        if (remaining <= 3) {
+            playCountdownSound(remaining);
+            animateCountdown();
+        } else {
+            playTingSound();
+        }
+    }
+
+    function resetSoundSequence() {
+        lastSoundSecond = null;
+    }
+
+    function animateCountdown() {
+        const display = getElement(SELECTORS.display);
+
+        if (!display) return;
+
+        display.classList.remove("timer-countdown");
+
+        void display.offsetWidth;
+
+        display.classList.add("timer-countdown");
+    }
+
+    /* =====================================================
+       6. SUBJECT AND TASK
        ===================================================== */
 
     function populateSubjects() {
@@ -627,7 +1156,7 @@
     }
 
     /* =====================================================
-       STATISTICS
+       7. STATISTICS
        ===================================================== */
 
     function getStudySessions() {
@@ -709,7 +1238,7 @@
     }
 
     /* =====================================================
-       TIMER ENGINE
+       8. TIMER ENGINE
        ===================================================== */
 
     function stopTicker() {
@@ -742,8 +1271,10 @@
                 return;
             }
 
+            handleCountdownSound();
             render();
-        }, 250);
+
+        }, 200);
     }
 
     function start() {
@@ -756,6 +1287,12 @@
             state.remaining = state.duration;
             completionHandled = false;
         }
+
+        if (state.status === "idle") {
+            resetSoundSequence();
+        }
+
+        unlockAudio();
 
         state.status = "running";
 
@@ -776,12 +1313,14 @@
     function pause() {
         if (state.status !== "running") return;
 
-        state.remaining = Math.max(
-            0,
-            Math.ceil(
-                (state.endTime - Date.now()) / 1000
-            )
-        );
+        if (Number.isFinite(state.endTime)) {
+            state.remaining = Math.max(
+                0,
+                Math.ceil(
+                    (state.endTime - Date.now()) / 1000
+                )
+            );
+        }
 
         state.status = "paused";
         state.endTime = null;
@@ -794,6 +1333,9 @@
 
     function reset() {
         stopTicker();
+        stopAudio();
+
+        resetSoundSequence();
 
         state.status = "idle";
         state.remaining = state.duration;
@@ -812,6 +1354,9 @@
         const normalized = normalizeMode(mode);
 
         stopTicker();
+        stopAudio();
+
+        resetSoundSequence();
 
         state.mode = normalized;
 
@@ -890,6 +1435,9 @@
 
         if (state.mode === normalized) {
             stopTicker();
+            stopAudio();
+
+            resetSoundSequence();
 
             state.duration = value * 60;
             state.remaining = state.duration;
@@ -910,11 +1458,10 @@
     }
 
     function skip() {
-        if (state.status === "running") {
-            pause();
-        }
-
         stopTicker();
+        stopAudio();
+
+        resetSoundSequence();
 
         state.status = "idle";
         state.remaining = state.duration;
@@ -931,7 +1478,7 @@
     }
 
     /* =====================================================
-       SESSION COMPLETION
+       9. SESSION COMPLETION
        ===================================================== */
 
     function saveCompletedFocusSession() {
@@ -978,58 +1525,6 @@
             );
 
             return null;
-        }
-    }
-
-    function playCompletionSound() {
-        if (getSettings().soundEnabled === false) {
-            return;
-        }
-
-        try {
-            const AudioContext =
-                window.AudioContext ||
-                window.webkitAudioContext;
-
-            if (!AudioContext) return;
-
-            const context = new AudioContext();
-
-            const oscillator = context.createOscillator();
-
-            const gain = context.createGain();
-
-            oscillator.type = "sine";
-            oscillator.frequency.value = 660;
-
-            gain.gain.setValueAtTime(
-                0.12,
-                context.currentTime
-            );
-
-            gain.gain.exponentialRampToValueAtTime(
-                0.001,
-                context.currentTime + 0.8
-            );
-
-            oscillator.connect(gain);
-            gain.connect(context.destination);
-
-            oscillator.start();
-
-            oscillator.stop(
-                context.currentTime + 0.8
-            );
-
-            oscillator.onended = () => {
-                context.close();
-            };
-
-        } catch (error) {
-            console.warn(
-                "[Focusly Timer] Sound unavailable.",
-                error
-            );
         }
     }
 
@@ -1112,7 +1607,7 @@
 
             setTimeout(() => {
                 progress.classList.remove("timer-complete");
-            }, 700);
+            }, 850);
         }
 
         showMessage(
@@ -1134,7 +1629,7 @@
     }
 
     /* =====================================================
-       RENDERING
+       10. RENDERING
        ===================================================== */
 
     function renderProgress() {
@@ -1145,21 +1640,30 @@
         if (!progress) return;
 
         const percentage = state.duration > 0
-            ? state.remaining / state.duration
+            ? Math.max(
+                0,
+                Math.min(1, state.remaining / state.duration)
+            )
             : 0;
-
-        const offset =
-            CIRCUMFERENCE * (1 - percentage);
-
-        progress.style.strokeDasharray =
-            String(CIRCUMFERENCE);
-
-        progress.style.strokeDashoffset =
-            String(offset);
 
         progress.style.setProperty(
             "--timer-progress",
             `${percentage * 100}%`
+        );
+
+        progress.setAttribute(
+            "role",
+            "progressbar"
+        );
+
+        progress.setAttribute(
+            "aria-valuemin",
+            "0"
+        );
+
+        progress.setAttribute(
+            "aria-valuemax",
+            "100"
         );
 
         progress.setAttribute(
@@ -1175,6 +1679,11 @@
         progress.classList.toggle(
             "timer-paused",
             state.status === "paused"
+        );
+
+        progress.classList.toggle(
+            "timer-complete",
+            state.status === "completed"
         );
     }
 
@@ -1251,6 +1760,16 @@
         status.textContent = labels[state.status] || "READY";
     }
 
+    function renderTheme() {
+        const page = getPage();
+
+        if (!page) return;
+
+        const theme = MODE_CONFIG[state.mode].theme;
+
+        page.dataset.timerMode = theme;
+    }
+
     function render() {
         const page = getPage();
 
@@ -1280,11 +1799,13 @@
             label.textContent = getModeLabel();
         }
 
+        renderTheme();
         renderStatus();
         renderProgress();
         renderModeButtons();
         renderControls();
         renderStatistics();
+        updateSoundButton();
 
         document.title =
             state.status === "running"
@@ -1293,7 +1814,7 @@
     }
 
     /* =====================================================
-       TIMER RESTORE
+       11. TIMER RESTORE
        ===================================================== */
 
     function restoreTimer() {
@@ -1323,13 +1844,13 @@
             return;
         }
 
+        resetSoundSequence();
+
         startTicker();
     }
 
     /* =====================================================
-       DURATION INPUTS
-       IMPORTANT:
-       These are NUMBER INPUTS, not SELECT ELEMENTS.
+       12. DURATION INPUTS
        ===================================================== */
 
     function initializeDurationControls() {
@@ -1378,7 +1899,7 @@
     }
 
     /* =====================================================
-       EVENT BINDING
+       13. EVENT BINDING
        ===================================================== */
 
     function bindEvents() {
@@ -1390,15 +1911,11 @@
 
         page.dataset.timerBound = "true";
 
-        /* Timer modes */
-
         page.querySelectorAll("[data-mode]").forEach(button => {
             button.addEventListener("click", () => {
                 setMode(button.dataset.mode);
             });
         });
-
-        /* Start / Pause / Resume */
 
         getElement(SELECTORS.start)?.addEventListener(
             "click",
@@ -1411,21 +1928,15 @@
             }
         );
 
-        /* Reset */
-
         getElement(SELECTORS.reset)?.addEventListener(
             "click",
             reset
         );
 
-        /* Skip */
-
         getElement(SELECTORS.skip)?.addEventListener(
             "click",
             skip
         );
-
-        /* Focus duration */
 
         getElement(SELECTORS.focusDuration)?.addEventListener(
             "change",
@@ -1434,16 +1945,12 @@
             }
         );
 
-        /* Short break duration */
-
         getElement(SELECTORS.shortDuration)?.addEventListener(
             "change",
             event => {
                 setDuration("shortBreak", event.target.value);
             }
         );
-
-        /* Long break duration */
 
         getElement(SELECTORS.longDuration)?.addEventListener(
             "change",
@@ -1452,21 +1959,15 @@
             }
         );
 
-        /* Subject */
-
         getElement(SELECTORS.subject)?.addEventListener(
             "change",
             updateSubject
         );
 
-        /* Task */
-
         getElement(SELECTORS.task)?.addEventListener(
             "input",
             updateTask
         );
-
-        /* App visibility recovery */
 
         document.addEventListener(
             "visibilitychange",
@@ -1483,6 +1984,10 @@
             saveState
         );
     }
+
+    /* =====================================================
+       14. BACKGROUND RECOVERY
+       ===================================================== */
 
     function synchronizeRemainingTime() {
         if (
@@ -1517,7 +2022,7 @@
     }
 
     /* =====================================================
-       INITIALIZATION
+       15. INITIALIZATION
        ===================================================== */
 
     function init() {
@@ -1537,6 +2042,8 @@
 
         injectAnimationStyles();
 
+        loadSoundPreference();
+
         state = loadState();
 
         initializeDurationControls();
@@ -1544,6 +2051,8 @@
         populateSubjects();
 
         restoreInputValues();
+
+        createSoundControls();
 
         bindEvents();
 
@@ -1554,12 +2063,12 @@
         saveState();
 
         console.info(
-            "[Focusly Timer] Timer initialized successfully."
+            "[Focusly Timer] Premium Timer initialized."
         );
     }
 
     /* =====================================================
-       PUBLIC API
+       16. PUBLIC API
        ===================================================== */
 
     window.FocuslyTimer = {
@@ -1588,11 +2097,28 @@
 
         getTodaySessions() {
             return getTodaySessions();
+        },
+
+        setSoundEnabled(enabled) {
+            soundEnabled = Boolean(enabled);
+
+            saveSoundPreference();
+            updateSoundButton();
+
+            if (!soundEnabled) {
+                stopAudio();
+            }
+
+            return soundEnabled;
+        },
+
+        isSoundEnabled() {
+            return soundEnabled;
         }
     };
 
     /* =====================================================
-       STARTUP
+       17. STARTUP
        ===================================================== */
 
     if (document.readyState === "loading") {
