@@ -1,12 +1,15 @@
 /* ============================================================
    FOCUSLY — FLASHCARDS CENTER
-   Complete Flashcards & Spaced Repetition Module
+   Version: 6.0.0
+   Storage key: flashcards
+   Features: Flashcards, Search, Filters, Spaced Repetition
    ============================================================ */
 
-(function () {
+(function (window, document) {
     "use strict";
 
     const STORAGE_KEY = "flashcards";
+    const STYLE_ID = "focusly-flashcards-styles";
 
     const state = {
         cards: [],
@@ -18,7 +21,8 @@
         subject: "all",
         editingId: null,
         initialized: false,
-        previousFocus: null
+        previousFocus: null,
+        previousBodyOverflow: ""
     };
 
     const $ = (selector, root = document) =>
@@ -29,16 +33,17 @@
 
     const uid = () =>
         "fc_" + Date.now().toString(36) +
-        Math.random().toString(36).slice(2, 9);
+        "_" + Math.random().toString(36).slice(2, 10);
 
-    const escapeHTML = value =>
-        String(value ?? "").replace(/[&<>"']/g, char => ({
+    function escapeHTML(value) {
+        return String(value ?? "").replace(/[&<>"']/g, char => ({
             "&": "&amp;",
             "<": "&lt;",
             ">": "&gt;",
             '"': "&quot;",
             "'": "&#039;"
         })[char]);
+    }
 
     function today() {
         const date = new Date();
@@ -47,23 +52,44 @@
     }
 
     function dateKey(date) {
-        const year = date.getFullYear();
-        const month = String(date.getMonth() + 1).padStart(2, "0");
-        const day = String(date.getDate()).padStart(2, "0");
-
-        return `${year}-${month}-${day}`;
+        return [
+            date.getFullYear(),
+            String(date.getMonth() + 1).padStart(2, "0"),
+            String(date.getDate()).padStart(2, "0")
+        ].join("-");
     }
 
-    function formatDate(value) {
-        if (!value) return "Not scheduled";
+    function parseDate(value) {
+        if (!value) return null;
+
+        if (typeof value === "string" &&
+            /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+
+            const [year, month, day] = value.split("-").map(Number);
+            const date = new Date(year, month - 1, day);
+
+            if (
+                date.getFullYear() !== year ||
+                date.getMonth() !== month - 1 ||
+                date.getDate() !== day
+            ) {
+                return null;
+            }
+
+            return date;
+        }
 
         const date = new Date(value);
 
-        if (Number.isNaN(date.getTime())) {
-            return "Not scheduled";
-        }
+        return Number.isNaN(date.getTime()) ? null : date;
+    }
 
-        return date.toLocaleDateString(undefined, {
+    function formatDate(value) {
+        const date = parseDate(value);
+
+        if (!date) return "Not scheduled";
+
+        return date.toLocaleDateString("en-US", {
             day: "numeric",
             month: "short",
             year: "numeric"
@@ -79,64 +105,140 @@
             return;
         }
 
-        document.dispatchEvent(new CustomEvent("focusly:toast", {
-            detail: { message, type }
-        }));
+        document.dispatchEvent(
+            new CustomEvent("focusly:toast", {
+                detail: { message, type }
+            })
+        );
     }
 
-    /* =========================================================
+    function emitUpdate(action) {
+        const detail = {
+            source: "flashcards",
+            action,
+            total: state.cards.length,
+            due: getDueCards().length,
+            timestamp: Date.now()
+        };
+
+        [
+            "focusly:flashcards-updated",
+            "focusly:data-changed"
+        ].forEach(name => {
+            document.dispatchEvent(
+                new CustomEvent(name, { detail })
+            );
+        });
+    }
+
+    /* ============================================================
        STORAGE
-       ========================================================= */
+    ============================================================ */
+
+    function storage() {
+        return window.FocuslyStorage;
+    }
+
+    function normalizeCard(card) {
+        if (!card || typeof card !== "object") return null;
+
+        const front = String(card.front || "").trim();
+        const back = String(card.back || "").trim();
+
+        if (!front || !back) return null;
+
+        const interval = Number(card.interval);
+        const ease = Number(card.ease);
+
+        return {
+            ...card,
+            id: String(card.id || uid()),
+            front: front.slice(0, 2000),
+            back: back.slice(0, 4000),
+            subjectId: card.subjectId == null
+                ? ""
+                : String(card.subjectId),
+            category: String(card.category || "").slice(0, 100),
+            createdAt: card.createdAt || new Date().toISOString(),
+            updatedAt: card.updatedAt || null,
+            lastReviewed: card.lastReviewed || null,
+            nextReview: card.nextReview || null,
+            reviewCount: Math.max(
+                0,
+                Number(card.reviewCount) || 0
+            ),
+            interval: Number.isFinite(interval)
+                ? Math.max(0, interval)
+                : 0,
+            ease: Number.isFinite(ease)
+                ? Math.max(1.3, Math.min(3.5, ease))
+                : 2.5
+        };
+    }
 
     function loadCards() {
         try {
-            const saved = window.FocuslyStorage.get(STORAGE_KEY);
+            if (!storage()) return false;
+
+            const saved = storage().get(STORAGE_KEY);
 
             state.cards = Array.isArray(saved)
-                ? saved.filter(card =>
-                    card &&
-                    typeof card.id === "string" &&
-                    typeof card.front === "string" &&
-                    typeof card.back === "string"
-                )
+                ? saved.map(normalizeCard).filter(Boolean)
                 : [];
+
+            return true;
+
         } catch (error) {
-            console.error("Flashcards load error:", error);
+            console.error("[Flashcards] Load failed:", error);
             state.cards = [];
+            return false;
         }
     }
 
     function saveCards() {
         try {
-            if (!window.FocuslyStorage) {
-                throw new Error("Storage unavailable");
+            if (!storage()) {
+                notify("Storage is unavailable.", "error");
+                return false;
             }
 
-            return window.FocuslyStorage.set(
+            const result = storage().set(
                 STORAGE_KEY,
                 state.cards
-            ) !== false;
+            );
+
+            return result !== false;
+
         } catch (error) {
-            console.error("Flashcards save error:", error);
+            console.error("[Flashcards] Save failed:", error);
             notify("Unable to save flashcards.", "error");
             return false;
         }
     }
 
-    /* =========================================================
+    /* ============================================================
        SUBJECTS
-       ========================================================= */
+    ============================================================ */
 
     function getSubjects() {
         try {
-            const subjects = window.FocuslyStorage.get("subjects");
-            return Array.isArray(subjects) ? subjects : [];
-        } catch {
+            const subjects = storage()?.get("subjects");
+
+            return Array.isArray(subjects)
+                ? subjects.filter(item =>
+                    item && item.id !== undefined
+                )
+                : [];
+
+        } catch (error) {
+            console.error("[Flashcards] Subject load failed:", error);
             return [];
         }
     }
 
     function getSubjectName(id) {
+        if (!id) return "General";
+
         const subject = getSubjects().find(item =>
             String(item.id) === String(id)
         );
@@ -148,23 +250,57 @@
         return getSubjects().map(subject => `
             <option
                 value="${escapeHTML(subject.id)}"
-                ${String(subject.id) === String(selected) ? "selected" : ""}
+                ${String(subject.id) === String(selected)
+                    ? "selected"
+                    : ""}
             >
-                ${escapeHTML(subject.name)}
+                ${escapeHTML(subject.name || "Untitled Subject")}
             </option>
         `).join("");
     }
 
-    /* =========================================================
-       REVIEW HELPERS
-       ========================================================= */
+    function refreshSubjectOptions() {
+        const filter = $("#ffc-subject-filter");
+        const select = $("#ffc-subject");
+
+        if (filter) {
+            const current = state.subject;
+
+            filter.innerHTML = `
+                <option value="all">All Subjects</option>
+                ${subjectOptions()}
+            `;
+
+            filter.value = current;
+
+            if (filter.value !== current) {
+                state.subject = "all";
+                filter.value = "all";
+            }
+        }
+
+        if (select) {
+            const current = select.value;
+
+            select.innerHTML = `
+                <option value="">General</option>
+                ${subjectOptions()}
+            `;
+
+            select.value = current;
+        }
+    }
+
+    /* ============================================================
+       REVIEW SYSTEM
+    ============================================================ */
 
     function isDue(card) {
         if (!card.nextReview) return true;
 
-        const due = new Date(card.nextReview);
+        const due = parseDate(card.nextReview);
 
-        if (Number.isNaN(due.getTime())) return true;
+        if (!due) return true;
 
         due.setHours(0, 0, 0, 0);
 
@@ -176,34 +312,45 @@
     }
 
     function getNewCards() {
-        return state.cards.filter(card => !card.lastReviewed);
+        return state.cards.filter(card =>
+            !card.lastReviewed
+        );
     }
 
     function getReviewedCards() {
-        return state.cards.filter(card => Boolean(card.lastReviewed));
+        return state.cards.filter(card =>
+            Boolean(card.lastReviewed)
+        );
     }
 
     function getFilteredCards() {
-        let cards = [...state.cards];
+        let result = [...state.cards];
 
         if (state.mode === "due") {
-            cards = cards.filter(isDue);
-        } else if (state.mode === "new") {
-            cards = cards.filter(card => !card.lastReviewed);
-        } else if (state.mode === "reviewed") {
-            cards = cards.filter(card => Boolean(card.lastReviewed));
-        }
+            result = result.filter(isDue);
 
-        if (state.subject !== "all") {
-            cards = cards.filter(card =>
-                String(card.subjectId || "") === String(state.subject)
+        } else if (state.mode === "new") {
+            result = result.filter(card =>
+                !card.lastReviewed
+            );
+
+        } else if (state.mode === "reviewed") {
+            result = result.filter(card =>
+                Boolean(card.lastReviewed)
             );
         }
 
-        if (state.search.trim()) {
-            const query = state.search.trim().toLowerCase();
+        if (state.subject !== "all") {
+            result = result.filter(card =>
+                String(card.subjectId || "") ===
+                String(state.subject)
+            );
+        }
 
-            cards = cards.filter(card => {
+        const query = state.search.trim().toLowerCase();
+
+        if (query) {
+            result = result.filter(card => {
                 const searchable = [
                     card.front,
                     card.back,
@@ -215,7 +362,7 @@
             });
         }
 
-        return cards.sort((a, b) =>
+        return result.sort((a, b) =>
             String(b.createdAt || "").localeCompare(
                 String(a.createdAt || "")
             )
@@ -223,20 +370,24 @@
     }
 
     function getStats() {
+        const subjects = new Set(
+            state.cards.map(card =>
+                card.subjectId || "general"
+            )
+        );
+
         return {
             total: state.cards.length,
             due: getDueCards().length,
             fresh: getNewCards().length,
             reviewed: getReviewedCards().length,
-            subjects: new Set(
-                state.cards.map(card => card.subjectId || "general")
-            ).size
+            subjects: state.cards.length ? subjects.size : 0
         };
     }
 
-    /* =========================================================
+    /* ============================================================
        INTERFACE
-       ========================================================= */
+    ============================================================ */
 
     function createInterface() {
         const page = $("#page-flashcards");
@@ -256,15 +407,23 @@
 
                 <header class="ffc-header">
                     <div>
-                        <span class="ffc-eyebrow">SMART LEARNING</span>
+                        <span class="ffc-eyebrow">
+                            SMART LEARNING
+                        </span>
+
                         <h2>Flashcards Center</h2>
+
                         <p>
                             Learn actively. Review regularly.
                             Remember longer.
                         </p>
                     </div>
 
-                    <button class="ffc-primary" data-action="add">
+                    <button
+                        type="button"
+                        class="ffc-primary"
+                        data-action="add"
+                    >
                         <span aria-hidden="true">＋</span>
                         Create Flashcard
                     </button>
@@ -302,12 +461,19 @@
 
                     <div class="ffc-section-heading">
                         <div>
-                            <span class="ffc-eyebrow">DAILY PRACTICE</span>
+                            <span class="ffc-eyebrow">
+                                DAILY PRACTICE
+                            </span>
+
                             <h3>Study Session</h3>
-                            <p>Test your memory with active recall.</p>
+
+                            <p>
+                                Test your memory with active recall.
+                            </p>
                         </div>
 
                         <button
+                            type="button"
                             class="ffc-primary"
                             data-action="start-study"
                         >
@@ -331,8 +497,12 @@
 
                     <div class="ffc-section-heading">
                         <div>
-                            <span class="ffc-eyebrow">YOUR COLLECTION</span>
+                            <span class="ffc-eyebrow">
+                                YOUR COLLECTION
+                            </span>
+
                             <h3>My Flashcards</h3>
+
                             <p>
                                 Create and organize your study material.
                             </p>
@@ -358,9 +528,14 @@
 
                     </div>
 
-                    <div class="ffc-tabs" role="group" aria-label="Card filters">
+                    <div
+                        class="ffc-tabs"
+                        role="group"
+                        aria-label="Card filters"
+                    >
 
                         <button
+                            type="button"
                             class="ffc-tab active"
                             data-mode="all"
                             aria-pressed="true"
@@ -369,6 +544,7 @@
                         </button>
 
                         <button
+                            type="button"
                             class="ffc-tab"
                             data-mode="due"
                             aria-pressed="false"
@@ -377,6 +553,7 @@
                         </button>
 
                         <button
+                            type="button"
                             class="ffc-tab"
                             data-mode="new"
                             aria-pressed="false"
@@ -385,6 +562,7 @@
                         </button>
 
                         <button
+                            type="button"
                             class="ffc-tab"
                             data-mode="reviewed"
                             aria-pressed="false"
@@ -394,7 +572,11 @@
 
                     </div>
 
-                    <div id="ffc-card-list" class="ffc-grid"></div>
+                    <div
+                        id="ffc-card-list"
+                        class="ffc-grid"
+                        aria-live="polite"
+                    ></div>
 
                 </section>
 
@@ -414,7 +596,10 @@
 
                         <div class="ffc-modal-heading">
                             <div>
-                                <span class="ffc-eyebrow">CARD DETAILS</span>
+                                <span class="ffc-eyebrow">
+                                    CARD DETAILS
+                                </span>
+
                                 <h3 id="ffc-modal-title">
                                     Create Flashcard
                                 </h3>
@@ -434,6 +619,7 @@
 
                             <label>
                                 Question / Front *
+
                                 <textarea
                                     id="ffc-front"
                                     maxlength="2000"
@@ -444,6 +630,7 @@
 
                             <label>
                                 Answer / Back *
+
                                 <textarea
                                     id="ffc-back"
                                     maxlength="4000"
@@ -454,6 +641,7 @@
 
                             <label>
                                 Subject
+
                                 <select id="ffc-subject">
                                     <option value="">General</option>
                                     ${subjectOptions()}
@@ -462,6 +650,7 @@
 
                             <label>
                                 Category / Topic
+
                                 <input
                                     id="ffc-category"
                                     maxlength="100"
@@ -479,7 +668,10 @@
                                     Cancel
                                 </button>
 
-                                <button type="submit" class="ffc-primary">
+                                <button
+                                    type="submit"
+                                    class="ffc-primary"
+                                >
                                     Save Flashcard
                                 </button>
 
@@ -499,21 +691,20 @@
         return true;
     }
 
-    /* =========================================================
+    /* ============================================================
        STYLES
-       ========================================================= */
+    ============================================================ */
 
     function injectStyles() {
-        if ($("#focusly-flashcards-styles")) return;
+        if ($("#" + STYLE_ID)) return;
 
         const style = document.createElement("style");
-
-        style.id = "focusly-flashcards-styles";
+        style.id = STYLE_ID;
 
         style.textContent = `
             .focusly-fc {
                 --ffc-primary: #5146e5;
-                --ffc-accent: #27b7a5;
+                --ffc-accent: #19a995;
                 --ffc-muted: var(--text-muted, #81899c);
                 --ffc-border: var(--border-color, #e8e9f1);
                 --ffc-card: var(--bg-card, var(--surface, #fff));
@@ -523,7 +714,9 @@
                 padding: 8px 0 35px;
             }
 
-            .focusly-fc * {
+            .focusly-fc *,
+            .focusly-fc *::before,
+            .focusly-fc *::after {
                 box-sizing: border-box;
             }
 
@@ -577,7 +770,10 @@
                 font-size: 12px;
                 font-weight: 750;
                 cursor: pointer;
-                transition: transform .2s, box-shadow .2s;
+                transition:
+                    transform .2s ease,
+                    box-shadow .2s ease,
+                    opacity .2s ease;
             }
 
             .ffc-primary {
@@ -602,6 +798,14 @@
                 cursor: not-allowed;
             }
 
+            .focusly-fc button:focus-visible,
+            .focusly-fc input:focus-visible,
+            .focusly-fc select:focus-visible,
+            .focusly-fc textarea:focus-visible {
+                outline: 3px solid rgba(101, 88, 223, .35);
+                outline-offset: 3px;
+            }
+
             .ffc-stats {
                 display: grid;
                 grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -619,6 +823,7 @@
                 border-radius: 15px;
                 background: var(--ffc-card);
                 min-width: 0;
+                box-shadow: 0 4px 15px rgba(25, 30, 60, .035);
             }
 
             .ffc-stat-icon {
@@ -639,16 +844,17 @@
 
             .ffc-stat small {
                 color: var(--ffc-muted);
-                font-size: 10px;
+                font-size: 11px;
             }
 
             .ffc-study-panel,
             .ffc-library {
-                padding: 19px;
-                border: 1px solid var(--ffc-border);
-                border-radius: 16px;
-                background: var(--ffc-card);
+                padding: 20px;
                 margin-bottom: 18px;
+                border: 1px solid var(--ffc-border);
+                border-radius: 17px;
+                background: var(--ffc-card);
+                box-shadow: 0 5px 18px rgba(25, 30, 60, .035);
             }
 
             .ffc-section-heading {
@@ -657,15 +863,15 @@
 
             .ffc-section-heading h3 {
                 margin: 0 0 5px;
-                font-size: 18px;
+                font-size: 17px;
                 font-weight: 800;
             }
 
             .ffc-toolbar {
                 display: grid;
-                grid-template-columns: minmax(0, 1fr) 190px;
+                grid-template-columns: minmax(0, 1fr) 220px;
                 gap: 10px;
-                margin: 17px 0;
+                margin-bottom: 15px;
             }
 
             .ffc-toolbar input,
@@ -674,57 +880,46 @@
             .ffc-modal select,
             .ffc-modal textarea {
                 width: 100%;
-                min-width: 0;
-                padding: 12px 13px;
+                min-height: 43px;
+                padding: 10px 12px;
                 border: 1px solid var(--ffc-border);
                 border-radius: 10px;
+                color: var(--text-primary, #20243a);
                 background: var(--ffc-card);
-                color: inherit;
                 font: inherit;
                 font-size: 12px;
             }
 
-            .ffc-toolbar input:focus,
-            .ffc-toolbar select:focus,
-            .ffc-modal input:focus,
-            .ffc-modal select:focus,
-            .ffc-modal textarea:focus {
-                border-color: var(--ffc-primary);
-                outline: none;
-                box-shadow: 0 0 0 3px rgba(81, 70, 229, .10);
-            }
-
             .ffc-tabs {
                 display: flex;
+                flex-wrap: wrap;
                 gap: 8px;
-                overflow-x: auto;
-                padding-bottom: 13px;
-                margin-bottom: 13px;
+                margin-bottom: 16px;
             }
 
             .ffc-tab {
-                flex: 0 0 auto;
-                padding: 9px 14px;
+                min-height: 35px;
+                padding: 8px 13px;
                 border: 1px solid var(--ffc-border);
-                border-radius: 22px;
-                background: var(--ffc-card);
-                color: inherit;
+                border-radius: 20px;
+                color: var(--ffc-muted);
+                background: var(--ffc-bg);
+                font: inherit;
                 font-size: 11px;
                 font-weight: 700;
                 cursor: pointer;
-                white-space: nowrap;
             }
 
             .ffc-tab.active {
-                background: var(--ffc-primary);
-                border-color: var(--ffc-primary);
                 color: #fff;
+                border-color: var(--ffc-primary);
+                background: var(--ffc-primary);
             }
 
             .ffc-grid {
                 display: grid;
                 grid-template-columns: repeat(2, minmax(0, 1fr));
-                gap: 13px;
+                gap: 12px;
             }
 
             .ffc-card {
@@ -733,101 +928,83 @@
                 border: 1px solid var(--ffc-border);
                 border-radius: 14px;
                 background: var(--ffc-card);
-                transition: transform .2s, box-shadow .2s;
+                transition:
+                    transform .2s ease,
+                    box-shadow .2s ease;
             }
 
             .ffc-card:hover {
                 transform: translateY(-2px);
-                box-shadow: 0 8px 23px rgba(30, 35, 70, .06);
-            }
-
-            .ffc-card-top,
-            .ffc-card-footer {
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-                gap: 9px;
-            }
-
-            .ffc-tag {
-                display: inline-block;
-                max-width: 70%;
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap;
-                padding: 5px 9px;
-                border-radius: 20px;
-                background: rgba(101, 88, 223, .09);
-                color: var(--ffc-primary);
-                font-size: 10px;
-                font-weight: 750;
+                box-shadow: 0 8px 20px rgba(25, 30, 60, .07);
             }
 
             .ffc-card h4 {
-                margin: 13px 0 8px;
+                margin: 0 0 9px;
                 font-size: 14px;
                 line-height: 1.55;
                 overflow-wrap: anywhere;
             }
 
-            .ffc-answer {
+            .ffc-card-answer {
+                margin: 0 0 12px;
                 color: var(--ffc-muted);
                 font-size: 12px;
-                line-height: 1.7;
+                line-height: 1.65;
                 white-space: pre-wrap;
                 overflow-wrap: anywhere;
             }
 
-            .ffc-card-footer {
-                flex-wrap: wrap;
-                margin-top: 14px;
-                padding-top: 12px;
-                border-top: 1px solid var(--ffc-border);
-            }
-
             .ffc-card-meta {
+                display: flex;
+                flex-wrap: wrap;
+                justify-content: space-between;
+                gap: 7px;
+                padding-top: 10px;
+                border-top: 1px solid var(--ffc-border);
                 color: var(--ffc-muted);
                 font-size: 10px;
-                line-height: 1.6;
             }
 
             .ffc-card-actions {
                 display: flex;
                 flex-wrap: wrap;
-                gap: 5px;
+                gap: 7px;
+                margin-top: 13px;
             }
 
             .ffc-card-actions button {
-                padding: 7px 9px;
-                border: 0;
-                border-radius: 7px;
-                background: var(--ffc-bg);
+                min-height: 32px;
+                padding: 7px 10px;
+                border: 1px solid var(--ffc-border);
+                border-radius: 8px;
                 color: inherit;
+                background: var(--ffc-bg);
+                font: inherit;
                 font-size: 10px;
                 font-weight: 700;
                 cursor: pointer;
             }
 
-            .ffc-card-actions button:hover {
-                background: rgba(81, 70, 229, .12);
+            .ffc-card-actions button:first-child {
                 color: var(--ffc-primary);
+                border-color: rgba(81, 70, 229, .2);
+                background: rgba(81, 70, 229, .07);
             }
 
             .ffc-empty {
-                display: flex;
-                flex-direction: column;
-                align-items: center;
-                justify-content: center;
+                display: grid;
+                place-items: center;
+                min-height: 160px;
+                padding: 25px;
                 text-align: center;
-                padding: 30px 15px;
                 border: 1px dashed var(--ffc-border);
                 border-radius: 13px;
                 color: var(--ffc-muted);
             }
 
             .ffc-empty-icon {
+                margin-bottom: 8px;
                 font-size: 30px;
-                margin-bottom: 9px;
             }
 
             .ffc-empty h3 {
@@ -837,15 +1014,15 @@
             }
 
             .ffc-empty p {
-                margin: 0 0 13px;
-                font-size: 11px;
+                margin: 0;
+                font-size: 12px;
                 line-height: 1.6;
             }
 
             .ffc-study-card {
-                padding: 15px;
+                padding: 16px;
                 border: 1px solid var(--ffc-border);
-                border-radius: 13px;
+                border-radius: 14px;
                 background: var(--ffc-bg);
             }
 
@@ -853,29 +1030,30 @@
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
-                gap: 12px;
+                gap: 10px;
                 margin-bottom: 12px;
+                color: var(--ffc-muted);
                 font-size: 11px;
-                font-weight: 750;
+                font-weight: 700;
             }
 
             .ffc-progress {
-                height: 6px;
+                height: 7px;
+                margin-bottom: 18px;
                 overflow: hidden;
-                border-radius: 10px;
+                border-radius: 20px;
                 background: var(--ffc-border);
-                margin-bottom: 17px;
             }
 
             .ffc-progress > div {
                 height: 100%;
                 border-radius: inherit;
-                background: linear-gradient(90deg, #6659ed, #27b7a5);
+                background: linear-gradient(90deg, #6659ed, #19b7a5);
                 transition: width .25s ease;
             }
 
             .ffc-flip-card {
-                min-height: 205px;
+                min-height: 210px;
                 perspective: 1000px;
                 cursor: pointer;
                 outline: none;
@@ -883,7 +1061,7 @@
 
             .ffc-flip-inner {
                 position: relative;
-                min-height: 205px;
+                min-height: 210px;
                 transform-style: preserve-3d;
                 transition: transform .55s ease;
             }
@@ -902,7 +1080,7 @@
                 gap: 13px;
                 padding: 24px;
                 border: 1px solid var(--ffc-border);
-                border-radius: 14px;
+                border-radius: 15px;
                 background: var(--ffc-card);
                 text-align: center;
                 backface-visibility: hidden;
@@ -912,27 +1090,33 @@
             .ffc-face small {
                 color: var(--ffc-primary);
                 font-size: 10px;
-                font-weight: 800;
+                font-weight: 850;
                 letter-spacing: 1px;
             }
 
             .ffc-face h3 {
+                max-width: 100%;
                 margin: 0;
                 font-size: 17px;
                 line-height: 1.6;
-                overflow-wrap: anywhere;
                 white-space: pre-wrap;
+                overflow-wrap: anywhere;
             }
 
             .ffc-face-back {
                 transform: rotateY(180deg);
+                background: linear-gradient(
+                    145deg,
+                    var(--ffc-card),
+                    rgba(25, 183, 165, .08)
+                );
             }
 
             .ffc-study-controls {
                 display: flex;
                 justify-content: center;
                 flex-wrap: wrap;
-                gap: 8px;
+                gap: 9px;
                 margin-top: 14px;
             }
 
@@ -946,11 +1130,17 @@
             .ffc-rating button {
                 min-height: 39px;
                 padding: 8px;
-                border: 0;
+                border: 1px solid transparent;
                 border-radius: 9px;
+                font: inherit;
                 font-size: 11px;
                 font-weight: 800;
                 cursor: pointer;
+            }
+
+            .ffc-rating button:disabled {
+                opacity: .5;
+                cursor: not-allowed;
             }
 
             .ffc-modal[hidden] {
@@ -959,87 +1149,81 @@
 
             .ffc-modal {
                 position: fixed;
-                z-index: 9999;
                 inset: 0;
+                z-index: 10000;
                 display: grid;
                 place-items: center;
-                padding: 15px;
+                padding: 16px;
             }
 
             .ffc-backdrop {
                 position: absolute;
                 inset: 0;
-                background: rgba(15, 20, 38, .58);
+                background: rgba(15, 20, 40, .58);
                 backdrop-filter: blur(4px);
             }
 
             .ffc-modal-box {
                 position: relative;
-                width: min(100%, 490px);
-                max-height: 90vh;
+                width: min(100%, 540px);
+                max-height: min(90vh, 760px);
                 overflow-y: auto;
                 padding: 22px;
                 border: 1px solid var(--ffc-border);
                 border-radius: 17px;
+                color: var(--text-primary, #20243a);
                 background: var(--ffc-card);
-                color: inherit;
                 box-shadow: 0 20px 60px rgba(0, 0, 0, .2);
             }
 
             .ffc-modal-heading {
                 display: flex;
-                align-items: flex-start;
+                align-items: center;
                 justify-content: space-between;
                 gap: 12px;
-                margin-bottom: 19px;
+                margin-bottom: 18px;
             }
 
             .ffc-modal-heading h3 {
                 margin: 0;
-                font-size: 19px;
+                font-size: 18px;
             }
 
             .ffc-close {
-                width: 34px;
-                height: 34px;
-                border: 0;
+                width: 35px;
+                height: 35px;
+                border: 1px solid var(--ffc-border);
                 border-radius: 9px;
-                background: var(--ffc-bg);
                 color: inherit;
+                background: var(--ffc-bg);
                 font-size: 22px;
                 cursor: pointer;
             }
 
             .ffc-modal form {
                 display: grid;
-                gap: 13px;
+                gap: 14px;
             }
 
             .ffc-modal label {
                 display: grid;
                 gap: 7px;
-                font-size: 11px;
+                font-size: 12px;
                 font-weight: 750;
             }
 
             .ffc-modal textarea {
                 min-height: 95px;
                 resize: vertical;
+                line-height: 1.6;
             }
 
             .ffc-modal-actions {
                 display: flex;
                 justify-content: flex-end;
-                gap: 8px;
-                margin-top: 7px;
-            }
-
-            .focusly-fc button:focus-visible,
-            .focusly-fc input:focus-visible,
-            .focusly-fc select:focus-visible,
-            .focusly-fc textarea:focus-visible {
-                outline: 2px solid var(--ffc-primary);
-                outline-offset: 3px;
+                flex-wrap: wrap;
+                gap: 9px;
+                margin-top: 5px;
             }
 
             @media (max-width: 760px) {
@@ -1048,6 +1232,10 @@
                 }
 
                 .ffc-grid {
+                    grid-template-columns: 1fr;
+                }
+
+                .ffc-toolbar {
                     grid-template-columns: 1fr;
                 }
             }
@@ -1059,8 +1247,9 @@
                     flex-direction: column;
                 }
 
-                .ffc-toolbar {
-                    grid-template-columns: 1fr;
+                .ffc-header > button,
+                .ffc-section-heading > button {
+                    width: 100%;
                 }
 
                 .ffc-study-panel,
@@ -1069,13 +1258,13 @@
                 }
 
                 .ffc-stat {
-                    padding: 11px;
+                    padding: 12px;
                     column-gap: 8px;
                 }
 
                 .ffc-stat-icon {
-                    width: 34px;
-                    height: 34px;
+                    width: 35px;
+                    height: 35px;
                     font-size: 17px;
                 }
 
@@ -1083,16 +1272,12 @@
                     font-size: 19px;
                 }
 
-                .ffc-stat small {
-                    font-size: 9px;
+                .ffc-rating {
+                    grid-template-columns: repeat(2, minmax(0, 1fr));
                 }
 
                 .ffc-modal-box {
                     padding: 16px;
-                }
-
-                .ffc-rating {
-                    grid-template-columns: repeat(2, minmax(0, 1fr));
                 }
             }
 
@@ -1100,6 +1285,7 @@
                 .focusly-fc *,
                 .focusly-fc *::before,
                 .focusly-fc *::after {
+                    scroll-behavior: auto !important;
                     animation-duration: .01ms !important;
                     transition-duration: .01ms !important;
                 }
@@ -1109,22 +1295,27 @@
         document.head.appendChild(style);
     }
 
-    /* =========================================================
+    /* ============================================================
        RENDER
-       ========================================================= */
+    ============================================================ */
 
     function renderStats() {
         const stats = getStats();
 
-        const total = $("#ffc-total");
-        const due = $("#ffc-due");
-        const fresh = $("#ffc-new");
-        const reviewed = $("#ffc-reviewed");
+        const values = {
+            "ffc-total": stats.total,
+            "ffc-due": stats.due,
+            "ffc-new": stats.fresh,
+            "ffc-reviewed": stats.reviewed
+        };
 
-        if (total) total.textContent = stats.total;
-        if (due) due.textContent = stats.due;
-        if (fresh) fresh.textContent = stats.fresh;
-        if (reviewed) reviewed.textContent = stats.reviewed;
+        Object.entries(values).forEach(([id, value]) => {
+            const element = document.getElementById(id);
+
+            if (element) {
+                element.textContent = String(value);
+            }
+        });
     }
 
     function renderCards() {
@@ -1140,82 +1331,74 @@
                     <div class="ffc-empty-icon">🗂️</div>
                     <h3>No flashcards found</h3>
                     <p>
-                        Create a card or adjust your search and filters.
+                        Create a flashcard or change your search and filters.
                     </p>
-                    <button class="ffc-primary" data-action="add">
-                        Create Flashcard
-                    </button>
                 </div>
             `;
-
             return;
         }
 
         container.innerHTML = cards.map(card => `
             <article class="ffc-card">
 
-                <div class="ffc-card-top">
-                    <span class="ffc-tag">
-                        ${escapeHTML(
-                            card.category ||
-                            getSubjectName(card.subjectId)
-                        )}
-                    </span>
-
-                    <span class="ffc-card-meta">
-                        ${card.lastReviewed ? "Reviewed" : "New"}
-                    </span>
-                </div>
-
                 <h4>${escapeHTML(card.front)}</h4>
 
-                <div class="ffc-answer">
+                <p class="ffc-card-answer">
                     ${escapeHTML(card.back)}
-                </div>
+                </p>
 
-                <div class="ffc-card-footer">
-
-                    <span class="ffc-card-meta">
+                <div class="ffc-card-meta">
+                    <span>
                         ${escapeHTML(getSubjectName(card.subjectId))}
-                        <br>
-                        Next review: ${formatDate(card.nextReview)}
                     </span>
 
-                    <div class="ffc-card-actions">
+                    <span>
+                        ${card.category
+                            ? escapeHTML(card.category)
+                            : "General Topic"}
+                    </span>
+                </div>
 
-                        <button
-                            data-action="study-one"
-                            data-id="${escapeHTML(card.id)}"
-                        >
-                            Study
-                        </button>
+                <div class="ffc-card-meta">
+                    <span>
+                        Reviews: ${Number(card.reviewCount || 0)}
+                    </span>
 
-                        <button
-                            data-action="edit"
-                            data-id="${escapeHTML(card.id)}"
-                        >
-                            Edit
-                        </button>
+                    <span>
+                        Next: ${formatDate(card.nextReview)}
+                    </span>
+                </div>
 
-                        <button
-                            data-action="delete"
-                            data-id="${escapeHTML(card.id)}"
-                        >
-                            Delete
-                        </button>
+                <div class="ffc-card-actions">
 
-                    </div>
+                    <button
+                        type="button"
+                        data-action="study-one"
+                        data-id="${escapeHTML(card.id)}"
+                    >
+                        Study
+                    </button>
+
+                    <button
+                        type="button"
+                        data-action="edit"
+                        data-id="${escapeHTML(card.id)}"
+                    >
+                        Edit
+                    </button>
+
+                    <button
+                        type="button"
+                        data-action="delete"
+                        data-id="${escapeHTML(card.id)}"
+                    >
+                        Delete
+                    </button>
 
                 </div>
 
             </article>
         `).join("");
-    }
-
-    function renderAll() {
-        renderStats();
-        renderCards();
-        updateFilterButtons();
     }
 
     function updateFilterButtons() {
@@ -1227,9 +1410,15 @@
         });
     }
 
-    /* =========================================================
+    function renderAll() {
+        renderStats();
+        renderCards();
+        updateFilterButtons();
+    }
+
+    /* ============================================================
        MODAL
-       ========================================================= */
+    ============================================================ */
 
     function openModal(card = null) {
         const modal = $("#ffc-modal");
@@ -1238,9 +1427,11 @@
         if (!modal || !form) return;
 
         state.previousFocus = document.activeElement;
+        state.previousBodyOverflow = document.body.style.overflow;
         state.editingId = card ? card.id : null;
 
         form.reset();
+        refreshSubjectOptions();
 
         $("#ffc-modal-title").textContent =
             card ? "Edit Flashcard" : "Create Flashcard";
@@ -1253,7 +1444,9 @@
         modal.hidden = false;
         document.body.style.overflow = "hidden";
 
-        setTimeout(() => $("#ffc-front")?.focus(), 40);
+        window.setTimeout(() => {
+            $("#ffc-front")?.focus();
+        }, 40);
     }
 
     function closeModal() {
@@ -1262,7 +1455,11 @@
         if (!modal || modal.hidden) return;
 
         modal.hidden = true;
-        document.body.style.overflow = "";
+
+        document.body.style.overflow =
+            state.previousBodyOverflow;
+
+        state.editingId = null;
 
         if (
             state.previousFocus &&
@@ -1272,14 +1469,46 @@
         }
 
         state.previousFocus = null;
-        state.editingId = null;
     }
+
+    function trapModalFocus(event) {
+        const modal = $("#ffc-modal");
+
+        if (!modal || modal.hidden) return;
+
+        const focusable = $$(
+            'button:not([disabled]), input:not([disabled]), ' +
+            'select:not([disabled]), textarea:not([disabled])',
+            modal
+        ).filter(element => element.offsetParent !== null);
+
+        if (!focusable.length) return;
+
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+
+        if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault();
+            last.focus();
+
+        } else if (
+            !event.shiftKey &&
+            document.activeElement === last
+        ) {
+            event.preventDefault();
+            first.focus();
+        }
+    }
+
+    /* ============================================================
+       CREATE / UPDATE
+    ============================================================ */
 
     function saveCard(event) {
         event.preventDefault();
 
-        const front = $("#ffc-front").value.trim();
-        const back = $("#ffc-back").value.trim();
+        const front = $("#ffc-front")?.value.trim() || "";
+        const back = $("#ffc-back")?.value.trim() || "";
 
         if (!front || !back) {
             notify(
@@ -1293,20 +1522,27 @@
             card.id === state.editingId
         );
 
-        const card = {
+        const now = new Date().toISOString();
+
+        const card = normalizeCard({
             id: existing?.id || uid(),
             front,
             back,
-            subjectId: $("#ffc-subject").value,
-            category: $("#ffc-category").value.trim(),
-            createdAt: existing?.createdAt || new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
+            subjectId: $("#ffc-subject")?.value || "",
+            category: $("#ffc-category")?.value.trim() || "",
+            createdAt: existing?.createdAt || now,
+            updatedAt: now,
             lastReviewed: existing?.lastReviewed || null,
             nextReview: existing?.nextReview || null,
-            reviewCount: Number(existing?.reviewCount || 0),
-            interval: Number(existing?.interval || 0),
-            ease: Number(existing?.ease || 2.5)
-        };
+            reviewCount: existing?.reviewCount || 0,
+            interval: existing?.interval || 0,
+            ease: existing?.ease || 2.5
+        });
+
+        if (!card) {
+            notify("Please enter valid flashcard details.", "error");
+            return;
+        }
 
         const previous = [...state.cards];
 
@@ -1325,6 +1561,7 @@
 
         closeModal();
         renderAll();
+        emitUpdate(existing ? "updated" : "created");
 
         notify(
             existing
@@ -1333,8 +1570,14 @@
         );
     }
 
+    /* ============================================================
+       DELETE
+    ============================================================ */
+
     function deleteCard(id) {
-        const card = state.cards.find(item => item.id === id);
+        const card = state.cards.find(item =>
+            item.id === String(id)
+        );
 
         if (!card) return;
 
@@ -1344,7 +1587,9 @@
 
         const previous = [...state.cards];
 
-        state.cards = state.cards.filter(item => item.id !== id);
+        state.cards = state.cards.filter(item =>
+            item.id !== String(id)
+        );
 
         if (!saveCards()) {
             state.cards = previous;
@@ -1352,7 +1597,7 @@
         }
 
         state.studyCards = state.studyCards.filter(item =>
-            item.id !== id
+            item.id !== String(id)
         );
 
         if (state.currentIndex >= state.studyCards.length) {
@@ -1369,16 +1614,19 @@
 
         renderAll();
         renderStudy();
+        emitUpdate("deleted");
 
         notify("Flashcard deleted.");
     }
 
-    /* =========================================================
+    /* ============================================================
        STUDY SESSION
-       ========================================================= */
+    ============================================================ */
 
     function startStudy(cards = null) {
-        const selected = cards || getDueCards();
+        const selected = Array.isArray(cards)
+            ? cards
+            : getDueCards();
 
         if (!selected.length) {
             notify(
@@ -1415,16 +1663,20 @@
                     </p>
                 </div>
             `;
-
             return;
         }
 
         const card = state.studyCards[state.currentIndex];
 
-        if (!card) return;
+        if (!card) {
+            endStudy();
+            return;
+        }
 
-        const progress =
-            ((state.currentIndex + 1) / state.studyCards.length) * 100;
+        const progress = Math.round(
+            ((state.currentIndex + 1) /
+                state.studyCards.length) * 100
+        );
 
         container.innerHTML = `
             <div class="ffc-study-card">
@@ -1436,6 +1688,7 @@
                     </span>
 
                     <button
+                        type="button"
                         class="ffc-secondary"
                         data-action="end-study"
                     >
@@ -1446,9 +1699,10 @@
                 <div
                     class="ffc-progress"
                     role="progressbar"
+                    aria-label="Study session progress"
                     aria-valuemin="0"
                     aria-valuemax="100"
-                    aria-valuenow="${Math.round(progress)}"
+                    aria-valuenow="${progress}"
                 >
                     <div style="width:${progress}%"></div>
                 </div>
@@ -1459,6 +1713,7 @@
                     role="button"
                     tabindex="0"
                     aria-label="Flip flashcard"
+                    aria-pressed="${state.isFlipped}"
                 >
 
                     <div class="ffc-flip-inner">
@@ -1482,6 +1737,7 @@
                 <div class="ffc-study-controls">
 
                     <button
+                        type="button"
                         class="ffc-secondary"
                         data-action="previous"
                         ${state.currentIndex === 0 ? "disabled" : ""}
@@ -1490,13 +1746,15 @@
                     </button>
 
                     <button
+                        type="button"
                         class="ffc-secondary"
                         data-action="flip"
                     >
-                        Flip Card
+                        ${state.isFlipped ? "Show Question" : "Flip Card"}
                     </button>
 
                     <button
+                        type="button"
                         class="ffc-secondary"
                         data-action="next"
                         ${state.currentIndex === state.studyCards.length - 1
@@ -1520,6 +1778,7 @@
                     <div class="ffc-rating">
 
                         <button
+                            type="button"
                             style="background:#ffe2e2;color:#ad3030"
                             data-action="rate"
                             data-rating="again"
@@ -1528,6 +1787,7 @@
                         </button>
 
                         <button
+                            type="button"
                             style="background:#fff0d6;color:#966000"
                             data-action="rate"
                             data-rating="hard"
@@ -1536,6 +1796,7 @@
                         </button>
 
                         <button
+                            type="button"
                             style="background:#dcf5e9;color:#08774c"
                             data-action="rate"
                             data-rating="good"
@@ -1544,6 +1805,7 @@
                         </button>
 
                         <button
+                            type="button"
                             style="background:#e6e5ff;color:#5146e5"
                             data-action="rate"
                             data-rating="easy"
@@ -1569,15 +1831,35 @@
 
         card?.classList.toggle("flipped", state.isFlipped);
 
+        card?.setAttribute(
+            "aria-pressed",
+            String(state.isFlipped)
+        );
+
         if (rating) {
-            rating.style.display = state.isFlipped ? "block" : "none";
+            rating.style.display = state.isFlipped
+                ? "block"
+                : "none";
+        }
+
+        const flipButton = $(
+            '.ffc-study-controls [data-action="flip"]'
+        );
+
+        if (flipButton) {
+            flipButton.textContent = state.isFlipped
+                ? "Show Question"
+                : "Flip Card";
         }
     }
 
     function moveCard(direction) {
         const next = state.currentIndex + direction;
 
-        if (next < 0 || next >= state.studyCards.length) {
+        if (
+            next < 0 ||
+            next >= state.studyCards.length
+        ) {
             return;
         }
 
@@ -1595,13 +1877,16 @@
         renderStudy();
     }
 
-    /* =========================================================
+    /* ============================================================
        SPACED REPETITION
-       ========================================================= */
+    ============================================================ */
 
     function rateCard(rating) {
         if (!state.isFlipped) {
-            notify("Reveal the answer before rating this card.", "info");
+            notify(
+                "Reveal the answer before rating this card.",
+                "info"
+            );
             return;
         }
 
@@ -1643,9 +1928,12 @@
             case "easy":
                 interval = interval === 0
                     ? 3
-                    : Math.max(3, Math.ceil(interval * ease * 1.3));
+                    : Math.max(
+                        3,
+                        Math.ceil(interval * ease * 1.3)
+                    );
 
-                ease += 0.1;
+                ease = Math.min(3.5, ease + 0.1);
                 break;
 
             default:
@@ -1653,7 +1941,6 @@
         }
 
         const nextDate = today();
-
         nextDate.setDate(nextDate.getDate() + interval);
 
         original.interval = interval;
@@ -1663,11 +1950,14 @@
 
         original.lastReviewed = new Date().toISOString();
         original.nextReview = dateKey(nextDate);
+        original.updatedAt = new Date().toISOString();
 
         if (!saveCards()) {
             Object.assign(original, previous);
             return;
         }
+
+        emitUpdate("reviewed");
 
         state.currentIndex++;
         state.isFlipped = false;
@@ -1687,9 +1977,9 @@
         renderAll();
     }
 
-    /* =========================================================
-       EVENT HANDLING
-       ========================================================= */
+    /* ============================================================
+       ACTION HANDLING
+    ============================================================ */
 
     function handleAction(action, element) {
         const id = element.dataset.id;
@@ -1751,6 +2041,10 @@
         }
     }
 
+    /* ============================================================
+       EVENT HANDLING
+    ============================================================ */
+
     function bindEvents() {
         const container = $("#flashcards-container");
 
@@ -1761,7 +2055,11 @@
         container.dataset.bound = "true";
 
         container.addEventListener("click", event => {
-            const actionElement = event.target.closest("[data-action]");
+            const target = event.target;
+
+            if (!(target instanceof Element)) return;
+
+            const actionElement = target.closest("[data-action]");
 
             if (
                 actionElement &&
@@ -1775,49 +2073,76 @@
                 return;
             }
 
-            const tab = event.target.closest("[data-mode]");
+            const tab = target.closest("[data-mode]");
 
             if (tab && container.contains(tab)) {
+                const allowed = [
+                    "all",
+                    "due",
+                    "new",
+                    "reviewed"
+                ];
+
+                if (!allowed.includes(tab.dataset.mode)) return;
+
                 state.mode = tab.dataset.mode;
+
                 updateFilterButtons();
                 renderCards();
             }
         });
 
         container.addEventListener("keydown", event => {
+            const target = event.target;
+
             if (
-                event.target.matches(".ffc-flip-card") &&
+                target instanceof Element &&
+                target.matches(".ffc-flip-card") &&
                 (event.key === "Enter" || event.key === " ")
             ) {
                 event.preventDefault();
                 flipCard();
             }
 
-            if (
-                event.key === "Escape" &&
-                $("#ffc-modal") &&
-                !$("#ffc-modal").hidden
-            ) {
+            const modal = $("#ffc-modal");
+
+            if (!modal || modal.hidden) return;
+
+            if (event.key === "Escape") {
+                event.preventDefault();
                 closeModal();
+                return;
+            }
+
+            if (event.key === "Tab") {
+                trapModalFocus(event);
             }
         });
 
-        $("#ffc-form")?.addEventListener("submit", saveCard);
-
-        $("#ffc-search")?.addEventListener("input", event => {
-            state.search = event.target.value;
-            renderCards();
+        container.addEventListener("submit", event => {
+            if (event.target.id === "ffc-form") {
+                saveCard(event);
+            }
         });
 
-        $("#ffc-subject-filter")?.addEventListener("change", event => {
-            state.subject = event.target.value;
-            renderCards();
+        container.addEventListener("input", event => {
+            if (event.target.id === "ffc-search") {
+                state.search = event.target.value;
+                renderCards();
+            }
+        });
+
+        container.addEventListener("change", event => {
+            if (event.target.id === "ffc-subject-filter") {
+                state.subject = event.target.value || "all";
+                renderCards();
+            }
         });
     }
 
-    /* =========================================================
+    /* ============================================================
        INITIALIZATION
-       ========================================================= */
+    ============================================================ */
 
     function init() {
         if (state.initialized) {
@@ -1825,18 +2150,25 @@
             return true;
         }
 
-        if (!window.FocuslyStorage) return false;
+        if (!storage()) {
+            console.warn(
+                "[Focusly Flashcards] Storage module unavailable."
+            );
+            return false;
+        }
 
         if (!createInterface()) return false;
 
         loadCards();
+        refreshSubjectOptions();
         bindEvents();
+
         renderAll();
         renderStudy();
 
         state.initialized = true;
 
-        console.log("Focusly Flashcards initialized.");
+        console.log("[Focusly] Flashcards Center initialized.");
 
         return true;
     }
@@ -1847,62 +2179,50 @@
         }
 
         loadCards();
-
-        const subjectFilter = $("#ffc-subject-filter");
-
-        if (subjectFilter) {
-            const current = state.subject;
-
-            subjectFilter.innerHTML = `
-                <option value="all">All Subjects</option>
-                ${subjectOptions()}
-            `;
-
-            subjectFilter.value = current;
-
-            if (subjectFilter.value !== current) {
-                state.subject = "all";
-                subjectFilter.value = "all";
-            }
-        }
+        refreshSubjectOptions();
 
         renderAll();
-        renderStudy();
 
         return true;
     }
 
-    /* =========================================================
+    /* ============================================================
        PUBLIC API
-       ========================================================= */
+    ============================================================ */
 
     window.FocuslyFlashcards = {
         init,
         refresh,
 
-        getCards: () => [...state.cards],
+        getCards: () => state.cards.map(card => ({
+            ...card
+        })),
 
-        getDueCards,
+        getDueCards: () => getDueCards().map(card => ({
+            ...card
+        })),
 
         getStats,
 
-        startStudy
+        startStudy,
+
+        endStudy
     };
 
-    /* =========================================================
+    /* ============================================================
        AUTO INITIALIZATION
-       ========================================================= */
+    ============================================================ */
 
     function initialize() {
         if (init()) return;
 
         let attempts = 0;
 
-        const retry = setInterval(() => {
+        const retry = window.setInterval(() => {
             attempts++;
 
             if (init() || attempts >= 15) {
-                clearInterval(retry);
+                window.clearInterval(retry);
             }
         }, 300);
     }
@@ -1917,16 +2237,27 @@
         initialize();
     }
 
-    document.addEventListener("focusly:page-changed", event => {
-        if (event.detail?.page === "flashcards") {
-            refresh();
-        }
-    });
+    /* ============================================================
+       PAGE AND SUBJECT SYNCHRONIZATION
+    ============================================================ */
 
-    document.addEventListener("focusly:subjects-updated", () => {
-        if (state.initialized) {
-            refresh();
+    document.addEventListener(
+        "focusly:page-changed",
+        event => {
+            if (event.detail?.page === "flashcards") {
+                refresh();
+            }
         }
-    });
+    );
 
-})();
+    document.addEventListener(
+        "focusly:subjects-updated",
+        () => {
+            if (state.initialized) {
+                refreshSubjectOptions();
+                renderAll();
+            }
+        }
+    );
+
+})(window, document);
