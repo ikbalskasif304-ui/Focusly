@@ -1,19 +1,87 @@
-# Focusly
+Focusly
 
-Focusly is a responsive, browser-based student productivity workspace. The project uses vanilla HTML, CSS and JavaScript with LocalStorage persistence; it does not require an account, backend or cloud service.
+Learn Smarter. Grow Better.
 
-## Run locally
+A Smart Study Planner and Student Productivity Workspace.
 
-Open `index.html` in a modern browser, or serve this folder with a static web server. For GitHub Pages, place `index.html`, `css/`, `js/`, and `assets/` at the published repository root (or configure Pages to publish the folder that contains `index.html`).
+About Focusly
 
-## Data and privacy
+Focusly is a browser-based study planning platform designed to help students organize their academic activities, manage study sessions, track progress, and develop productive learning habits.
 
-Workspace data is stored in this browser's LocalStorage. It does not automatically sync between devices or browsers. Use Settings → Backup & Restore to export a JSON backup before clearing browser data or changing devices. Study schedule and distraction reflections are included in the Focusly LocalStorage database and therefore in database backups.
+Our goal is to make studying more organized, focused, and manageable through one unified workspace.
 
-## Main areas
+Key Features
 
-Dashboard, Subjects & Chapters, Focus Timer, Notes, Tasks, Calendar, Exams, Revision, Flashcards, Library, Study Assistant, Habits, Journal, Analytics, Achievements, Notifications, Settings, Study Tracker, Study History, Goals & Targets, Study Schedule, Activity Heatmap, Study Reports, Daily Motivation and Distraction Log.
+- Dashboard: Overview of study activity and goals.
+- Subjects & Chapters: Organize subjects and learning materials.
+- Focus Timer: Manage focused study and break sessions.
+- Notes & Notebook: Create and organize study notes.
+- Tasks & Assignments: Manage academic responsibilities.
+- Calendar: Organize study schedules and events.
+- Exam Planner: Prepare for upcoming examinations.
+- Revision Planner: Organize revision activities.
+- Flashcards: Support active recall and learning.
+- Study Library: Organize learning resources.
+- Study Assistant: In-app study support.
+- Habit Tracker: Monitor productive habits.
+- Study Journal: Record learning reflections.
+- Analytics Center: Review study performance.
+- Achievements: Track learning milestones.
+- Notifications: View study-related alerts.
+- Settings: Customize the workspace.
+- Backup & Restore: Export and restore local data.
 
-## External libraries
+Technology Stack
 
-Lucide icons and Chart.js are loaded from their public CDNs. An internet connection is needed for those external libraries; the app's LocalStorage data remains local.
+- HTML5
+- CSS3
+- Vanilla JavaScript
+- LocalStorage
+- Lucide Icons
+- Chart.js
+
+Data Storage
+
+Focusly uses browser LocalStorage.
+
+- No account registration required.
+- No backend server required.
+- No cloud database.
+- Study data remains stored in the current browser.
+- Backup and restore functionality is available.
+
+Data does not automatically synchronize between devices.
+
+Run Locally
+
+1. Download or clone this repository.
+2. Open the project folder.
+3. Open "index.html" in a modern browser.
+4. Ensure the project folders remain in their original locations.
+
+An internet connection is required for externally hosted fonts and libraries.
+
+Project Structure
+
+Focusly/
+├── index.html
+├── css/
+├── js/
+├── assets/
+├── README.md
+├── FOCUSLY_AUDIT_REPORT.md
+└── FOCUSLY_FINAL_CHECKLIST.md
+
+Live Website
+
+https://ikbalskasif304-ui.github.io/Focusly/
+
+GitHub Repository
+
+https://github.com/ikbalskasif304-ui/Focusly
+
+Project Vision
+
+Focusly aims to help students build better study routines, manage academic responsibilities, and understand their learning progress.
+
+Focusly — Learn Smarter. Grow Better.
