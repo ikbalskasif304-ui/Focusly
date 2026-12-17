@@ -61,11 +61,7 @@ Run Locally
 
 An internet connection is required for externally hosted fonts and libraries.
 
-Project Structure
 
-Focusly/
-├── index.html।                               
-├── css/                                         ├── js/।                                                                                  ├── assets/।                                    ├── README.md।                                 ├── FOCUSLY_AUDIT_REPORT.md।                   └── FOCUSLY_FINAL_CHECKLIST.md
 
 Live Website
 
